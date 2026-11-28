@@ -72,14 +72,14 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
     hint: "Apply the -2 circumstance AC penalty only when the attacker is hidden, undetected, or unnoticed by this target. Does not stack with existing off-guard. The Strike then reveals the attacker.",
     type: Boolean, default: true
   });
-  register("stealthFlatChecks", {
-    name: "Roll stealth flat checks",
-    hint: "Roll DC 11 checks for attacks against hidden/undetected/unnoticed targets. Undetected/unnoticed checks are GM-only; the GM verifies the guessed square. Results do not prevent damage-button use. Disable if another module handles these checks.",
-    type: Boolean, default: true
+  register("stealthNativeConditions", {
+    name: "Supply native stealth conditions to other automation",
+    hint: "Apply native Hidden/Undetected/Unnoticed conditions when every observer agrees. Otherwise supply this attack's relative target-condition options. PF2e Flat Check 3.2.0/4.0.0 can read these; this module never rolls flat checks itself. Linked copies must also agree before applying an actor-wide condition.",
+    type: Boolean, default: true, onChange: onStealthChange
   });
   register("stealthEffect", {
-    name: "Show a Stealth effect and GM-only roll badge",
-    hint: "Show a generic effect marker on the actor and a roll-total token badge only on GM clients. The effect never contains the secret roll number or applies a global Hidden condition.",
+    name: "Show Stealth effect with GM-only result",
+    hint: "Show the result on the applied effect only to GMs, never above the token. Removing this effect ends Stealth and reveals the character. Its stored fields do not contain the secret result.",
     type: Boolean, default: true, onChange: onStealthChange
   });
   const choices = Object.fromEntries(Object.entries(COVER_TYPES).map(([key, value]) => [key,

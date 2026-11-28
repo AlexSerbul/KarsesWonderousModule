@@ -1,11 +1,11 @@
 {
   "name": "karses-wonderful-module",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check scripts/main.mjs && node --check scripts/cover.mjs && node --check scripts/settings.mjs && node --check scripts/stealth.mjs && node --check scripts/stealth-rules.mjs",
+    "check": "node --check scripts/main.mjs && node --check scripts/cover.mjs && node --check scripts/settings.mjs && node --check scripts/stealth.mjs && node --check scripts/stealth-rules.mjs && node --check scripts/stealth-ui.mjs && node --check scripts/stealth-conditions.mjs",
     "package": "node scripts/package.mjs"
   },
   "engines": {"node": ">=22"}

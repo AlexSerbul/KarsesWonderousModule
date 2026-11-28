@@ -1,0 +1,82 @@
+import {MODULE_ID as ID} from "./settings.mjs";
+import {DETECTION_STATES} from "./stealth-rules.mjs";
+
+export const escapeHTML = value => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+
+export function reportHTML(subject, action, total, rows) {
+  const escape = escapeHTML;
+  const title = action === "manage" ? "Detection" : action === "hide" ? "Hide" : "Sneak";
+  return `<section class="kwm-stealth-report"><h3>${title} — ${escape(subject.name)}${Number.isFinite(total) ? `: ${total}` : ""}</h3>
+    <p>All scene creatures. Sneak checks the current position and assumes legal movement and maintained cover.</p>
+    <div class="kwm-observers">${rows.map(row => {
+      const review = row.status === "review" || row.review;
+      const reasons = (row.reasons ?? [row.reason]).filter(Boolean).join("; ");
+      return `<article class="kwm-observer">
+        <div class="kwm-observer-name-row"><a class="kwm-observer-name" tabindex="0" data-kwm-token="${escape(row.observer)}" title="Hover to highlight this token on the scene">${escape(row.name)}</a></div>
+        <div class="kwm-observer-check" title="${escape(reasons)}">Result <strong>${escape(row.total)}</strong> vs DC <strong>${escape(row.dc)}</strong> · ${escape(row.cover)}${row.coverBonus ? ` (+${row.coverBonus})` : ""}</div>
+        <div class="kwm-observer-state"><select aria-label="Detection state for ${escape(row.name)}" data-kwm-observer="${escape(row.observer)}">${DETECTION_STATES.map(state => `<option value="${state}"${row.state === state ? " selected" : ""}>${state}</option>`).join("")}</select></div>
+        ${review ? `<div class="kwm-observer-review"><strong>GM review required</strong>${reasons ? `<div>${escape(reasons)}</div>` : ""}</div>` : ""}
+      </article>`;
+    }).join("")}</div>
+    <p>Hover a name to identify its token. Dropdown changes apply immediately. Concealment from lighting, Seek, speech, and other unrolled actions remain GM-controlled.</p>
+    <button type="button" data-kwm-reveal>Reveal character</button></section>`;
+}
+
+/** Use the same public token hover events as PF2e's native chat messages. */
+export function bindObserverHover(root, subject) {
+  root.querySelectorAll("[data-kwm-token]").forEach(name => {
+    const token = subject?.parent?.tokens.get(name.dataset.kwmToken)?.object;
+    if (!token) return;
+    const enter = event => {
+      subject.object?.emitHoverOut?.(event);
+      if (canvas.ready && canvas.scene?.id === subject.parent.id && token.isVisible !== false) token.emitHoverIn?.(event);
+    };
+    const leave = event => { if (canvas.ready) token.emitHoverOut?.(event); };
+    name.addEventListener("pointerenter", enter);
+    name.addEventListener("pointerleave", leave);
+  });
+}
+
+export function secretEffectTotal(effect) {
+  if (!game.user.isGM || !effect?.getFlag?.(ID, "stealthToken")) return null;
+  const total = game.messages.get(effect.getFlag(ID, "report"))?.getFlag(ID, "stealthReport")?.total;
+  return Number.isFinite(total) ? total : null;
+}
+
+/** Display-only DOM additions: never put the secret number into a public item field. */
+export function renderEffectResults(app, html, context = {}) {
+  if (!game.user.isGM) return;
+  const root = html instanceof HTMLElement ? html : html?.[0];
+  if (!root) return;
+  const actor = app.actor ?? (app.document?.documentName === "Actor" ? app.document : null) ?? context.actor
+    ?? (app.id === "effects-panel" ? canvas.tokens?.controlled?.[0]?.actor ?? game.user.character : null);
+  for (const entry of root.querySelectorAll("[data-item-id]")) {
+    if (entry.querySelector(".kwm-effect-result")) continue;
+    const effect = actor?.items?.get?.(entry.dataset.itemId)
+      ?? (entry.dataset.itemUuid ? fromUuidSync(entry.dataset.itemUuid) : null);
+    const total = secretEffectTotal(effect);
+    if (total === null) continue;
+    if (entry.classList.contains("effect-item")) {
+      entry.title = `Stealth result: ${total} (GM only)`;
+      const wrapper = document.createElement("div"); wrapper.className = "value-wrapper kwm-effect-result";
+      const value = document.createElement("div"); value.className = "value";
+      const text = document.createElement("strong"); text.textContent = String(total);
+      value.append(text); wrapper.append(value); entry.querySelector(":scope > .icon")?.append(wrapper);
+    } else {
+      const label = document.createElement("span"); label.className = "kwm-effect-result";
+      label.textContent = ` (Stealth: ${total})`;
+      (entry.querySelector(".action-name, .item-name h4, .item-name h3") ?? entry).append(label);
+    }
+  }
+  const effect = app.item ?? (app.document?.documentName === "Item" ? app.document : null);
+  const total = secretEffectTotal(effect);
+  if (total !== null && !root.querySelector(".kwm-effect-result")) {
+    const note = document.createElement("p"); note.className = "kwm-effect-result kwm-effect-detail";
+    note.textContent = `Stealth result: ${total} (GM only). Removing this effect ends stealth.`;
+    (root.querySelector(".sheet-header") ?? root).append(note);
+  }
+}
+
+export function clearLegacyTokenBadge(token) {
+  token._kwmStealthBadge?.destroy(); delete token._kwmStealthBadge;
+}

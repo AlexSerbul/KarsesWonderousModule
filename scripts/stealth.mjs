@@ -1,7 +1,8 @@
 import {MODULE_ID as ID} from "./settings.mjs";
 import {DETECTION_STATES, isUnseen, stealthAction, observerStealthTotal, resolveStealth, stealthAttackDC} from "./stealth-rules.mjs";
+import {reportHTML, bindObserverHover, renderEffectResults, clearLegacyTokenBadge, escapeHTML as escape} from "./stealth-ui.mjs";
+import {INTERNAL_CHANGE, hasExternalCondition, syncNativeConditions, targetConditionOptions} from "./stealth-conditions.mjs";
 
-const escape = value => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const get = key => game.settings.get(ID, key);
 const stateData = token => token?.document?.getFlag(ID, "stealth") ?? token?.getFlag?.(ID, "stealth") ?? {};
 const documentOf = token => token?.document ?? token;
@@ -31,11 +32,11 @@ const reportError = error => console.error(`${ID} | Stealth`, error);
 let queue = Promise.resolve();
 const enqueue = task => { queue = queue.then(task).catch(reportError); return queue; };
 
-/** Conditions remain relative to a scene token, never applied globally to the actor. */
+/** Detailed state is relative; native condition items are projected only on unanimous results. */
 export function detectionState(subject, observer) {
   const stored = stateData(subject).observers?.[documentOf(observer)?.id]?.state;
   if (DETECTION_STATES.includes(stored)) return effectiveState(stored, subject, observer);
-  for (const state of ["unnoticed", "undetected", "hidden"]) if (has(subject?.actor, state)) return effectiveState(state, subject, observer);
+  for (const state of ["unnoticed", "undetected", "hidden"]) if (hasExternalCondition(subject?.actor, state)) return effectiveState(state, subject, observer);
   if (has(subject?.actor, "invisible") && !(observer?.actor?.system?.perception?.senses ?? [])
     .some(sense => ["see-invisibility", "truesight"].includes(sense.type))) return "hidden";
   return "observed";
@@ -65,17 +66,21 @@ function perceptionDC(observer, subject) {
 async function syncEffect(subject, report) {
   const actor = subject.actor;
   if (!actor) return;
+  await syncNativeConditions(subject, detectionState, {enabled: get("stealthEnabled") && get("stealthNativeConditions"),
+    scenes: game.scenes, manager: game.pf2e.ConditionManager});
   const effects = (actor.itemTypes.effect ?? []).filter(item => item.getFlag(ID, "stealthToken") === subject.uuid);
-  if (!get("stealthEnabled") || !get("stealthEffect") || !Object.values(stateData(subject).observers ?? {}).some(entry => isUnseen(entry.state))) {
-    if (effects.length) await actor.deleteEmbeddedDocuments("Item", effects.map(item => item.id));
+  if (!get("stealthEnabled") || !get("stealthEffect") || stateData(subject).active === false
+    || !Object.values(stateData(subject).observers ?? {}).some(entry => isUnseen(entry.state))) {
+    if (effects.length) await actor.deleteEmbeddedDocuments("Item", effects.map(item => item.id), {[INTERNAL_CHANGE]: true});
     return;
   }
-  const data = {name: "Stealth — observer-specific", type: "effect", img: "systems/pf2e/icons/conditions/hidden.webp",
-    system: {description: {value: "<p>Detection is tracked separately for each scene creature by Karses Wonderful Module. The GM can inspect the secret report. This marker grants no global Hidden condition.</p>"},
+  const data = {name: "Stealth", type: "effect", img: "systems/pf2e/icons/conditions/hidden.webp",
+    system: {description: {value: "<p>Detection is tracked separately for each scene creature. The GM sees the roll result on this effect. Removing this effect ends Stealth and reveals the character.</p>"},
       duration: {value: -1, unit: "unlimited", expiry: null, sustained: false}, start: {value: game.time.worldTime, initiative: null},
       tokenIcon: {show: true}, rules: []},
     flags: {[ID]: {stealthToken: subject.uuid, report: report ?? stateData(subject).report}}};
-  if (effects.length) await effects[0].update({[`flags.${ID}.report`]: data.flags[ID].report});
+  if (effects.length) await effects[0].update({[`flags.${ID}.report`]: data.flags[ID].report,
+    name: data.name, "system.description.value": data.system.description.value});
   else await actor.createEmbeddedDocuments("Item", [data]);
 }
 
@@ -83,9 +88,7 @@ export function refreshStealth() {
   if (!canvas?.ready) return;
   canvas.perception.update({refreshVision: true});
   for (const token of canvas.tokens?.placeables ?? []) {
-    if (!get("stealthEnabled") || !get("stealthEffect")) {
-      token._kwmStealthBadge?.destroy(); delete token._kwmStealthBadge;
-    }
+    clearLegacyTokenBadge(token);
     if (authority()) enqueue(() => syncEffect(token.document));
   }
 }
@@ -97,8 +100,8 @@ export async function setDetection(subject, observer, state) {
     throw new Error("Choose two different tokens in the same scene and a valid detection state");
   }
   const current = stateData(subject);
-  await subject.setFlag(ID, "stealth", {...current, observers: {...current.observers,
-    [observer.id]: {state, manual: true}}});
+  const observers = {...current.observers, [observer.id]: {state, manual: true}};
+  await subject.setFlag(ID, "stealth", {...current, active: Object.values(observers).some(entry => isUnseen(entry.state)), observers});
   await syncEffect(subject);
 }
 
@@ -106,23 +109,9 @@ async function reveal(subject) {
   subject = documentOf(subject);
   if (!subject || !game.user.isGM) return;
   const current = stateData(subject);
-  if (!Object.keys(current.observers ?? {}).length) return;
-  await subject.setFlag(ID, "stealth", {...current, observers: Object.fromEntries(Object.keys(current.observers)
+  await subject.setFlag(ID, "stealth", {...current, active: false, observers: Object.fromEntries(Object.keys(current.observers ?? {})
     .map(id => [id, {state: has(subject.actor, "invisible") ? "hidden" : "observed", revealed: true}]))});
   await syncEffect(subject);
-}
-
-function reportHTML(subject, action, total, rows) {
-  const title = action === "manage" ? "Detection" : action === "hide" ? "Hide" : "Sneak";
-  return `<section class="kwm-stealth-report"><h3>${title} — ${escape(subject.name)}${Number.isFinite(total) ? `: ${total}` : ""}</h3>
-    <p>All scene creatures. Sneak uses the current position; legal movement and maintained cover are assumed. No movement is tracked.</p>
-    <table><thead><tr><th>Observer</th><th>Check / DC</th><th>Detection</th></tr></thead><tbody>${rows.map(row =>
-      `<tr><td>${escape(row.name)}</td><td>${escape(row.total)} / ${escape(row.dc)}<br><small>${escape(row.cover)}${row.coverBonus ? ` (+${row.coverBonus})` : ""}</small></td>
-      <td><select data-kwm-observer="${escape(row.observer)}">${DETECTION_STATES.map(state => `<option value="${state}"${row.state === state ? " selected" : ""}>${state}</option>`).join("")}</select>
-      ${row.status === "review" ? `<strong>GM review required</strong>` : ""}<small>${escape((row.reasons ?? [row.reason]).filter(Boolean).join("; "))}</small></td></tr>`).join("")}</tbody></table>
-    <p>Hidden: knows the square; DC 11 flat check. Undetected: location unknown; GM selects the square and resolves the check secretly. Unnoticed also means unaware.</p>
-    <p>Changing a dropdown updates detection immediately. Concealment must be represented by a condition; lighting-only concealment is not inferred. Seek, speech, non-roll actions, and situational exceptions remain GM-controlled.</p>
-    <button type="button" data-kwm-reveal>Reveal character</button></section>`;
 }
 
 async function manageDetection(subject) {
@@ -205,7 +194,7 @@ async function processStealth(message, calculateCover) {
     const apply = get("stealthApplyResults") && row.status === "resolved";
     observers[row.observer] = {state: apply ? row.state : row.previous, review: !apply};
     if (!apply) {
-      row.proposed = row.state; row.state = row.previous;
+      row.proposed = row.state; row.state = row.previous; row.review = true;
       row.reasons = [...(row.reasons ?? []), `State unchanged pending GM review${row.status === "resolved" ? `; proposed ${row.proposed}` : ""}`];
     }
   }
@@ -213,7 +202,7 @@ async function processStealth(message, calculateCover) {
   const report = await ChatMessage.create({speaker: message.speaker, whisper: gmIds, blind: true,
     content: reportHTML(subject, action, roll.total, rows),
     flags: {[ID]: {stealthReport: {subject: subject.uuid, source: message.id, action, total: roll.total, rows}}}});
-  await subject.setFlag(ID, "stealth", {version: 1, observers, report: report.id});
+  await subject.setFlag(ID, "stealth", {version: 2, active: Object.values(observers).some(entry => isUnseen(entry.state)), observers, report: report.id});
   await syncEffect(subject, report.id);
   await message.setFlag(ID, "stealthProcessed", report.id);
 }
@@ -238,14 +227,14 @@ export function wrapStealthRoll(original) {
     const adjusted = grantOffGuard ? stealthAttackDC(context.dc, state, data => new game.pf2e.Modifier(data))
       : {dc: context.dc, applied: 0};
     const targetState = target ? detectionState(target, attacker) : "observed";
-    const blindFight = ability(attacker.actor, "blind-fight");
-    const flatDC = targetState === "hidden" ? blindFight ? 5 : 11
-      : isUnseen(targetState) ? 11 : has(target?.actor, "concealed") && !blindFight ? 5 : 0;
-    const options = new Set(context.options ?? []);
+    const external = ["hidden", "undetected", "unnoticed"].some(slug => hasExternalCondition(target?.actor, slug)
+      || hasExternalCondition(context.target?.actor, slug));
+    const options = get("stealthNativeConditions") && target
+      ? targetConditionOptions(context.options, targetState, {external}) : new Set(context.options ?? []);
     if (grantOffGuard) options.add("target:condition:off-guard");
     const next = {...context, dc: adjusted.dc, options,
       kwmStealthAttack: {subject: attacker.document.uuid, target: target?.document.uuid ?? null,
-        offGuard: adjusted.applied, offGuardGranted: !!grantOffGuard, defense, flatDC: get("stealthFlatChecks") ? flatDC : 0,
+        offGuard: adjusted.applied, offGuardGranted: !!grantOffGuard, defense,
         targetState, reveal: isUnseen(state) || Object.values(stateData(attacker).observers ?? {}).some(entry => isUnseen(entry.state))}};
     return original.call(this, check, next, ...args);
   };
@@ -254,22 +243,6 @@ export function wrapStealthRoll(original) {
 async function processAttack(message) {
   const snapshot = message.flags?.pf2e?.context?.kwmStealthAttack;
   if (!snapshot || message.flags.pf2e.context.isReroll || message.getFlag(ID, "stealthAttackProcessed") || !get("stealthEnabled")) return;
-  if (snapshot.flatDC) {
-    const roll = await new Roll("1d20").evaluate();
-    const success = roll.total >= snapshot.flatDC;
-    const secret = ["undetected", "unnoticed"].includes(snapshot.targetState);
-    const gmIds = game.users.filter(user => user.isGM).map(user => user.id);
-    const whisper = secret ? gmIds : [...(message.whisper ?? [])];
-    const blind = secret || message.blind;
-    await roll.toMessage({speaker: message.speaker,
-      whisper, blind,
-      content: `<p><strong>Stealth flat check: DC ${snapshot.flatDC}</strong> — ${success ? "Success" : "Failure: attack has no effect"}.</p>${secret ? "<p>GM: verify the guessed square before resolving the attack.</p>" : ""}`,
-      flags: {[ID]: {stealthFlatCheck: {attack: message.id, dc: snapshot.flatDC, success}}}},
-      {rollMode: blind ? "blindroll" : whisper.length ? "gmroll" : "publicroll",
-        messageMode: blind ? "blind" : whisper.length ? "gm" : "public"});
-    // Never disclose secret success/failure on the player's original attack message.
-    if (!secret) await message.setFlag(ID, "stealthFlatCheck", {dc: snapshot.flatDC, success});
-  }
   if (snapshot.reveal) {
     const subject = await fromUuid(snapshot.subject);
     await reveal(subject);
@@ -284,7 +257,7 @@ export function installStealth({calculateCover}) {
     const context = message.flags?.pf2e?.context;
     if (stealthAction(context)) message.updateSource({blind: true, whisper: game.users.filter(u => u.isGM).map(u => u.id)});
     const attack = context?.kwmStealthAttack;
-    if (attack?.offGuardGranted || attack?.flatDC || attack?.defense) message.updateSource({flavor: `${message.flavor ?? ""}<p class="kwm-stealth-attack">${attack.offGuardGranted ? "Off-Guard (Stealth): applies to this Strike; circumstance penalties do not stack. " : ""}${attack.defense ? `Stealth off-guard prevented: ${escape(attack.defense)}. ` : ""}${attack.flatDC ? "Stealth flat check required; see follow-up result before applying damage." : ""}</p>`});
+    if (attack?.offGuardGranted || attack?.defense) message.updateSource({flavor: `${message.flavor ?? ""}<p class="kwm-stealth-attack">${attack.offGuardGranted ? "Off-Guard (Stealth): applies to this Strike; circumstance penalties do not stack. " : ""}${attack.defense ? `Stealth off-guard prevented: ${escape(attack.defense)}.` : ""}</p>`});
   });
   Hooks.on("createChatMessage", message => {
     if (!authority() || !get("stealthEnabled")) return;
@@ -296,22 +269,21 @@ export function installStealth({calculateCover}) {
   const render = (message, html) => {
     const root = html instanceof HTMLElement ? html : html?.[0];
     if (!root) return;
-    const flat = message.getFlag(ID, "stealthFlatCheck");
-    if (flat && !flat.success && !root.querySelector(".kwm-flat-failure")) {
-      const notice = document.createElement("p"); notice.className = "kwm-flat-failure";
-      notice.textContent = "Stealth flat check failed: this attack has no effect. Do not apply damage.";
-      root.append(notice);
-    }
     if (!game.user.isGM) return;
     const report = message.getFlag(ID, "stealthReport");
     if (!report) return;
     if (root.dataset.kwmStealthBound) return;
     root.dataset.kwmStealthBound = "true";
+    const subject = fromUuidSync(report.subject);
+    // Reformat saved 0.6.0 reports on display without changing their saved roll data.
+    const section = root.querySelector(".kwm-stealth-report");
+    if (section && subject) section.outerHTML = reportHTML(subject, report.action, report.total, report.rows);
+    bindObserverHover(root, subject);
     root.querySelectorAll("[data-kwm-observer]").forEach(select => select.addEventListener("change", () => enqueue(async () => {
       const subject = await fromUuid(report.subject);
       const observer = subject?.parent.tokens.get(select.dataset.kwmObserver);
       await setDetection(subject, observer, select.value);
-      const rows = report.rows.map(row => row.observer === observer.id ? {...row, state: select.value, status: "resolved", reasons: ["GM override"]} : row);
+      const rows = report.rows.map(row => row.observer === observer.id ? {...row, state: select.value, status: "resolved", review: false, reasons: ["GM override"]} : row);
       await message.update({content: reportHTML(subject, report.action, report.total, rows), [`flags.${ID}.stealthReport.rows`]: rows});
     })));
     root.querySelector("[data-kwm-reveal]")?.addEventListener("click", () => enqueue(async () => {
@@ -321,6 +293,19 @@ export function installStealth({calculateCover}) {
   };
   Hooks.on("renderChatMessage", render);
   Hooks.on("renderChatMessageHTML", render);
+  Hooks.on("renderApplicationV2", renderEffectResults);
+  Hooks.on("renderEffectsPanel", renderEffectResults);
+  Hooks.on("renderActorSheet", renderEffectResults);
+  Hooks.on("renderItemSheet", renderEffectResults);
+  Hooks.on("deleteItem", (item, options = {}) => {
+    if (!authority() || options[INTERNAL_CHANGE]) return;
+    const uuid = item.getFlag?.(ID, "stealthToken");
+    if (!uuid) return;
+    return enqueue(async () => {
+      const subject = await fromUuid(uuid);
+      if (subject?.actor && stateData(subject).active !== false) await reveal(subject);
+    });
+  });
   Hooks.on("renderTokenHUD", (hud, html) => {
     if (!game.user.isGM || !get("stealthEnabled")) return;
     const root = html instanceof HTMLElement ? html : html?.[0];
@@ -331,29 +316,13 @@ export function installStealth({calculateCover}) {
     button.addEventListener("click", event => {event.preventDefault(); event.stopPropagation(); enqueue(() => manageDetection(hud.document ?? hud.object));});
     (root.querySelector(".col.right") ?? root).append(button);
   });
-  const badge = token => {
-    if (!game.user.isGM) return;
-    const state = stateData(token);
-    const total = game.messages.get(state.report)?.getFlag(ID, "stealthReport")?.total;
-    const visible = get("stealthEnabled") && get("stealthEffect") && Number.isFinite(total)
-      && Object.values(state.observers ?? {}).some(entry => isUnseen(entry.state));
-    if (!visible) { token._kwmStealthBadge?.destroy(); delete token._kwmStealthBadge; return; }
-    if (!token._kwmStealthBadge || token._kwmStealthBadge.destroyed) {
-      const text = `Stealth ${total}`;
-      const style = {fontSize: 16, fill: 0xffffff, fontWeight: "bold"};
-      const label = Number.parseInt(PIXI.VERSION) >= 8 ? new PIXI.Text({text, style}) : new PIXI.Text(text, style);
-      label.anchor.set(0.5, 1); token.addChild(label); token._kwmStealthBadge = label;
-    }
-    token._kwmStealthBadge.text = `Stealth ${total}`;
-    token._kwmStealthBadge.position.set(token.w / 2, 0);
-  };
-  Hooks.on("refreshToken", token => { if (game.user.isGM) badge(token); });
-  Hooks.on("canvasReady", () => { refreshStealth(); if (game.user.isGM) for (const token of canvas.tokens.placeables) badge(token); });
+  Hooks.on("refreshToken", clearLegacyTokenBadge);
+  Hooks.on("canvasReady", refreshStealth);
   Hooks.on("updateToken", (document, change) => {
     if (!change.flags?.[ID]?.stealth && !Object.hasOwn(change, `flags.${ID}.stealth`)) return;
     if (canvas.ready && document.parent.id === canvas.scene.id) {
       canvas.perception.update({refreshVision: true});
-      if (document.object && game.user.isGM) badge(document.object);
+      game.pf2e.effectPanel?.refresh?.();
     }
   });
   const api = game.modules.get(ID);
@@ -370,8 +339,11 @@ export function installStealth({calculateCover}) {
     };
   }
   Hooks.once("ready", () => {
-    if (get("stealthEnabled") && game.modules.get("pf2-flat-check")?.active && get("stealthFlatChecks")) {
-      ui.notifications.warn("Karses Wonderful Module: disable one flat-check automation to avoid duplicate checks with PF2e Flat Check.");
+    const flatCheck = game.modules.get("pf2-flat-check");
+    const minimum = game.release?.generation >= 14 ? "4.0.0" : "3.2.0";
+    if (get("stealthEnabled") && get("stealthNativeConditions") && flatCheck?.active
+      && foundry.utils.isNewerVersion(minimum, flatCheck.version)) {
+      ui.notifications.warn(`Karses Wonderful Module: per-observer flat-check integration requires PF2e Flat Check ${minimum} or newer. Older versions can only read the unanimous native conditions.`);
     }
   });
 }

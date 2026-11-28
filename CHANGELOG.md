@@ -4,6 +4,15 @@
 
 Record subsequent changes here before the next release.
 
+## 0.6.1 — 2026-11-28
+
+- Move the GM-only Stealth result from the canvas token label onto the native applied effect's panel/list/sheet display. Keep the number out of public effect fields and detection flags.
+- Removing the Stealth effect ends the session, reveals tracked detection, and removes module-owned native conditions. Do not recreate a removed marker for invisible characters; preserve their independent Invisible condition. Distinguish manual removal from internal marker maintenance.
+- Replace the cramped report table with stacked per-creature rows: name, result vs DC/cover, state override, and GM review only when required. Hovering a name highlights that specific token. Reformat existing reports on display.
+- Remove the custom flat-check roller and its setting. Project actual native Hidden/Undetected/Unnoticed items only when observers and linked token copies agree; otherwise supply per-attack native condition options for mixed detection.
+- Verify those options against the actual public PF2e Flat Check 3.2.0 and 4.0.0 condition readers; leave their dice/messages/DC adjustments/damage behavior to that module. Preserve independently applied conditions and warn about older flat-check versions.
+- All 103 automated checks pass, including effect removal, internal-update safety, invisible/independent-condition preservation, linked-copy consensus, observer-specific native attack options, escaping, four-row markup, hover routing, and GM-only effect display. Live visual verification remains outstanding; local-file browser preview was blocked.
+
 ## 0.6.0 — 2026-11-28
 
 - Add observer-specific Hide/Sneak resolution against every scene creature, with native secret rolls, separate blind GM reports, contextual Perception DCs, a generic effect, and GM-only roll badges.

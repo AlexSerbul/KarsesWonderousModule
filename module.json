@@ -2,12 +2,13 @@
   "id": "multi-point-token-vision",
   "title": "Karses Wonderful Module",
   "description": "GM-controlled five-point vision, configurable cover, and observer-specific Hide/Sneak with secret GM reports for PF2e.",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "url": "https://github.com/AlexSerbul/KarsesWonderousModule",
   "manifest": "https://raw.githubusercontent.com/AlexSerbul/KarsesWonderousModule/main/module.json",
-  "download": "https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v0.6.0/multi-point-token-vision-0.6.0.zip",
+  "download": "https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v0.6.1/multi-point-token-vision-0.6.1.zip",
   "authors": [{"name": "Custom module"}],
   "compatibility": {"minimum": "13.351", "verified": "14.370", "maximum": "14.370"},
   "relationships": {"systems": [{"id": "pf2e", "type": "system", "compatibility": {"minimum": "7.12.2", "maximum": "8.7.1"}}]},
-  "esmodules": ["scripts/main.mjs"]
+  "esmodules": ["scripts/main.mjs"],
+  "styles": ["styles/stealth.css"]
 }

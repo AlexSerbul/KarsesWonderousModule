@@ -7,14 +7,27 @@ function fixture() {
   const hooks = new Map(), created = [], users = [{id: "gm", isGM: true}, {id: "player", isGM: false}];
   users.activeGM = users[0];
   const settings = {stealthEnabled: true, stealthApplyResults: true, stealthEffect: true, stealthCoverBonuses: true,
-    stealthBlockedCover: "greater", stealthSenseReview: true, stealthOffGuard: true, stealthFlatChecks: true};
+    stealthBlockedCover: "greater", stealthSenseReview: true, stealthOffGuard: true, stealthNativeConditions: true};
   const scene = {id: "scene", tokens: []}; scene.tokens.get = id => scene.tokens.find(token => token.id === id);
   const flagDoc = data => Object.assign(data, {flags: data.flags ?? {}, getFlag(id, key) {return this.flags[id]?.[key];},
+    async update(change) {for (const [path, value] of Object.entries(change)) {
+      const parts = path.split("."); const key = parts.pop(); let target = this;
+      for (const part of parts) target = target[part] ??= {}; target[key] = value;
+    }},
     async setFlag(id, key, value) {this.flags[id] ??= {}; this.flags[id][key] = value;}});
-  const actor = dc => ({itemTypes: {effect: [], feat: []}, system: {perception: {senses: []}},
-    hasCondition: () => false, isOfType: type => type === "creature", getStatistic: () => ({withRollOptions: () => ({dc: {value: dc}})}),
-    async createEmbeddedDocuments(_type, items) {this.itemTypes.effect.push(...items.map((item, i) => flagDoc({...item, id: String(i)})));},
-    async deleteEmbeddedDocuments(_type, ids) {this.itemTypes.effect = this.itemTypes.effect.filter(item => !ids.includes(item.id));}});
+  let nextItem = 0;
+  const actor = dc => ({itemTypes: {effect: [], feat: [], condition: []}, system: {perception: {senses: []}},
+    hasCondition(slug) {return this.itemTypes.condition.some(item => item.slug === slug && item.active !== false);},
+    isOfType: type => type === "creature", getStatistic: () => ({withRollOptions: () => ({dc: {value: dc}})}),
+    async createEmbeddedDocuments(_type, items) {for (const item of items) this.itemTypes[item.type].push(flagDoc({...item,
+      parent: this, actor: this, slug: item.system?.slug, id: String(nextItem++)}));},
+    async deleteEmbeddedDocuments(_type, ids, options = {}) {
+      for (const type of ["effect", "condition"]) {
+        const removed = this.itemTypes[type].filter(item => ids.includes(item.id));
+        this.itemTypes[type] = this.itemTypes[type].filter(item => !ids.includes(item.id));
+        for (const item of removed) for (const fn of hooks.get("deleteItem") ?? []) await fn(item, options, game.user.id);
+      }
+    }});
   const token = (id, dc) => {
     const document = flagDoc({id, uuid: `Scene.scene.Token.${id}`, name: id, parent: scene, actor: actor(dc)});
     const object = {document, actor: document.actor, distanceTo: () => 15}; document.object = object;
@@ -22,7 +35,9 @@ function fixture() {
   };
   const subject = token("PC", 20), first = token("Guard A", 20), second = token("Guard B", 30);
   globalThis.game = {user: users[0], users, settings: {get: (_id, key) => settings[key]}, scenes: new Map([[scene.id, scene]]),
-    messages: new Map(), modules: new Map([[ID, {}]]), time: {worldTime: 100}, pf2e: {Modifier: class {constructor(data) {Object.assign(this, data);}}}};
+    messages: new Map(), modules: new Map([[ID, {}]]), time: {worldTime: 100}, pf2e: {
+      ConditionManager: {getCondition: slug => ({toObject: () => ({name: slug, type: "condition", system: {slug}})})},
+      Modifier: class {constructor(data) {Object.assign(this, data);}}}};
   globalThis.canvas = {scene, ready: true, perception: {update() {}}};
   globalThis.CONFIG = {Canvas: {detectionModes: {basicSight: {testVisibility() {return true;}}, hearing: {testVisibility() {return true;}}}}};
   globalThis.Hooks = {on: (name, fn) => {const list = hooks.get(name) ?? []; list.push(fn); hooks.set(name, list);}, once() {}};
@@ -138,28 +153,19 @@ test("natural die selection respects fortune discarded results and v14 naturalRe
   assert.equal(naturalResult({dice: [{faces: 20, results: [{result: 1, discarded: true}, {result: 15, active: true}]}]}), 15);
 });
 
-test("hidden flat checks report failure; undetected checks never put the secret result on the player's attack", async () => {
+test("attack processing never rolls its own flat check, including legacy snapshots", async () => {
   for (const targetState of ["hidden", "undetected", "unnoticed"]) {
     const f = fixture();
     globalThis.Roll = class {
-      constructor() {this.total = 4;}
-      async evaluate() {return this;}
-      async toMessage(data, options) {f.created.push({...data, options});}
+      constructor() {throw new Error("This module must leave flat checks to other automation");}
     };
     installStealth({calculateCover: () => {throw Error("attack must not run stealth cover again");}});
     const message = f.rollMessage("attack", 25);
     message.flags.pf2e.context = {type: "attack-roll", kwmStealthAttack: {
       subject: f.subject.uuid, target: f.first.uuid, flatDC: 11, targetState, reveal: false}};
     await f.hooks.get("createChatMessage")[0](message);
-    assert.equal(f.created.length, 1);
-    if (targetState === "hidden") {
-      assert.equal(message.getFlag(ID, "stealthFlatCheck").success, false);
-      assert.deepEqual(f.created[0].whisper, []);
-    } else {
-      assert.equal(message.getFlag(ID, "stealthFlatCheck"), undefined);
-      assert.equal(f.created[0].blind, true); assert.deepEqual(f.created[0].whisper, ["gm"]);
-      assert.equal(f.created[0].options.messageMode, "blind");
-    }
+    assert.equal(f.created.length, 0);
+    assert.equal(message.getFlag(ID, "stealthFlatCheck"), undefined);
   }
 });
 
@@ -175,4 +181,81 @@ test("relative hidden restricts visual detection, while undetected restricts hea
   assert.equal(modes.hearing.testVisibility({object: f.first.object}, {}, test), false);
   f.settings.stealthEnabled = false;
   assert.equal(modes.basicSight.testVisibility({object: f.first.object}, {}, test), true);
+});
+
+test("native conditions exist only on unanimous detection and are removed when observers disagree", async () => {
+  const f = fixture(); installStealth({calculateCover: () => ({status: "calculated", coverType: "standard"})});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 35));
+  assert.deepEqual(f.subject.actor.itemTypes.condition.map(item => item.slug), ["hidden"]);
+  assert.equal(f.subject.actor.itemTypes.condition[0].getFlag(ID, "stealthCondition"), true);
+  await game.modules.get(ID).api.setDetection(f.subject, f.second, "observed");
+  assert.equal(f.subject.actor.itemTypes.condition.length, 0);
+  assert.equal(detectionState(f.subject, f.first), "hidden");
+  assert.equal(detectionState(f.subject, f.second), "observed");
+});
+
+test("unanimous Unnoticed supplies native Undetected as well, and a noticed observer clears both projections", async () => {
+  const f = fixture(); installStealth({calculateCover() {}});
+  await game.modules.get(ID).api.setDetection(f.subject, f.first, "unnoticed");
+  assert.equal(f.subject.actor.itemTypes.condition.length, 0, "untracked observers are not silently assumed unaware");
+  await game.modules.get(ID).api.setDetection(f.subject, f.second, "unnoticed");
+  assert.deepEqual(f.subject.actor.itemTypes.condition.map(item => item.slug).sort(), ["undetected", "unnoticed"]);
+  await game.modules.get(ID).api.setDetection(f.subject, f.first, "observed");
+  assert.equal(f.subject.actor.itemTypes.condition.length, 0);
+  assert.equal(detectionState(f.subject, f.second), "unnoticed");
+});
+
+test("deleting the Stealth marker reveals, removes owned native conditions, and does not recreate the marker", async () => {
+  const f = fixture(); installStealth({calculateCover: () => ({status: "calculated", coverType: "standard"})});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 35));
+  const effect = f.subject.actor.itemTypes.effect[0];
+  await f.subject.actor.deleteEmbeddedDocuments("Item", [effect.id]);
+  assert.equal(f.subject.getFlag(ID, "stealth").active, false);
+  assert.equal(detectionState(f.subject, f.first), "observed");
+  assert.equal(detectionState(f.subject, f.second), "observed");
+  assert.equal(f.subject.actor.itemTypes.condition.length, 0);
+  assert.equal(f.subject.actor.itemTypes.effect.length, 0);
+});
+
+test("internal marker deletion for a display setting does not reveal the character", async () => {
+  const f = fixture(); installStealth({calculateCover: () => ({status: "calculated", coverType: "standard"})});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 35));
+  f.settings.stealthEffect = false;
+  await game.modules.get(ID).api.setDetection(f.subject, f.first, "hidden");
+  assert.equal(f.subject.actor.itemTypes.effect.length, 0);
+  assert.equal(f.subject.getFlag(ID, "stealth").active, true);
+  assert.equal(detectionState(f.subject, f.first), "hidden");
+  assert.equal(f.subject.actor.itemTypes.condition[0].slug, "hidden");
+});
+
+test("revealing never deletes independently applied conditions", async () => {
+  const f = fixture(); installStealth({calculateCover: () => ({status: "calculated", coverType: "standard"})});
+  await f.subject.actor.createEmbeddedDocuments("Item", [{name: "Hidden", type: "condition", system: {slug: "hidden"}}]);
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 35));
+  assert.equal(f.subject.actor.itemTypes.condition.length, 1);
+  await f.subject.actor.deleteEmbeddedDocuments("Item", [f.subject.actor.itemTypes.effect[0].id]);
+  assert.equal(f.subject.actor.itemTypes.condition.length, 1);
+  assert.equal(f.subject.actor.itemTypes.condition[0].getFlag(ID, "stealthCondition"), undefined);
+});
+
+test("deleting an invisible character's marker ends Stealth without recreating it or removing invisibility", async () => {
+  const f = fixture(); installStealth({calculateCover: () => ({status: "calculated", coverType: "standard"})});
+  await f.subject.actor.createEmbeddedDocuments("Item", [{name: "Invisible", type: "condition", system: {slug: "invisible"}}]);
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 35));
+  await f.subject.actor.deleteEmbeddedDocuments("Item", [f.subject.actor.itemTypes.effect[0].id]);
+  assert.equal(f.subject.getFlag(ID, "stealth").active, false);
+  assert.equal(f.subject.actor.itemTypes.effect.length, 0);
+  assert.deepEqual(f.subject.actor.itemTypes.condition.map(item => item.slug), ["invisible"]);
+});
+
+test("mixed detection supplies Hidden data only to the attack made by the observer who did not notice", async () => {
+  const f = fixture(); installStealth({calculateCover: () => ({status: "calculated", coverType: "standard"})});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 23));
+  const calls = [], wrapped = wrapStealthRoll((_check, context) => {calls.push(context);});
+  const attack = {type: "attack-roll", item: {type: "weapon"}, target: {token: f.subject}, options: []};
+  await wrapped({}, {...attack, origin: {token: f.first}});
+  await wrapped({}, {...attack, origin: {token: f.second}});
+  assert.equal(calls[0].options.has("target:condition:hidden"), true);
+  assert.equal(calls[1].options.has("target:condition:hidden"), false);
+  assert.equal(f.subject.actor.itemTypes.condition.length, 0);
 });
