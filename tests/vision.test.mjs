@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {corners, safeOrigin, install, supportFor} from "../scripts/main.mjs";
+import {corners, safeOrigin, install, supportFor, sightFirst} from "../scripts/main.mjs";
 
 const level = {id: "ground"};
 const open = {testCollision: () => false};
@@ -156,7 +156,9 @@ test("setup exposes a user-qualified client checkbox and handles direct core att
     }
   }
   class V13Source extends NativeSource { get level() { return undefined; } }
-  globalThis.CONFIG = {Canvas: {visionSourceClass: generation === 13 ? V13Source : NativeSource, polygonBackends: {sight: open}}, Token: {objectClass: Token}};
+  class Visibility { testVisibility() { return false; } }
+  globalThis.CONFIG = {Canvas: {visionSourceClass: generation === 13 ? V13Source : NativeSource, polygonBackends: {sight: open},
+    groups: {visibility: {groupClass: Visibility}}}, Token: {objectClass: Token}};
   globalThis.foundry = {utils: {deepClone: structuredClone}};
   globalThis.ui = {notifications: {warn() {}}};
   await import(`../scripts/main.mjs?setup-test-${generation}`);
@@ -178,4 +180,81 @@ test("setup exposes a user-qualified client checkbox and handles direct core att
   assert.equal(registrations[1].key, "enabled-player-B");
   for (const key of ["Hooks", "game", "CONFIG", "foundry", "ui"]) delete globalThis[key];
 });
+}
+
+for (const generation of [13, 14]) {
+  function detectionFixture() {
+    const f = fixture(generation);
+    const calls = [];
+    const sightMode = {id: "basicSight", enabled: true, range: 60};
+    const lightMode = {id: "lightPerception", enabled: true, range: 60};
+    const nativeModes = {
+      basicSight: {testVisibility(source, mode, config) {
+        calls.push({source, mode, config});
+        return !!config.object.seenBySight;
+      }},
+      lightPerception: {testVisibility(source, mode, config) {
+        calls.push({source, mode, config});
+        return !!config.object.seenByLight;
+      }}
+    };
+    f.token.detectionModes = generation === 13 ? [sightMode, lightMode]
+      : {basicSight: sightMode, lightPerception: lightMode};
+    const target = {isToken: true, detectionFilter: {imprecise: true}};
+    const options = {object: target, tolerance: 35};
+    const point = {x: 500, y: 500, elevation: 20};
+    const visibility = {tokenVision: true, _createVisibilityTestConfig(points, opts) {
+      assert.equal(Array.isArray(points), generation === 14);
+      assert.equal(opts, options);
+      return {object: opts.object, tests: [{point, los: new Map()}]};
+    }};
+    let fallbacks = 0, enabled = true;
+    const fallbackFilter = {hearing: true};
+    const wrapped = sightFirst({generation, enabled: () => enabled, parents: () => [f.source],
+      modes: () => nativeModes, isToken: object => !!object?.isToken, report: error => f.errors.push(error),
+      original(p, opts) {
+        assert.equal(this, visibility); assert.equal(p, point); assert.equal(opts, options);
+        fallbacks++; target.detectionFilter = fallbackFilter;
+        return target.heard !== false;
+      }});
+    return {...f, calls, target, sightMode, nativeModes, fallbackFilter,
+      run: () => wrapped.call(visibility, point, options),
+      fallbacks: () => fallbacks, disable: () => enabled = false};
+  }
+  test(`v${generation}: native corner sight takes priority over center-only hearing`, () => {
+    const f = detectionFixture(); f.target.seenBySight = true;
+    assert.equal(f.run(), true); assert.equal(f.fallbacks(), 0);
+    assert.equal(f.target.detectionFilter, null);
+    assert.equal(f.calls[0].source, f.source._mpvChildren[0]);
+    assert.equal(f.calls[0].mode, f.sightMode);
+    assert.equal(f.calls[0].config.object, f.target);
+  });
+  test(`v${generation}: native illuminated sight can provide normal visibility`, () => {
+    const f = detectionFixture(); f.target.seenByLight = true;
+    assert.equal(f.run(), true); assert.equal(f.fallbacks(), 0);
+    assert.equal(f.target.detectionFilter, null);
+    assert.equal(f.calls[1].mode.id, "lightPerception");
+  });
+  test(`v${generation}: native sight rejection preserves special-sense filter or invisibility`, () => {
+    const f = detectionFixture();
+    // Native sight is authoritative: false can mean hidden, invisible, dark, out of range, or blocked LOS.
+    assert.equal(f.run(), true); assert.equal(f.fallbacks(), 1);
+    assert.equal(f.target.detectionFilter, f.fallbackFilter);
+    f.target.heard = false;
+    assert.equal(f.run(), false); assert.equal(f.fallbacks(), 2);
+  });
+  test(`v${generation}: disabled mode or client preference cannot grant sight`, () => {
+    const f = detectionFixture(); f.target.seenBySight = true;
+    f.sightMode.enabled = false;
+    assert.equal(f.run(), true); assert.equal(f.fallbacks(), 1);
+    assert.equal(f.calls.some(call => call.mode.id === "basicSight"), false);
+    f.calls.length = 0; f.disable(); f.run(); assert.equal(f.calls.length, 0);
+  });
+  test(`v${generation}: removed corners and native exceptions fall back without granting sight`, () => {
+    const f = detectionFixture();
+    f.nativeModes.basicSight.testVisibility = () => { throw Error("native mode unavailable"); };
+    assert.equal(f.run(), true); assert.equal(f.fallbacks(), 1); assert.equal(f.errors.length, 1);
+    f.source.clearCorners(); f.calls.length = 0;
+    f.run(); assert.equal(f.calls.length, 0); assert.equal(f.fallbacks(), 2);
+  });
 }

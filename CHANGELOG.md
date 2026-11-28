@@ -4,6 +4,13 @@
 
 Record subsequent changes here before the next release.
 
+## 0.1.3 — 2026-11-28
+
+- Give native visual detection at accepted corner origins priority over hearing/tremorsense fallback silhouettes.
+- Clear the target detection filter only after an enabled native basicSight or lightPerception test succeeds; preserve native rejection and special-sense behavior otherwise.
+- Support v13 array and v14 record detection-mode configurations and their visibility-test helper signatures.
+- Add 10 detection-priority regression checks, for 23 passing automated tests. The user's reported scene still needs live verification after updating.
+
 ## 0.1.2 — 2026-11-28
 
 - Add the Foundry 13.351 / PF2e 7.12.2 target while retaining Foundry 14.370 / PF2e 8.7.1.

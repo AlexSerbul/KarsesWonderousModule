@@ -113,6 +113,40 @@ export function install({Base, enabled, backend, clone, report, generation = 14}
   };
 }
 
+/** Give native visual detection at accepted corners priority over imprecise senses. */
+export function sightFirst({original, enabled, parents, modes, isToken, report, generation}) {
+  return function (points, options = {}) {
+    const target = options.object;
+    if (enabled() && this.tokenVision && isToken(target)) {
+      try {
+        let config;
+        for (const parent of parents()) {
+          if (!parent.active || parent.object?.vision !== parent || parent.object.isPreview) continue;
+          const configured = parent.object.detectionModes;
+          // v13 exposes an array; v14 exposes a record keyed by mode ID.
+          const visualModes = (Array.isArray(configured) ? configured : Object.values(configured ?? {}))
+            .filter(mode => mode.enabled && ["basicSight", "lightPerception"].includes(mode.id));
+          for (const corner of parent._mpvChildren ?? []) {
+            if (!corner.active || corner.object !== parent.object) continue;
+            config ??= this._createVisibilityTestConfig(
+              generation === 14 && !Array.isArray(points) ? [points] : points, options);
+            for (const mode of visualModes) {
+              // PF2e's native evaluator retains conditions, light, LOS, range, and angle checks.
+              if (modes()[mode.id]?.testVisibility(corner, mode, config)) {
+                target.detectionFilter = null;
+                return true;
+              }
+            }
+          }
+        }
+      } catch (error) {
+        report(error);
+      }
+    }
+    return original.call(this, points, options);
+  };
+}
+
 if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   // A user-qualified key provides independent preferences even when accounts share a browser.
   const key = `enabled-${game.user.id}`;
@@ -129,8 +163,8 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   }
   let reported = false;
   const report = error => {
-    console.error(`${ID} | Corner sources removed; native center vision retained.`, error);
-    if (!reported) ui.notifications.warn("Multi-Point Token Vision: corner sources failed. See the browser console; center vision remains active.");
+    console.error(`${ID} | Extension failed; native vision remains available.`, error);
+    if (!reported) ui.notifications.warn("Multi-Point Token Vision: an extension failed. See the browser console; native vision remains available.");
     reported = true;
   };
   const Base = CONFIG.Canvas.visionSourceClass;
@@ -148,6 +182,13 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     if (this.vision instanceof MultiPoint) this.vision.syncCorners();
     return result;
   };
+  const visibility = CONFIG.Canvas.groups.visibility.groupClass.prototype;
+  visibility.testVisibility = sightFirst({original: visibility.testVisibility,
+    enabled: () => game.settings.get(ID, key),
+    parents: () => Array.from(canvas.effects.visionSources.values()).filter(source => source instanceof MultiPoint),
+    modes: () => CONFIG.Canvas.detectionModes,
+    isToken: target => target instanceof CONFIG.Token.objectClass,
+    generation: support.generation, report});
   Hooks.on("initializeVisionSources", () => {
     for (const source of Array.from(canvas.effects.visionSources.values())) {
       if (source instanceof MultiPoint) source.syncCorners();

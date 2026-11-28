@@ -1,4 +1,4 @@
-# Multi-Point Token Vision 0.1.2
+# Multi-Point Token Vision 0.1.3
 
 Source history and future development: see [VERSION-CONTROL.md](VERSION-CONTROL.md).
 
@@ -26,7 +26,9 @@ The checkbox is `scope: "client"`, `config: true`, Boolean, unrestricted. Its st
 
 ## Behavior
 
-The center source is retained unchanged. For each token that Foundry/PF2e already selects as an active vision source, the module adds up to four native sources using the configured vision-source class. It copies prepared source data and uses the same token object, preserving native vision modes, detection-mode dispatch, light perception, level, elevation, rotation and range configuration. It neither overrides visibility-test results nor draws a separate reveal overlay. Foundry combines these sources through its native rendering and fog pipeline.
+The center source is retained unchanged. For each token that Foundry/PF2e already selects as an active vision source, the module adds up to four native sources using the configured vision-source class. It copies prepared source data and uses the same token object, preserving native vision modes, detection-mode dispatch, light perception, level, elevation, rotation and range configuration. Foundry combines these sources through its native rendering and fog pipeline; there is no separate reveal overlay.
+
+For token visibility, a small wrapper tries the configured native **basicSight** and **lightPerception** modes at accepted active corners before the usual visibility method can return a special-sense silhouette. A successful native visual test provides normal visibility and clears the detection filter. If no native visual test succeeds, the original method runs unchanged, preserving its hearing/tremorsense filters or invisibility. Only enabled modes already configured on the observer are tried; the wrapper does not invent a sense or bypass PF2e's hidden, undetected, unnoticed, invisible, blind, illumination, range, angle or wall checks. It uses core's internal `_createVisibilityTestConfig` helper to preserve the target points, tolerance and level configuration, with the respective v13/v14 signatures.
 
 The four candidate corners use the token's rectangular canvas footprint, not rotated/scaled artwork. Inset is 4% of the smaller dimension, at least 2 pixels and no more than one quarter of that dimension. Tokens smaller than 8 pixels use center-only vision. Drag preview sources use center-only vision; corner sources update with the actual token's source initialization during movement and after a drop.
 
@@ -49,6 +51,8 @@ Run these tests independently in both target combinations: Foundry 13.351 / PF2e
 9. **Fog:** With fresh fog, explore around a corner, move away, reload, and confirm Foundry retains explored terrain while currently unseen tokens disappear. Turn the setting off: previously explored terrain remains explored. Test the scene's actual shared-fog/party-vision configuration with two players.
 10. **Performance/conflicts:** Test several controlled tokens in a wall-heavy scene. Then enable other vision/levels/lighting modules one at a time and repeat wall, senses and lifecycle tests.
 
+**Corner silhouette regression (0.1.3):** Enable hearing on the observer and place an ordinary visible creature beyond a wall end so only an accepted corner has visual LOS. With sufficient light or darkvision and visual range, the creature should render normally, not as an outline/black silhouette. Move it behind complete visual cover: native special-sense behavior should return. Repeat with no illumination, out of visual range, blinded observer, hidden/invisible/undetected target, and disabled corner vision. The update must not grant normal sight when PF2e's native visual modes reject it.
+
 Browser console diagnostic (read-only):
 
 ```js
@@ -66,6 +70,7 @@ If a test fails, uncheck the setting and reload that client. Report the Foundry/
 - Up to five native sources and many origin collision checks per active token cost more CPU/GPU than center-only vision.
 - Copying the native radius to each corner extends the combined reach beyond the center's original circle by up to the corner offset. Cones also originate separately at each corner. This is a geometry change, not a PF2e rules interpretation or a cover/flanking/targeting-rule change.
 - Special detection modes run from the additional native sources too. Native modules/system code that assumes `token.vision` is the sole source may behave differently. In particular, custom shaders, single-source vision-mode selection, sounds or other per-source side effects need live verification.
+- The visual-priority wrapper relies on the internal visibility-test configuration helper and configured basicSight/lightPerception modes. Other visibility wrappers may conflict. Its automated fixtures confirm control flow and native rejection handling, not the engine's actual detection decisions; reproduce the corner silhouette test in a live world.
 - Fog is handled by core, not maintained privately by this module. Explored fog can persist after opting out. Scene shared fog and PF2e party vision may share exploration/vision according to their own rules; this checkbox does not override those policies or undo what another user explored.
 - Nonrectangular/hex footprints use their bounding rectangle corners, which may lie outside the occupied shape. Intended use is ordinary rectangular PF2e tokens on square grids. No promise of correct multi-level, unusual terrain-wall or third-party wall behavior without testing.
 - Conservative reverse checks and center/endpoint margins can reject corners at one-way walls or narrow openings even when ordinary sight might allow them. The module honors the native sight collision model, not movement restrictions: transparent/window walls may correctly allow vision.
