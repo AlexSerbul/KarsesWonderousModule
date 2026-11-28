@@ -2,11 +2,22 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {stealthAction, degreeOfSuccess, observerStealthTotal, resolveStealth, stealthAttackDC} from "../scripts/stealth-rules.mjs";
 
-test("only explicit Hide/Sneak skill actions trigger; generic Stealth and rerolls do not", () => {
+test("only explicit Hide/Sneak/Avoid Notice skill actions trigger; generic Stealth and rerolls do not", () => {
   assert.equal(stealthAction({type: "skill-check", options: new Set(["action:hide"])}), "hide");
   assert.equal(stealthAction({type: "skill-check", options: ["action:sneak"]}), "sneak");
+  assert.equal(stealthAction({type: "skill-check", options: ["action:avoid-notice"]}), "avoid-notice");
+  assert.equal(stealthAction({type: "skill-check", action: "avoid-notice"}), "avoid-notice");
   for (const context of [{type: "skill-check", options: ["stealth"]}, {type: "attack-roll", action: "hide"},
     {type: "skill-check", action: "sneak", isReroll: true}]) assert.equal(stealthAction(context), null);
+});
+
+test("Avoid Notice uses Hide-style outcomes without requiring or adjusting cover", () => {
+  const base = {action: "avoid-notice", total: 25, natural: 12, cover: "none", dc: 20};
+  assert.equal(resolveStealth(base).state, "hidden");
+  assert.equal(resolveStealth({...base, dc: 30}).state, "observed");
+  assert.equal(resolveStealth({...base, previous: "unnoticed"}).state, "unnoticed");
+  assert.deepEqual(observerStealthTotal(25, [{type: "circumstance", modifier: 4, label: "Cover"}], "greater", "avoid-notice"),
+    {total: 25, coverBonus: 0});
 });
 test("PF2e thresholds and natural 1/20 adjust degree once", () => {
   assert.deepEqual([9, 10, 19, 20, 29, 30].map(n => degreeOfSuccess(n, 20, 10)), [0, 0, 1, 2, 2, 3]);

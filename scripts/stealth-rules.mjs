@@ -2,10 +2,18 @@
 export const DETECTION_STATES = Object.freeze(["observed", "hidden", "undetected", "unnoticed"]);
 export const isUnseen = state => ["hidden", "undetected", "unnoticed"].includes(state);
 
+export function stealthEffectName(data) {
+  if (data.activity !== "avoid-notice") return "Stealth";
+  if (data.phase === "exploration") return "Avoid Notice";
+  const states = [...new Set(Object.values(data.observers ?? {}).map(entry => entry.state))];
+  return states.length === 1 && isUnseen(states[0])
+    ? `${states[0][0].toUpperCase()}${states[0].slice(1)} (Stealth)` : "Stealth (mixed detection)";
+}
+
 export function stealthAction(context) {
   if (context?.type !== "skill-check" || context.isReroll) return null;
   const options = new Set(context.options ?? []);
-  return ["hide", "sneak"].find(action => options.has(`action:${action}`) || context.action === action) ?? null;
+  return ["hide", "sneak", "avoid-notice"].find(action => options.has(`action:${action}`) || context.action === action) ?? null;
 }
 
 export function degreeOfSuccess(total, dc, natural) {
@@ -18,6 +26,7 @@ export function degreeOfSuccess(total, dc, natural) {
 
 /** Replace this roll's positive circumstance benefit; never stack cover with it. */
 export function observerStealthTotal(total, modifiers, cover, action, maintainedCover = true, takeCoverBonus = 0) {
+  if (action === "avoid-notice") return {total, coverBonus: 0};
   const active = (modifiers ?? []).filter(m => m.enabled !== false && !m.ignored && m.type === "circumstance"
     && Number.isFinite(m.modifier) && m.modifier > 0);
   const existing = Math.max(0, ...active.map(m => m.modifier));
@@ -34,7 +43,7 @@ export function observerStealthTotal(total, modifiers, cover, action, maintained
 export function resolveStealth({action, previous = "observed", total, dc, natural, cover = "none",
   concealed = false, legendarySneak = false, invisible = false, specialSenses = [], foilSenses = false,
   precautions = false, issues = []}) {
-  if (!["hide", "sneak"].includes(action) || !DETECTION_STATES.includes(previous)) throw new Error("Invalid stealth state");
+  if (!["hide", "sneak", "avoid-notice"].includes(action) || !DETECTION_STATES.includes(previous)) throw new Error("Invalid stealth state");
   const review = [...issues];
   const senses = specialSenses.filter(sense => sense.inRange !== false && sense.acuity !== "vague");
   if (senses.length && !foilSenses && !precautions) {
@@ -45,11 +54,11 @@ export function resolveStealth({action, previous = "observed", total, dc, natura
   if (action === "sneak" && !isUnseen(previous)) {
     return {state: "observed", status: "resolved", reason: "Sneak requires being hidden or undetected at its start"};
   }
-  if (!legendarySneak && !concealed && !invisible && !["standard", "greater", "blocked"].includes(cover)) {
+  if (action !== "avoid-notice" && !legendarySneak && !concealed && !invisible && !["standard", "greater", "blocked"].includes(cover)) {
     return {state: "observed", status: "resolved", reason: "No standard/greater cover or concealment"};
   }
   const degree = degreeOfSuccess(total, dc, natural);
-  if (action === "hide") {
+  if (action === "hide" || action === "avoid-notice") {
     // Hide cannot improve hidden into undetected, or erase existing lack of awareness.
     return {state: degree >= 2 ? (isUnseen(previous) ? previous : "hidden") : previous,
       status: "resolved", degree};

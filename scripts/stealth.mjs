@@ -1,5 +1,5 @@
 import {MODULE_ID as ID} from "./settings.mjs";
-import {DETECTION_STATES, isUnseen, stealthAction, observerStealthTotal, resolveStealth, stealthAttackDC} from "./stealth-rules.mjs";
+import {DETECTION_STATES, isUnseen, stealthAction, observerStealthTotal, resolveStealth, stealthAttackDC, stealthEffectName} from "./stealth-rules.mjs";
 import {reportHTML, bindObserverHover, renderEffectResults, clearLegacyTokenBadge, escapeHTML as escape} from "./stealth-ui.mjs";
 import {INTERNAL_CHANGE, hasExternalCondition, syncNativeConditions, targetConditionOptions} from "./stealth-conditions.mjs";
 
@@ -63,6 +63,21 @@ function perceptionDC(observer, subject) {
   return (statistic?.withRollOptions?.({origin: subject.actor}) ?? statistic)?.dc?.value;
 }
 
+function encounterFor(subject) {
+  return Array.from(game.combats?.values?.() ?? []).find(combat => combat.active !== false
+    && Array.from(combat.combatants ?? []).some(entry => entry.token?.uuid === subject.uuid));
+}
+
+async function enterEncounter(subject, combat) {
+  if (!subject || !combat || combat.active === false) return;
+  const current = stateData(subject);
+  if (current.activity !== "avoid-notice" || current.phase !== "exploration") return;
+  // Change the tracking effect in place: deleting it would invoke Reveal.
+  // Do not reroll, recheck cover, or overwrite the GM's per-observer outcomes.
+  await subject.setFlag(ID, "stealth", {...current, phase: "combat", encounter: combat.id});
+  await syncEffect(subject);
+}
+
 async function syncEffect(subject, report) {
   const actor = subject.actor;
   if (!actor) return;
@@ -74,7 +89,11 @@ async function syncEffect(subject, report) {
     if (effects.length) await actor.deleteEmbeddedDocuments("Item", effects.map(item => item.id), {[INTERNAL_CHANGE]: true});
     return;
   }
-  const data = {name: "Stealth", type: "effect", img: "systems/pf2e/icons/conditions/hidden.webp",
+  const session = stateData(subject);
+  const display = session.activity === "avoid-notice" && session.phase === "combat" ? {...session,
+    observers: Object.fromEntries(Array.from(subject.parent.tokens).filter(observer => observer.id !== subject.id && creature(observer.actor))
+      .map(observer => [observer.id, {state: detectionState(subject, observer)}]))} : session;
+  const data = {name: stealthEffectName(display), type: "effect", img: "systems/pf2e/icons/conditions/hidden.webp",
     system: {description: {value: "<p>Detection is tracked separately for each scene creature. The GM sees the roll result on this effect. Removing this effect ends Stealth and reveals the character.</p>"},
       duration: {value: -1, unit: "unlimited", expiry: null, sustained: false}, start: {value: game.time.worldTime, initiative: null},
       tokenIcon: {show: true}, rules: []},
@@ -89,8 +108,12 @@ export function refreshStealth() {
   canvas.perception.update({refreshVision: true});
   for (const token of canvas.tokens?.placeables ?? []) {
     clearLegacyTokenBadge(token);
-    if (authority()) enqueue(() => syncEffect(token.document));
+    if (authority()) enqueue(() => {
+      const combat = encounterFor(token.document);
+      return combat && stateData(token).phase === "exploration" ? enterEncounter(token.document, combat) : syncEffect(token.document);
+    });
   }
+  return queue;
 }
 
 export async function setDetection(subject, observer, state) {
@@ -136,42 +159,43 @@ async function processStealth(message, calculateCover) {
   const subject = origin ?? scene?.tokens.get(message.speaker?.token);
   const roll = message.rolls?.[0];
   if (!subject?.actor || !Number.isFinite(roll?.total)) {
-    ui.notifications.warn("Karses Wonderful Module: select the character's scene token before rolling Hide or Sneak.");
+    ui.notifications.warn("Karses Wonderful Module: select the character's scene token before rolling Hide, Sneak, or Avoid Notice.");
     return;
   }
   const natural = naturalResult(roll);
   const abilities = feats(subject.actor);
   const current = stateData(subject);
+  const checksCover = action !== "avoid-notice";
   const rows = [];
   for (const observer of scene.tokens) {
     if (observer.id === subject.id || !creature(observer.actor)) continue;
     const previous = detectionState(subject, observer);
     const issues = [], notes = [];
-    let cover = "none", dc;
+    let cover = checksCover ? "none" : null, dc;
     try {
       dc = perceptionDC(observer, subject);
       if (!Number.isFinite(dc)) issues.push("Perception DC unavailable");
-      if (!observer.object || !subject.object || canvas.scene?.id !== scene.id) issues.push("Open this scene to calculate cover");
-      else {
+      if (checksCover && (!observer.object || !subject.object || canvas.scene?.id !== scene.id)) issues.push("Open this scene to calculate cover");
+      else if (checksCover) {
         const measured = calculateCover(observer.object, subject.object);
         if (measured.status !== "calculated") issues.push("Cover geometry unavailable");
         else cover = measured.coverType === "blocked" ? get("stealthBlockedCover") : measured.coverType;
       }
-    } catch { issues.push("Perception or cover calculation unavailable"); }
+    } catch { issues.push(checksCover ? "Perception or cover calculation unavailable" : "Perception DC unavailable"); }
     if (!Number.isFinite(natural)) issues.push("Natural d20 result unavailable");
     if (context.dosAdjustments && Object.keys(context.dosAdjustments).length) issues.push("Degree-of-success adjustments need GM review");
     const modifiers = message.flags?.pf2e?.modifiers ?? [];
     const rollOptions = new Set(context.options ?? []);
     const nativeCover = rollOptions.has("self:cover-level:greater-prone") ? 0
       : rollOptions.has("self:cover-bonus:4") ? 4 : rollOptions.has("self:cover-bonus:2") ? 2 : 0;
-    if (nativeCover && !["standard", "greater"].includes(cover)) {
+    if (checksCover && nativeCover && !["standard", "greater"].includes(cover)) {
       issues.push("Native Cover effect without geometric cover: GM confirms whether it applies against this observer");
     }
     if (modifiers.some(modifier => JSON.stringify(modifier.predicate ?? []).includes("target:"))) {
       issues.push("Target-dependent Stealth modifiers need GM review");
     }
     if (["terrain-stalker", "very-sneaky", "swift-sneak"].some(feat => abilities.has(feat))) notes.push("Movement/terrain feat prerequisites are assumed legal; GM adjudicates");
-    const adjusted = get("stealthCoverBonuses") ? observerStealthTotal(roll.total, modifiers, cover, action, true, nativeCover)
+    const adjusted = checksCover && get("stealthCoverBonuses") ? observerStealthTotal(roll.total, modifiers, cover, action, true, nativeCover)
       : {total: roll.total, coverBonus: 0};
     const senses = get("stealthSenseReview") ? sensesFor(observer, subject) : [];
     // Foil Senses confirms precautions, while the physical applicability of each special sense still needs review.
@@ -179,8 +203,8 @@ async function processStealth(message, calculateCover) {
     if (has(observer.actor, "unconscious") || has(observer.actor, "dead")) issues.push("Incapacitated observer: GM adjudicates awareness");
     if (Object.keys(current.observers ?? {}).length && current.observers[observer.id]?.review) notes.push("Previous detection was awaiting GM review");
     const noCover = !["standard", "greater", "blocked"].includes(cover);
-    if (noCover && abilities.has("camouflage")) issues.push("Camouflage: confirm natural terrain and choose the appropriate state");
-    if (abilities.has("shadow-mark") && action === "sneak") notes.push("Shadow Mark: GM verifies any encounter-start Perception DC penalty");
+    if (checksCover && noCover && abilities.has("camouflage")) issues.push("Camouflage: confirm natural terrain and choose the appropriate state");
+    if (abilities.has("shadow-mark") && ["sneak", "avoid-notice"].includes(action)) notes.push("Shadow Mark: GM verifies any applicable target-specific Perception DC penalty");
     const result = resolveStealth({action, previous, total: adjusted.total, dc, natural, cover,
       concealed: has(subject.actor, "concealed"), invisible: has(subject.actor, "invisible"),
       legendarySneak: abilities.has("legendary-sneak") || abilities.has("very-very-sneaky"), foilSenses: abilities.has("foil-senses"),
@@ -202,7 +226,10 @@ async function processStealth(message, calculateCover) {
   const report = await ChatMessage.create({speaker: message.speaker, whisper: gmIds, blind: true,
     content: reportHTML(subject, action, roll.total, rows),
     flags: {[ID]: {stealthReport: {subject: subject.uuid, source: message.id, action, total: roll.total, rows}}}});
-  await subject.setFlag(ID, "stealth", {version: 2, active: Object.values(observers).some(entry => isUnseen(entry.state)), observers, report: report.id});
+  const combat = encounterFor(subject);
+  await subject.setFlag(ID, "stealth", {version: 3, activity: action,
+    phase: action === "avoid-notice" && !combat ? "exploration" : "combat", encounter: combat?.id ?? null,
+    active: Object.values(observers).some(entry => isUnseen(entry.state)), observers, report: report.id});
   await syncEffect(subject, report.id);
   await message.setFlag(ID, "stealthProcessed", report.id);
 }
@@ -305,6 +332,20 @@ export function installStealth({calculateCover}) {
       const subject = await fromUuid(uuid);
       if (subject?.actor && stateData(subject).active !== false) await reveal(subject);
     });
+  });
+  const transitionCombat = combat => {
+    if (!authority() || !get("stealthEnabled") || combat.active === false) return;
+    return enqueue(async () => {
+      for (const combatant of combat.combatants ?? []) await enterEncounter(combatant.token, combat);
+    });
+  };
+  Hooks.on("createCombatant", combatant => {
+    if (!authority() || !get("stealthEnabled")) return;
+    return enqueue(() => enterEncounter(combatant.token, combatant.parent));
+  });
+  Hooks.on("createCombat", transitionCombat);
+  Hooks.on("updateCombat", (combat, change) => {
+    if (Object.hasOwn(change, "active") || Object.hasOwn(change, "round")) return transitionCombat(combat);
   });
   Hooks.on("renderTokenHUD", (hud, html) => {
     if (!game.user.isGM || !get("stealthEnabled")) return;

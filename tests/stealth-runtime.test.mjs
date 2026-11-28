@@ -35,7 +35,7 @@ function fixture() {
   };
   const subject = token("PC", 20), first = token("Guard A", 20), second = token("Guard B", 30);
   globalThis.game = {user: users[0], users, settings: {get: (_id, key) => settings[key]}, scenes: new Map([[scene.id, scene]]),
-    messages: new Map(), modules: new Map([[ID, {}]]), time: {worldTime: 100}, pf2e: {
+    messages: new Map(), combats: new Map(), modules: new Map([[ID, {}]]), time: {worldTime: 100}, pf2e: {
       ConditionManager: {getCondition: slug => ({toObject: () => ({name: slug, type: "condition", system: {slug}})})},
       Modifier: class {constructor(data) {Object.assign(this, data);}}}};
   globalThis.canvas = {scene, ready: true, perception: {update() {}}};
@@ -258,4 +258,104 @@ test("mixed detection supplies Hidden data only to the attack made by the observ
   assert.equal(calls[0].options.has("target:condition:hidden"), true);
   assert.equal(calls[1].options.has("target:condition:hidden"), false);
   assert.equal(f.subject.actor.itemTypes.condition.length, 0);
+});
+
+test("Avoid Notice resolves all observers without touching cover, even without canvas geometry", async () => {
+  const f = fixture();
+  canvas.scene = {id: "another-scene"}; f.subject.object = null; f.first.object = null; f.second.object = null;
+  f.subject.actor.itemTypes.feat = [{slug: "camouflage"}];
+  installStealth({calculateCover: () => {throw Error("Avoid Notice must not trace cover");}});
+  const message = f.rollMessage("avoid-notice", 25);
+  message.flags.pf2e.context.options.push("self:cover-bonus:4");
+  await f.hooks.get("createChatMessage")[0](message);
+  const report = f.created[0];
+  assert.equal(report.blind, true); assert.deepEqual(report.whisper, ["gm"]);
+  assert.equal(report.flags[ID].stealthReport.action, "avoid-notice");
+  assert.deepEqual(report.flags[ID].stealthReport.rows.map(row => [row.total, row.cover, row.coverBonus, row.status]),
+    [[25, null, 0, "resolved"], [25, null, 0, "resolved"]]);
+  assert.equal(detectionState(f.subject, f.first), "hidden");
+  assert.equal(detectionState(f.subject, f.second), "observed");
+  assert.equal(f.subject.actor.itemTypes.effect[0].name, "Avoid Notice");
+  assert.ok(report.content.includes("Avoid Notice"));
+});
+
+test("Avoid Notice defaults both roll-dialog APIs to Blind GM and keeps its created message blind", async () => {
+  const f = fixture(), calls = [];
+  const wrapped = wrapStealthRoll((_check, context) => {calls.push(context);});
+  await wrapped({}, {type: "skill-check", options: ["action:avoid-notice"], rollMode: "publicroll", messageMode: "public"});
+  assert.equal(calls[0].rollMode, "blindroll"); assert.equal(calls[0].messageMode, "blind");
+  installStealth({calculateCover() {throw Error("No cover");}});
+  const message = f.rollMessage("avoid-notice", 25);
+  message.updateSource = change => Object.assign(message, change);
+  f.hooks.get("preCreateChatMessage")[0](message);
+  assert.equal(message.blind, true); assert.deepEqual(message.whisper, ["gm"]);
+});
+
+test("encounter entry replaces Avoid Notice in place with the saved Unnoticed state, without dice or cover", async () => {
+  const f = fixture();
+  installStealth({calculateCover() {throw Error("No cover");}});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 35));
+  await game.modules.get(ID).api.setDetection(f.subject, f.first, "unnoticed");
+  await game.modules.get(ID).api.setDetection(f.subject, f.second, "unnoticed");
+  const original = structuredClone(f.subject.getFlag(ID, "stealth"));
+  const effectId = f.subject.actor.itemTypes.effect[0].id;
+  globalThis.Roll = class {constructor() {throw Error("Encounter entry must not reroll");}};
+  const combat = {id: "encounter", active: true, combatants: []};
+  const combatant = {token: f.subject, parent: combat}; combat.combatants.push(combatant); game.combats.set(combat.id, combat);
+  await f.hooks.get("createCombatant")[0](combatant);
+  const state = f.subject.getFlag(ID, "stealth"), effect = f.subject.actor.itemTypes.effect[0];
+  assert.equal(state.phase, "combat"); assert.equal(state.encounter, combat.id);
+  assert.deepEqual(state.observers, original.observers); assert.equal(state.report, original.report);
+  assert.equal(effect.id, effectId); assert.equal(effect.name, "Unnoticed (Stealth)");
+  assert.equal(state.active, true); assert.equal(f.created.length, 1);
+  await f.hooks.get("updateCombat")[0](combat, {round: 1});
+  assert.equal(f.created.length, 1); assert.equal(f.subject.actor.itemTypes.effect[0].id, effectId);
+  await f.subject.actor.deleteEmbeddedDocuments("Item", [effectId]);
+  assert.equal(f.subject.getFlag(ID, "stealth").active, false);
+  assert.equal(f.subject.actor.itemTypes.condition.length, 0);
+});
+
+test("mixed Avoid Notice outcomes stay per creature when combat activates", async () => {
+  const f = fixture(); installStealth({calculateCover() {throw Error("No cover");}});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 25));
+  const combat = {id: "encounter", active: false, combatants: []};
+  const combatant = {token: f.subject, parent: combat}; combat.combatants.push(combatant); game.combats.set(combat.id, combat);
+  await f.hooks.get("createCombatant")[0](combatant);
+  assert.equal(f.subject.actor.itemTypes.effect[0].name, "Avoid Notice");
+  combat.active = true;
+  await f.hooks.get("updateCombat")[0](combat, {active: true});
+  assert.equal(f.subject.actor.itemTypes.effect[0].name, "Stealth (mixed detection)");
+  assert.equal(detectionState(f.subject, f.first), "hidden"); assert.equal(detectionState(f.subject, f.second), "observed");
+  assert.equal(f.subject.actor.itemTypes.condition.length, 0);
+});
+
+test("Avoid Notice rolled in an existing encounter immediately uses the combat effect", async () => {
+  const f = fixture();
+  game.combats.set("encounter", {id: "encounter", active: true, combatants: [{token: f.subject}]});
+  installStealth({calculateCover() {throw Error("No cover");}});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 35));
+  assert.equal(f.subject.actor.itemTypes.effect[0].name, "Hidden (Stealth)");
+  assert.equal(f.subject.getFlag(ID, "stealth").phase, "combat");
+});
+
+test("opening the scene reconciles an Avoid Notice session with an existing encounter", async () => {
+  const f = fixture(); installStealth({calculateCover() {throw Error("No cover");}});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 35));
+  game.combats.set("encounter", {id: "encounter", active: true, combatants: [{token: f.subject}]});
+  canvas.tokens = {placeables: f.scene.tokens.map(token => token.object)};
+  await f.hooks.get("canvasReady")[0]();
+  assert.equal(f.subject.actor.itemTypes.effect[0].name, "Hidden (Stealth)");
+  assert.equal(f.subject.getFlag(ID, "stealth").phase, "combat");
+  assert.equal(f.created.length, 1);
+});
+
+test("a new untracked observer prevents falsely labeling the entire combat state Hidden", async () => {
+  const f = fixture(); installStealth({calculateCover() {throw Error("No cover");}});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 35));
+  f.scene.tokens.push({id: "new-guard", actor: f.first.actor, parent: f.scene});
+  const combat = {id: "encounter", active: true};
+  await f.hooks.get("createCombatant")[0]({token: f.subject, parent: combat});
+  assert.equal(f.subject.actor.itemTypes.effect[0].name, "Stealth (mixed detection)");
+  assert.equal(f.subject.actor.itemTypes.condition.length, 0);
+  assert.equal(f.created.length, 1);
 });

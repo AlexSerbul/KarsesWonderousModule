@@ -4,6 +4,14 @@
 
 Record subsequent changes here before the next release.
 
+## 0.7.0 — 2026-11-28
+
+- Add explicit PF2e Avoid Notice action handling with Blind GM defaults in both supported native roll-dialog APIs and blind source/report messages.
+- Reuse Hide-style per-creature results, GM review, effect display/removal, native-condition integration, and report controls, while skipping cover rays, cover eligibility, automatic cover bonuses, and cover-specific review. Keep the native rolled total unchanged.
+- Show an Avoid Notice tracking effect during exploration. On entry into an active encounter, change it in place to the saved Hidden/Undetected/Unnoticed combat state or mixed detection, retaining GM overrides, the roll/report reference, and removal-to-Reveal behavior.
+- Reuse the last results without another roll or DC/cover recheck. Handle new combatants, encounter creation/activation/start, canvas reconciliation, and Avoid Notice rolls made in an existing encounter. Do not roll or change initiative or track movement.
+- Verify the Avoid Notice action identifiers against PF2e 7.12.2 and 8.7.1 source and the Combatant token API against both Foundry generations. All 112 automated checks pass, including no-cover execution without canvas geometry, blind defaults, in-place encounter conversion, saved awareness, mixed results, new/untracked observers, scene reconciliation, inactive/existing encounters, and effect cleanup. Live Foundry UI verification remains outstanding.
+
 ## 0.6.1 — 2026-11-28
 
 - Move the GM-only Stealth result from the canvas token label onto the native applied effect's panel/list/sheet display. Keep the number out of public effect fields and detection flags.

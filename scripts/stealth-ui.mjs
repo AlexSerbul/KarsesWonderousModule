@@ -5,15 +5,18 @@ export const escapeHTML = value => String(value ?? "").replaceAll("&", "&amp;").
 
 export function reportHTML(subject, action, total, rows) {
   const escape = escapeHTML;
-  const title = action === "manage" ? "Detection" : action === "hide" ? "Hide" : "Sneak";
+  const title = action === "manage" ? "Detection" : action === "hide" ? "Hide" : action === "avoid-notice" ? "Avoid Notice" : "Sneak";
+  const summary = action === "avoid-notice"
+    ? "All scene creatures. Cover is not checked. Encounter entry reuses these results without another roll."
+    : "All scene creatures. Sneak checks the current position and assumes legal movement and maintained cover.";
   return `<section class="kwm-stealth-report"><h3>${title} — ${escape(subject.name)}${Number.isFinite(total) ? `: ${total}` : ""}</h3>
-    <p>All scene creatures. Sneak checks the current position and assumes legal movement and maintained cover.</p>
+    <p>${summary}</p>
     <div class="kwm-observers">${rows.map(row => {
       const review = row.status === "review" || row.review;
       const reasons = (row.reasons ?? [row.reason]).filter(Boolean).join("; ");
       return `<article class="kwm-observer">
         <div class="kwm-observer-name-row"><a class="kwm-observer-name" tabindex="0" data-kwm-token="${escape(row.observer)}" title="Hover to highlight this token on the scene">${escape(row.name)}</a></div>
-        <div class="kwm-observer-check" title="${escape(reasons)}">Result <strong>${escape(row.total)}</strong> vs DC <strong>${escape(row.dc)}</strong> · ${escape(row.cover)}${row.coverBonus ? ` (+${row.coverBonus})` : ""}</div>
+        <div class="kwm-observer-check" title="${escape(reasons)}">Result <strong>${escape(row.total)}</strong> vs DC <strong>${escape(row.dc)}</strong>${row.cover == null ? "" : ` · ${escape(row.cover)}${row.coverBonus ? ` (+${row.coverBonus})` : ""}`}</div>
         <div class="kwm-observer-state"><select aria-label="Detection state for ${escape(row.name)}" data-kwm-observer="${escape(row.observer)}">${DETECTION_STATES.map(state => `<option value="${state}"${row.state === state ? " selected" : ""}>${state}</option>`).join("")}</select></div>
         ${review ? `<div class="kwm-observer-review"><strong>GM review required</strong>${reasons ? `<div>${escape(reasons)}</div>` : ""}</div>` : ""}
       </article>`;

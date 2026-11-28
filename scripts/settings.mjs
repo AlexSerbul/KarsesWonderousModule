@@ -43,8 +43,8 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
     type: Boolean, default: true
   });
   register("stealthEnabled", {
-    name: "Enable observer-specific Hide and Sneak",
-    hint: "Resolve explicit Hide/Sneak skill actions against every scene creature. Rolls and detailed reports are blind to players. An active GM must have the scene open. Roll Sneak after moving; movement legality is assumed and never tracked.",
+    name: "Enable Hide, Sneak, and Avoid Notice",
+    hint: "Resolve these actions against every scene creature with blind GM rolls/reports. Hide/Sneak check cover; Avoid Notice never checks cover. Roll Sneak after moving. Avoid Notice becomes a combat Stealth effect on encounter entry, reusing its results without another roll.",
     type: Boolean, default: true, onChange: onStealthChange
   });
   register("stealthApplyResults", {

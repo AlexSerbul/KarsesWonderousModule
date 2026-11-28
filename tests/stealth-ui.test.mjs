@@ -21,6 +21,14 @@ test("reports use four stacked rows, omit an unnecessary review row, and escape 
   assert.ok(html.includes("&lt;script&gt;"));
 });
 
+test("Avoid Notice report has its own title and no per-creature cover count or bonus", () => {
+  const html = reportHTML({name: "PC"}, "avoid-notice", 25,
+    [{observer: "guard", name: "Guard", total: 25, dc: 20, cover: null, coverBonus: 0, state: "hidden"}]);
+  assert.ok(html.includes("Avoid Notice — PC: 25"));
+  assert.ok(html.includes("Cover is not checked"));
+  assert.equal(html.includes("· null"), false); assert.equal(html.includes("Sneak checks"), false);
+});
+
 test("hover identifies the observer token, rather than the character who posted the report", () => {
   const handlers = {}, calls = [];
   const name = {dataset: {kwmToken: "guard"}, addEventListener: (event, fn) => handlers[event] = fn};
