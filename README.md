@@ -1,4 +1,4 @@
-# Karses Wonderful Module 0.4.0
+# Karses Wonderful Module 0.5.0
 
 Source history and future development: see [VERSION-CONTROL.md](VERSION-CONTROL.md).
 
@@ -22,10 +22,11 @@ Foundry can check for subsequent releases using the manifest URL. Only advance t
 
 ## GM world settings
 
-All nine controls are **world settings**, editable and displayed only to GMs. Every player uses the same values; there are no per-player/browser overrides.
+All ten controls are **world settings**, editable and displayed only to GMs. Every player uses the same values; there are no per-player/browser overrides.
 
 - **Enable five-point vision:** toggles the center/corner vision extension for everyone. Default on. Turning it off removes corner sources and refreshes native vision on connected clients; previously explored fog remains explored.
 - **Enable cover calculations:** toggles attack-only cover calculations for everyone. Default on. Disabling it stops new cover calculations, AC adjustments and notes; existing chat snapshots remain unchanged.
+- **Cover calculation mode:** choose **Strict cover** (default, preserves the previous calculation) or **Relaxed cover** (adds a small footprint sampling margin for wall-edge grazing). Applies world-wide to new attacks, with no reload required for a mode change.
 - **Apply calculated cover to attack AC:** default on. Disable for world-wide report-only cover while keeping the point-count report enabled.
 - **Cover at 5, 4, 3, 2, 1 and 0 visible target points:** six independent dropdowns. Each offers No cover (+0), Lesser cover (+1), Standard cover (+2), Greater cover (+4) or Blocked line of sight. Defaults are 5/4 none, 3 lesser, 2 standard, 1 greater, 0 blocked. The count is the maximum seen from a single safe attacker corner; custom rules do not combine different origins.
 
@@ -57,7 +58,19 @@ The check runs once when a targeted PF2e `Check.roll` attack is initiated, befor
 
 Cover rays stop one canvas pixel before each target sample, representing its near surface: merely touching a wall at the exact target endpoint is not treated as an intervening wall. All earlier intersections still block. This finite tolerance can affect barriers within the last pixel of a ray; attacker-origin safety tests retain their original strict endpoints. A center exactly on a wall edge can therefore be the third visible point alongside the two exposed corners.
 
-Each calculation uses at most 20 cover rays plus up to 72 conservative origin-safety checks. Geometry comes from rectangular token footprints, independent of artwork. V13 with Levels uses its collision API and token heights; vanilla v13/v14 use the configured sight backend. Sight-blocking walls (and Levels floors/tiles) are tested, not other creatures or ordinary tile artwork. Transparent/window barriers that do not block sight are not treated as cover. V14 attacks between different core levels report unavailable. Missing geometry/API or no safe attacker corner reports unavailable rather than guessing no cover. The cover feature does not grant sight or reveal otherwise unseen tokens.
+### Strict and relaxed cover
+
+**Strict cover** uses exactly the pre-0.5.0 geometry: four inset attacker corners, five target points, conservative source-safety checks and the existing one-pixel target-end tolerance. It is the upgrade default so existing rolls do not silently change.
+
+**Relaxed cover** first computes the strict result, then tries up to eight small translations of the samples to account for grazing a shared wall edge. Each trial translates the attacker-corner samples and all five target samples consistently; points are clamped at least one pixel inside each footprint (proportionally less for very tiny tokens). Every candidate attacker origin still needs a clear path from the real attacker center. The margin is 10% of a grid square, capped at 10% of the smaller footprint dimension and 20 canvas pixels. For a 100-pixel grid with medium/large tokens, this is a 10-pixel margin. Heights and actual token positions do not change.
+
+The best count comes from one attacker corner in one trial. Results are never combined across corners or translations, and relaxed mode retains at least the strict visible-point count. The five target samples stay distinct even on tiny footprints. True intervening walls and Levels floor collisions are still tested on every trial. A bounded margin is intentionally more permissive near edges, small openings or slight wall/footprint overlaps; it is not identical to strict geometric visibility.
+
+With four safe origins in every trial, Strict uses at most 92 collision calls; Relaxed at most 828, often fewer due to early success. These calls still happen only when an attack is initiated, never on movement or a timer. The selected mode/margin and strict baseline count are saved with the roll snapshot; relaxed results identify their mode in the Five-point cover note. The GM's point-count table and native non-stacking AC display work in either mode. Five-point vision itself is unchanged.
+
+**Shared-wall live test:** Update, reload all browsers, select **Cover calculation mode → Relaxed cover**, and make new attacks in both directions between a medium and larger token flush to the same wall. Compare with Strict. Then place a solid wall fully between them and test an opaque Levels floor between different heights: the relaxed calculation must not ignore those barriers. Old chat cards remain unchanged. Automated tests cover small alignment-overlap cases in both directions; the exact live scene in the user's screenshot remains to be verified.
+
+Each strict trial uses at most 20 cover rays plus up to 72 conservative origin-safety checks; relaxed mode can perform additional bounded trials as described above. Geometry comes from rectangular token footprints, independent of artwork. V13 with Levels uses its collision API and token heights; vanilla v13/v14 use the configured sight backend. Sight-blocking walls (and Levels floors/tiles) are tested, not other creatures or ordinary tile artwork. Transparent/window barriers that do not block sight are not treated as cover. V14 attacks between different core levels report unavailable. Missing geometry/API or no safe attacker corner reports unavailable rather than guessing no cover. The cover feature does not grant sight or reveal otherwise unseen tokens.
 
 **Live cover tests:** Target a creature and roll an attack in an open scene: expect 5/5 and No cover. Place opaque walls so the best single corner sees 4, 3, 2, 1 and 0 target points and verify the table. Test a center exactly on the wall edge (near-side contact allowed) and a wall clearly between the observer and center (blocked). Confirm points visible from different attacker corners are not merged. With automatic AC enabled, verify +1/+2/+4 on the attack card and native hit/critical resolution; compare with an existing standard/greater cover effect and shield circumstance bonuses to ensure only the increase is added. The actor sheet AC must remain unchanged after rolling or canceling. Check Large/Tiny tokens, melee/spell attacks, normal/whisper/blind rolls, missing targets and Levels floors. Move a token after rolling: the old snapshot stays unchanged; a new attack uses fresh geometry. Disable automatic AC for a report-only comparison. These live tests remain outstanding; automated tests cover geometry, stacking and roll/message orchestration.
 

@@ -8,7 +8,7 @@ for (const isGM of [true, false]) {
   test(`${isGM ? "GM" : "player"}: every setting is world-scoped, restricted, and only shown to a GM`, () => {
     const entries = [];
     registerWorldSettings({register: (id, key, config) => entries.push({id, key, config})}, isGM, () => {});
-    assert.equal(entries.length, 9);
+    assert.equal(entries.length, 10);
     for (const entry of entries) {
       assert.equal(entry.id, "multi-point-token-vision");
       assert.equal(entry.config.scope, "world"); assert.equal(entry.config.restricted, true);
@@ -17,6 +17,9 @@ for (const isGM of [true, false]) {
     }
     assert.ok(entries.some(e => e.key === "visionEnabled" && e.config.default === true));
     assert.ok(entries.some(e => e.key === "coverEnabled" && e.config.default === true));
+    const mode = entries.find(e => e.key === "coverMode").config;
+    assert.equal(mode.default, "strict");
+    assert.deepEqual(mode.choices, {strict: "Strict cover", relaxed: "Relaxed cover"});
     for (let count = 0; count <= 5; count++) {
       const config = entries.find(e => e.key === `coverPoints${count}`).config;
       assert.equal(config.default, DEFAULT_COVER_RULES[count]);

@@ -47,6 +47,22 @@ export function targetRayEnd(origin, target) {
     elevation: origin.elevation + (target.elevation - origin.elevation) * fraction};
 }
 
+/** Keep relaxed samples inside the actual token footprint and at the same height. */
+export function marginPoint(point, token, dx, dy) {
+  const left = token.center.x - token.w / 2, top = token.center.y - token.h / 2;
+  const edge = Math.min(1, token.w / 4, token.h / 4);
+  return {...point,
+    x: Math.max(left + edge, Math.min(left + token.w - edge, point.x + dx)),
+    y: Math.max(top + edge, Math.min(top + token.h - edge, point.y + dy))};
+}
+
+export function relaxedMargin(attacker, target, gridSize) {
+  const size = Number.isFinite(gridSize) && gridSize > 0 ? gridSize
+    : Math.min(attacker.w, attacker.h, target.w, target.h);
+  const footprintLimit = Math.min(attacker.w, attacker.h, target.w, target.h) * 0.1;
+  return Math.min(20, footprintLimit, Math.max(2, size * 0.1));
+}
+
 /** Explicit endpoints keep Levels' 3D tests at the actual corner, not token center. */
 export function coverCollision({attacker, target, generation, backend, levels, level}) {
   if (levels) {
@@ -70,7 +86,8 @@ export function coverCollision({attacker, target, generation, backend, levels, l
   };
 }
 
-export function measureCover(attacker, target, {generation, backend, levels, level, rules = DEFAULT_COVER_RULES}) {
+export function measureCover(attacker, target, {generation, backend, levels, level, rules = DEFAULT_COVER_RULES,
+  mode = "strict", gridSize}) {
   if (generation === 14 && attacker.document.level !== target.document.level) {
     return {status: "unavailable", reason: "Cross-level cover is not supported"};
   }
@@ -79,7 +96,30 @@ export function measureCover(attacker, target, {generation, backend, levels, lev
   // Origin relocation remains at attacker height, using attacker as both endpoints' token context.
   const relocation = coverCollision({attacker, target: attacker, generation, backend, levels, level});
   const origins = a.corners.filter(corner => wallSafeCorner(a.center, corner, relocation));
-  return evaluateCover(origins, [t.center, ...t.corners], (origin, point) => blocked(origin, targetRayEnd(origin, point)), rules);
+  const targetPoints = [t.center, ...t.corners];
+  const trace = (origin, point) => blocked(origin, targetRayEnd(origin, point));
+  const baseline = evaluateCover(origins, targetPoints, trace, rules);
+  if (mode !== "relaxed") return {...baseline, calculationMode: "strict"};
+  const margin = relaxedMargin(attacker, target, gridSize);
+  let best = {...baseline, calculationMode: "relaxed", marginPixels: margin,
+    strictVisible: baseline.visible ?? null, sampleOffset: {x: 0, y: 0}};
+  if (best.visible === 5) return best;
+  // One consistent translation per trial, shared by all five target points.
+  // Each trial still chooses ONE attacker corner; never union rays from different trials.
+  for (const [sx, sy] of [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const distance = Math.hypot(sx, sy);
+    const dx = sx * margin / distance, dy = sy * margin / distance;
+    const candidates = a.corners.map(point => marginPoint(point, attacker, dx, dy))
+      .filter(corner => wallSafeCorner(a.center, corner, relocation));
+    const samples = targetPoints.map(point => marginPoint(point, target, dx, dy));
+    const trial = evaluateCover(candidates, samples, trace, rules);
+    if (trial.status === "calculated" && (best.status !== "calculated" || trial.visible > best.visible)) {
+      best = {...trial, calculationMode: "relaxed", marginPixels: margin,
+        strictVisible: baseline.visible ?? null, sampleOffset: {x: dx, y: dy}};
+      if (best.visible === 5) break;
+    }
+  }
+  return best;
 }
 
 /** A per-attack native statistic view lets PF2e render its own adjusted-AC tooltip. */
@@ -159,8 +199,9 @@ export function attackCoverHook({enabled, resolveTokens, calculate, report}) {
         catch (error) { report(error); result = {status: "unavailable", reason: "Collision or geometry check failed"}; }
         result = {...result, attacker: pair.attacker.document.uuid, target: pair.target.document.uuid};
       }
+      const modeLabel = result.calculationMode === "relaxed" ? "; relaxed cover" : "";
       const text = result.status === "calculated"
-        ? `${result.category} — ${result.visible}/5 target points visible (best attacker corner).`
+        ? `${result.category} — ${result.visible}/5 target points visible (best attacker corner${modeLabel}).`
         : `Not calculated — ${result.reason}.`;
       // Categories and unavailable reasons above are module constants, never token/item names or user HTML.
       const safeText = text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");

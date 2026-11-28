@@ -32,6 +32,11 @@ export function registerWorldSettings(settings, isGM, onVisionChange) {
     hint: "GM control for the entire world. Calculate cover only when a targeted PF2e attack is initiated, for all players.",
     type: Boolean, default: true
   });
+  register("coverMode", {
+    name: "Cover calculation mode",
+    hint: "Strict preserves the original point calculation. Relaxed allows a small sampling margin inside token footprints for rays grazing walls. Applies to new attacks throughout the world.",
+    type: String, choices: {strict: "Strict cover", relaxed: "Relaxed cover"}, default: "strict"
+  });
   register("applyCoverAC", {
     name: "Apply calculated cover to attack AC",
     hint: "GM control for the entire world. Apply the configured cover bonus without stacking existing circumstance bonuses. Disable for report-only mode.",

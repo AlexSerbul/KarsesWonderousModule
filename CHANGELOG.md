@@ -4,6 +4,14 @@
 
 Record subsequent changes here before the next release.
 
+## 0.5.0 — 2026-11-28
+
+- Add a GM/world Cover calculation mode dropdown: Strict cover preserves previous geometry; Relaxed cover adds a small bounded footprint sampling margin.
+- Relaxed mode tries consistent sample translations within the token footprints, validates each attacker origin and takes the best single-origin/single-trial count without merging rays.
+- Retain strict mode as the default. Mode changes affect new attacks; vision, existing chat snapshots, custom point-count mappings and native non-stacking AC presentation are unchanged.
+- Preserve token heights and collision tests, cap the margin for tiny footprints and keep five target samples distinct. Mark relaxed results on the roll and save their baseline count/margin.
+- All 73 automated checks pass, including reciprocal medium/giant wall-edge fixtures for v13/v14, intervening-wall and Levels-floor rejection, strict compatibility, and margin bounds. Live scene verification remains outstanding.
+
 ## 0.4.0 — 2026-11-28
 
 - Rename the displayed module to **Karses Wonderful Module**, retaining its existing ID, install manifest and message/settings namespace for upgrades.

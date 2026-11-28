@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {evaluateCover, tokenPoints, wallSafeCorner, coverCollision, measureCover, attackCoverHook,
-  targetRayEnd, adjustCoverDC, preRollCover, coverStatisticView} from "../scripts/cover.mjs";
+  targetRayEnd, adjustCoverDC, preRollCover, coverStatisticView, marginPoint, relaxedMargin} from "../scripts/cover.mjs";
 
 const origins = [0, 1, 2, 3].map(corner => ({x: corner, corner}));
 const targets = [0, 1, 2, 3, 4].map(x => ({x}));
@@ -219,4 +219,86 @@ test("native breakdown preserves penalties and unrelated modifiers without mutat
   assert.equal(penalty.enabled, true); assert.equal(status.enabled, true);
   assert.equal(statistic.modifiers.length, 2);
   assert.equal(view.modifiers.at(-1).label, "Cover");
+});
+
+for (const generation of [13, 14]) {
+  test(`v${generation}: relaxed cover removes shared-wall edge cover in both medium/giant directions`, () => {
+    const pc = token(350), giant = token(100);
+    pc.center.y = -50; giant.center.y = -100; giant.w = giant.h = 200;
+    const before = JSON.stringify({pc, giant});
+    // Both footprints end at y=0. A small wall alignment intrusion clips their inset bottom samples.
+    const wallY = -10;
+    const backend = {testCollision(a, b) {
+      return (a.y < wallY && b.y >= wallY) || (b.y < wallY && a.y >= wallY);
+    }};
+    for (const [attacker, target] of [[pc, giant], [giant, pc]]) {
+      const options = {generation, backend, level: attacker.vision.level, gridSize: 100};
+      const strict = measureCover(attacker, target, {...options, mode: "strict"});
+      const relaxed = measureCover(attacker, target, {...options, mode: "relaxed"});
+      assert.equal(strict.visible, 3); assert.equal(strict.calculationMode, "strict");
+      assert.equal(relaxed.visible, 5); assert.equal(relaxed.category, "No cover");
+      assert.equal(relaxed.marginPixels, 10); assert.equal(relaxed.strictVisible, 3);
+    }
+    assert.equal(JSON.stringify({pc, giant}), before);
+  });
+  test(`v${generation}: relaxed sampling cannot jump across an intervening full wall`, () => {
+    const pc = token(350), giant = token(100); giant.w = giant.h = 200;
+    const backend = {testCollision(a, b) {
+      return (a.x < 250 && b.x >= 250) || (b.x < 250 && a.x >= 250);
+    }};
+    for (const [attacker, target] of [[pc, giant], [giant, pc]]) {
+      const result = measureCover(attacker, target, {generation, backend, level: attacker.vision.level, mode: "relaxed", gridSize: 100});
+      assert.equal(result.visible, 0); assert.equal(result.category, "Blocked line of sight");
+    }
+  });
+}
+test("Levels opaque floor remains blocked in relaxed mode, with original height context", () => {
+  const attacker = token(100, 10), target = token(500, 20);
+  const levels = {testCollision(a, b) {
+    return (a.z < 15 && b.z > 15) || (b.z < 15 && a.z > 15) ? {x: 300, z: 15} : false;
+  }};
+  const result = measureCover(attacker, target, {generation: 13, levels, mode: "relaxed", gridSize: 100});
+  assert.equal(result.visible, 0);
+});
+test("relaxed points stay inside footprints, preserve height, and use a bounded grid margin", () => {
+  const t = token(100);
+  const point = marginPoint({x: 54, y: 146, elevation: 7, corner: 3}, t, -1000, 1000);
+  assert.deepEqual(point, {x: 51, y: 149, elevation: 7, corner: 3});
+  assert.equal(relaxedMargin(t, t, 100), 10);
+  assert.equal(relaxedMargin(t, t, 1000), 10);
+  const large = {...t, w: 500, h: 500};
+  assert.equal(relaxedMargin(large, large, 1000), 20);
+  assert.equal(relaxedMargin(t, t, 1), 2);
+});
+test("relaxed margin keeps five distinct target samples even on tiny footprints", () => {
+  for (const size of [1, 10, 25, 100]) {
+    const t = {...token(100), w: size, h: size};
+    const geometry = tokenPoints(t), margin = relaxedMargin(t, t, 100);
+    for (const [sx, sy] of [[1, 0], [0, -1], [-1, -1]]) {
+      const length = Math.hypot(sx, sy);
+      const samples = [geometry.center, ...geometry.corners].map(p => marginPoint(p, t, sx * margin / length, sy * margin / length));
+      assert.equal(new Set(samples.map(p => `${p.x},${p.y}`)).size, 5);
+    }
+  }
+});
+test("relaxed mode does not merge points visible from different corners or offset trials", () => {
+  const attacker = token(100), target = token(500);
+  const points = tokenPoints(target), samples = [points.center, ...points.corners];
+  const backend = {testCollision(a, b) {
+    if (b.x < 200) return false; // Attacker-corner safety rays stay clear.
+    const nearest = samples.map((p, index) => ({index, distance: Math.hypot(p.x - b.x, p.y - b.y)}))
+      .sort((p, q) => p.distance - q.distance)[0].index;
+    return a.y < 100 ? nearest >= 3 : nearest < 3;
+  }};
+  const result = measureCover(attacker, target, {generation: 13, backend, mode: "relaxed", gridSize: 100});
+  assert.equal(result.visible, 3); assert.equal(result.category, "Lesser cover");
+});
+test("strict and unknown mode preserve the previous calculation and bounded ray count", () => {
+  const attacker = token(100), target = token(500);
+  for (const mode of [undefined, "strict", "unknown"]) {
+    let count = 0;
+    const result = measureCover(attacker, target, {generation: 13, mode,
+      backend: {testCollision() { count++; return false; }}});
+    assert.equal(result.calculationMode, "strict"); assert.equal(result.visible, 5); assert.equal(count, 92);
+  }
 });
