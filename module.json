@@ -1,0 +1,10 @@
+{
+  "id": "multi-point-token-vision",
+  "title": "Multi-Point Token Vision",
+  "description": "Optional client-side token vision from the center and four wall-checked inset corners.",
+  "version": "0.1.0",
+  "authors": [{"name": "Custom module"}],
+  "compatibility": {"minimum": "14.370", "verified": "14.370", "maximum": "14.370"},
+  "relationships": {"systems": [{"id": "pf2e", "type": "system", "compatibility": {"minimum": "8.7.1", "maximum": "8.7.1"}}]},
+  "esmodules": ["scripts/main.mjs"]
+}

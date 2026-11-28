@@ -1,0 +1,145 @@
+const ID = "multi-point-token-vision";
+
+/** Bounding footprint, independent of artwork rotation and texture scaling. */
+export function corners(source, token) {
+  const w = token.w, h = token.h;
+  if (![w, h, source.x, source.y].every(Number.isFinite) || Math.min(w, h) < 8) return [];
+  const inset = Math.min(Math.min(w, h) / 4, Math.max(2, Math.min(w, h) * 0.04));
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => ({
+    x: source.x + sx * (w / 2 - inset),
+    y: source.y + sy * (h / 2 - inset), elevation: source.elevation
+  }));
+}
+
+/** Fail closed; no fallback to an unchecked origin. Two directions are conservative for one-way walls. */
+export function safeOrigin(source, point, backend) {
+  if (!source.level || typeof backend?.testCollision !== "function") return false;
+  const origin = {x: source.x, y: source.y, elevation: source.elevation};
+  const config = {type: "sight", mode: "any", source, level: source.level,
+    useThreshold: false, tMin: 0, tMax: 1};
+  // A source exactly on a wall can otherwise bypass collision tests at t=0.
+  for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+    const a = {...origin, x: origin.x - dx, y: origin.y - dy};
+    const b = {...origin, x: origin.x + dx, y: origin.y + dy};
+    if (backend.testCollision(a, b, config) !== false
+      || backend.testCollision(b, a, config) !== false) return false;
+  }
+  // Check a small safety margin around the origin too: avoid placing it directly on a wall.
+  for (const [dx, dy] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) {
+    const end = {...point, x: point.x + dx, y: point.y + dy};
+    if (backend.testCollision(origin, end, config) !== false
+      || backend.testCollision(end, origin, config) !== false) return false;
+  }
+  return true;
+}
+
+export function install({Base, enabled, backend, clone, report}) {
+  return class MultiPointVisionSource extends Base {
+    // No field initializers: core constructors may call virtual methods.
+    initialize(data = {}, options = {}) {
+      const result = super.initialize(data, options);
+      this.syncCorners();
+      return result;
+    }
+    add() {
+      const result = super.add();
+      this.syncCorners();
+      return result;
+    }
+    remove() {
+      this.clearCorners();
+      return super.remove();
+    }
+    destroy() {
+      this.clearCorners();
+      return super.destroy();
+    }
+    clearCorners() {
+      const children = this._mpvChildren;
+      this._mpvChildren = [];
+      for (const child of children ?? []) {
+        child.remove();
+        child.destroy();
+      }
+    }
+    syncCorners() {
+      if (this._mpvSyncing) return;
+      this._mpvSyncing = true;
+      try {
+        const token = this.object;
+        // Only expand the token's actual center source, never shared-fog or synthetic sources.
+        if (!enabled() || !this.active || !token || token.vision !== this || token.isPreview) {
+          this.clearCorners();
+          return;
+        }
+        this._mpvChildren ??= [];
+        const points = corners(this, token).filter(p => safeOrigin(this, p, backend()));
+        while (this._mpvChildren.length > points.length) {
+          const child = this._mpvChildren.pop();
+          child.remove();
+          child.destroy();
+        }
+        for (const [index, point] of points.entries()) {
+          const child = this._mpvChildren[index] ??= new Base({object: token,
+            sourceId: `${this.sourceId}.${ID}.${index}`});
+          // Use the current configured class, not a generic vision replacement.
+          // Full data retains PF2e's prepared senses, radius, angle, mode, level, and elevation.
+          child.blinded = this.blinded;
+          child.suppression = this.suppression;
+          child.initialize({...clone(this.data), ...point}, {reset: true});
+          child.blinded = this.blinded;
+          child.suppression = this.suppression;
+          child.add();
+        }
+      } catch (error) {
+        this.clearCorners();
+        report(error);
+      } finally {
+        this._mpvSyncing = false;
+      }
+    }
+  };
+}
+
+if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
+  // A user-qualified key provides independent preferences even when accounts share a browser.
+  const key = `enabled-${game.user.id}`;
+  game.settings.register(ID, key, {
+    name: "Enable Corner Vision",
+    hint: "Combine native center vision with four inset, wall-checked corners. Applies only to your account on this browser. Reload after changing. Previously explored fog remains explored.",
+    scope: "client", config: true, restricted: false, type: Boolean, default: false,
+    requiresReload: true
+  });
+  if (game.release.generation !== 14 || String(game.release.build) !== "370" || game.system.id !== "pf2e") {
+    Hooks.once("ready", () => ui.notifications.warn(`${ID}: requires Foundry 14.370 and PF2e 8.7.1; corner vision was not installed.`));
+    return;
+  }
+  let reported = false;
+  const report = error => {
+    console.error(`${ID} | Corner sources removed; native center vision retained.`, error);
+    if (!reported) ui.notifications.warn("Multi-Point Token Vision: corner sources failed. See the browser console; center vision remains active.");
+    reported = true;
+  };
+  const Base = CONFIG.Canvas.visionSourceClass;
+  const MultiPoint = install({Base,
+    enabled: () => game.settings.get(ID, key),
+    backend: () => CONFIG.Canvas.polygonBackends.sight,
+    clone: value => foundry.utils.deepClone(value), report});
+  CONFIG.Canvas.visionSourceClass = MultiPoint;
+  // Core may attach directly to its collection after initialize(), rather than calling add().
+  const proto = CONFIG.Token.objectClass.prototype;
+  const original = proto.initializeVisionSource;
+  proto.initializeVisionSource = function (...args) {
+    const result = original.apply(this, args);
+    if (this.vision instanceof MultiPoint) this.vision.syncCorners();
+    return result;
+  };
+  Hooks.on("initializeVisionSources", () => {
+    for (const source of Array.from(canvas.effects.visionSources.values())) {
+      if (source instanceof MultiPoint) source.syncCorners();
+    }
+  });
+  Hooks.once("ready", () => {
+    if (game.system.version !== "8.7.1") ui.notifications.warn("Multi-Point Token Vision targets PF2e 8.7.1. This system version has not been checked.");
+  });
+});
