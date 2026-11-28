@@ -4,6 +4,18 @@
 
 Record subsequent changes here before the next release.
 
+## 0.6.0 — 2026-11-28
+
+- Add observer-specific Hide/Sneak resolution against every scene creature, with native secret rolls, separate blind GM reports, contextual Perception DCs, a generic effect, and GM-only roll badges.
+- Check Sneak at its current endpoint and assume legal movement/maintained cover. Do not track movement. Preserve unnoticed awareness instead of granting it on a success.
+- Apply qualifying cover's +2/+4 circumstance bonus per observer, without stacking. Retain native greater Cover for Hide; exclude Take Cover's increase for Sneak. Recognize Concealed/Invisible, Legendary Sneak, and Very, Very Sneaky exceptions.
+- Add GM report dropdowns, a token-HUD Stealth management button, and eight world settings for automation, cover bonuses, blocked-sight cover, special-sense review, off-guard, flat checks, and effect display.
+- Scope Strike off-guard to the relevant target, preserve the native AC presentation, supply the native target-condition roll option, respect Blind-Fight/Deny Advantage and known off-guard immunity, and reveal tracked stealth after the attack.
+- Add hidden/undetected/unnoticed/Concealed attack flat checks, with Blind-Fight adjustments and GM-only unknown-location results. Flat-check failures are reported; damage buttons are not blocked. Attack rerolls retain the original flat check.
+- Require GM review for uncertain special senses, Camouflage terrain, conditional modifiers/degrees, and incapacitated observers. Recognize Foil Senses precautions, scent, and True Perception; do not invent special-sense successes or counteract outcomes.
+- Preserve native global conditions independently. Unrolled actions, Seek, speech, lighting-only concealment, movement and conditional exceptions remain GM-adjudicated; no arbitrary third-party relative-condition compatibility is claimed.
+- Verify syntax and 91 automated rule/integration checks, including existing vision/cover regressions. No live Foundry rendering or third-party damage-workflow certification is claimed. Package both new scripts in the installable ZIP.
+
 ## 0.5.0 — 2026-11-28
 
 - Add a GM/world Cover calculation mode dropdown: Strict cover preserves previous geometry; Relaxed cover adds a small bounded footprint sampling margin.

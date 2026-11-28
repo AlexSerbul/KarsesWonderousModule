@@ -19,7 +19,7 @@ export function getCoverRules(settings) {
     {[visible]: settings.get(MODULE_ID, `coverPoints${visible}`)}).type);
 }
 
-export function registerWorldSettings(settings, isGM, onVisionChange) {
+export function registerWorldSettings(settings, isGM, onVisionChange, onStealthChange = () => {}) {
   const register = (key, data) => settings.register(MODULE_ID, key,
     {scope: "world", config: !!isGM, restricted: true, ...data});
   register("visionEnabled", {
@@ -41,6 +41,46 @@ export function registerWorldSettings(settings, isGM, onVisionChange) {
     name: "Apply calculated cover to attack AC",
     hint: "GM control for the entire world. Apply the configured cover bonus without stacking existing circumstance bonuses. Disable for report-only mode.",
     type: Boolean, default: true
+  });
+  register("stealthEnabled", {
+    name: "Enable observer-specific Hide and Sneak",
+    hint: "Resolve explicit Hide/Sneak skill actions against every scene creature. Rolls and detailed reports are blind to players. An active GM must have the scene open. Roll Sneak after moving; movement legality is assumed and never tracked.",
+    type: Boolean, default: true, onChange: onStealthChange
+  });
+  register("stealthApplyResults", {
+    name: "Apply resolved stealth results automatically",
+    hint: "Update per-observer detection for clear results. Uncertain special senses or modifiers always require GM review in the report. Disable to review all results before applying them.",
+    type: Boolean, default: true
+  });
+  register("stealthCoverBonuses", {
+    name: "Apply observer-specific cover bonuses to Stealth",
+    hint: "Standard cover grants +2 and greater cover +4, overlapping other circumstance bonuses. For Sneak, assume cover was maintained throughout legal movement. Endpoint cover/concealment eligibility is still checked when disabled.",
+    type: Boolean, default: true
+  });
+  register("stealthBlockedCover", {
+    name: "Stealth cover when line of sight is completely blocked",
+    hint: "The attack cover table labels zero visible points as blocked. Choose the cover category used for Stealth eligibility and its circumstance bonus in that case.",
+    type: String, choices: {standard: "Standard cover (+2 Stealth)", greater: "Greater cover (+4 Stealth)"}, default: "greater"
+  });
+  register("stealthSenseReview", {
+    name: "Require review of special senses",
+    hint: "Flag relevant non-visual special senses and their precautions for GM review. Foil Senses supplies precautions; it never grants automatic success. Disable only if you adjudicate special senses yourself.",
+    type: Boolean, default: true
+  });
+  register("stealthOffGuard", {
+    name: "Apply observer-specific off-guard to Strikes",
+    hint: "Apply the -2 circumstance AC penalty only when the attacker is hidden, undetected, or unnoticed by this target. Does not stack with existing off-guard. The Strike then reveals the attacker.",
+    type: Boolean, default: true
+  });
+  register("stealthFlatChecks", {
+    name: "Roll stealth flat checks",
+    hint: "Roll DC 11 checks for attacks against hidden/undetected/unnoticed targets. Undetected/unnoticed checks are GM-only; the GM verifies the guessed square. Results do not prevent damage-button use. Disable if another module handles these checks.",
+    type: Boolean, default: true
+  });
+  register("stealthEffect", {
+    name: "Show a Stealth effect and GM-only roll badge",
+    hint: "Show a generic effect marker on the actor and a roll-total token badge only on GM clients. The effect never contains the secret roll number or applies a global Hidden condition.",
+    type: Boolean, default: true, onChange: onStealthChange
   });
   const choices = Object.fromEntries(Object.entries(COVER_TYPES).map(([key, value]) => [key,
     key === "blocked" ? value.label : `${value.label} (+${value.bonus} AC)`]));

@@ -8,7 +8,7 @@ for (const isGM of [true, false]) {
   test(`${isGM ? "GM" : "player"}: every setting is world-scoped, restricted, and only shown to a GM`, () => {
     const entries = [];
     registerWorldSettings({register: (id, key, config) => entries.push({id, key, config})}, isGM, () => {});
-    assert.equal(entries.length, 10);
+    assert.equal(entries.length, 18);
     for (const entry of entries) {
       assert.equal(entry.id, "multi-point-token-vision");
       assert.equal(entry.config.scope, "world"); assert.equal(entry.config.restricted, true);

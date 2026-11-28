@@ -1,4 +1,5 @@
 import {attackCoverHook, measureCover, preRollCover} from "./cover.mjs";
+import {installStealth, wrapStealthRoll, refreshStealth} from "./stealth.mjs";
 import {MODULE_ID as ID, registerWorldSettings, getCoverRules} from "./settings.mjs";
 
 const cornerParents = new WeakMap();
@@ -213,7 +214,7 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
 }
 
 if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
-  registerWorldSettings(game.settings, game.user.isGM, refreshWorldVision);
+  registerWorldSettings(game.settings, game.user.isGM, refreshWorldVision, refreshStealth);
   const key = "visionEnabled", coverKey = "coverEnabled";
   const support = supportFor(game.release);
   if (!support.supported || game.system.id !== "pf2e") {
@@ -246,14 +247,15 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   if (typeof game.pf2e?.Check?.roll === "function") {
     if (globalThis.libWrapper?.register) {
       globalThis.libWrapper.register(ID, "game.pf2e.Check.roll", function (wrapped, ...args) {
-        return preRollCover({...rollOptions, original: wrapped}).apply(this, args);
+        return wrapStealthRoll(preRollCover({...rollOptions, original: wrapped})).apply(this, args);
       }, "WRAPPER");
     } else {
-      game.pf2e.Check.roll = preRollCover({...rollOptions, original: game.pf2e.Check.roll});
+      game.pf2e.Check.roll = wrapStealthRoll(preRollCover({...rollOptions, original: game.pf2e.Check.roll}));
     }
   } else {
     Hooks.once("ready", () => ui.notifications.warn("Karses Wonderful Module: PF2e attack-roll integration unavailable; cover remains report-only."));
   }
+  installStealth({calculateCover});
   Hooks.on("preCreateChatMessage", attackCoverHook({
     enabled: () => game.settings.get(ID, coverKey),
     report: error => console.warn(`${ID} | Cover calculation unavailable.`, error),

@@ -1,4 +1,4 @@
-# Karses Wonderful Module 0.5.0
+# Karses Wonderful Module 0.6.0
 
 Source history and future development: see [VERSION-CONTROL.md](VERSION-CONTROL.md).
 
@@ -22,13 +22,50 @@ Foundry can check for subsequent releases using the manifest URL. Only advance t
 
 ## GM world settings
 
-All ten controls are **world settings**, editable and displayed only to GMs. Every player uses the same values; there are no per-player/browser overrides.
+All eighteen controls are **world settings**, editable and displayed only to GMs. Every player uses the same values; there are no per-player/browser overrides.
 
 - **Enable five-point vision:** toggles the center/corner vision extension for everyone. Default on. Turning it off removes corner sources and refreshes native vision on connected clients; previously explored fog remains explored.
 - **Enable cover calculations:** toggles attack-only cover calculations for everyone. Default on. Disabling it stops new cover calculations, AC adjustments and notes; existing chat snapshots remain unchanged.
 - **Cover calculation mode:** choose **Strict cover** (default, preserves the previous calculation) or **Relaxed cover** (adds a small footprint sampling margin for wall-edge grazing). Applies world-wide to new attacks, with no reload required for a mode change.
 - **Apply calculated cover to attack AC:** default on. Disable for world-wide report-only cover while keeping the point-count report enabled.
 - **Cover at 5, 4, 3, 2, 1 and 0 visible target points:** six independent dropdowns. Each offers No cover (+0), Lesser cover (+1), Standard cover (+2), Greater cover (+4) or Blocked line of sight. Defaults are 5/4 none, 3 lesser, 2 standard, 1 greater, 0 blocked. The count is the maximum seen from a single safe attacker corner; custom rules do not combine different origins.
+
+The eight Stealth settings control enabling the feature, automatically applying clear results, observer-specific cover bonuses, the Stealth cover category for completely blocked sight, special-sense review, off-guard, flat checks, and the effect/GM badge. They default on, with completely blocked sight treated as greater cover. Stealth geometry uses the existing strict/relaxed mode and point table even if attack-cover automation is disabled.
+
+## Hide and Sneak
+
+Use the PF2e **Hide** or **Sneak** action with the character's scene token selected. A generic Stealth skill roll is not interpreted as either action. **Move first, then roll Sneak. No movement is tracked:** the endpoint is checked, and legal movement, the starting detection state remaining applicable, and maintained cover are assumed. The GM adjudicates the path, Speed, terrain, and movement feats.
+
+An active GM must have the scene open. One secret roll is compared with the contextual Perception DC of **every other creature token on that scene**, including allies and creatures the player cannot see. The GM receives a separate blind report with each observer's check total, DC, cover, and resulting detection. Secret roll numbers are absent from the character's marker and detection flags; a token roll-total badge is created only on GM clients. The badge needs its source report still available in chat.
+
+The module tracks detection **per token and per observer**. Observed means visible; hidden means the observer knows the square but cannot see the character clearly; undetected means the location is unknown; unnoticed additionally means the observer is unaware of the character. A successful Hide makes an observed character hidden, preserving an existing more concealed state. Sneak requires a hidden/undetected start: success makes the character undetected, failure hidden, and critical failure observed, with the invisible-character exception. Success never invents unnoticed awareness.
+
+Standard/greater cover is both an eligibility requirement and a +2/+4 **circumstance bonus** to Stealth. Lesser cover alone does not qualify. Concealed or invisible characters and characters with Legendary Sneak or Very, Very Sneaky can qualify without geometric cover. Cover bonuses replace, rather than stack with, applicable circumstance benefits. Hide retains a native greater Cover/Take Cover benefit when geometric cover qualifies; Sneak drops the Take Cover increase and uses endpoint geometric cover. Native Cover without geometric support is flagged for GM review, since the module cannot infer whom that manual effect applies against.
+
+Only explicit Concealed/Invisible conditions are recognized automatically: lighting, foliage, and directional concealment are not inferred. Camouflage without cover requires terrain review. Foil Senses supplies precautions rather than an automatic success; in-range scent can use the check with those precautions. Other special senses, including uncertain tremorsense applicability and Truesight/True Perception counteraction, require review. Vague senses do not pinpoint location; their awareness implications remain a GM decision. Target-dependent Stealth modifiers, degree adjustments, and incapacitated observers also request review. Such rows keep their previous state until the GM chooses an outcome.
+
+Right-click a token as GM and click **Stealth** to open a blind detection-management card. Use its observer dropdowns to establish starting awareness (including unnoticed), resolve a review, or adjudicate Seek and other events. The same dropdowns appear on roll reports. **Reveal character** ends the tracked stealth, retaining hidden for invisible characters. Markers are generic PF2e effects; they do not apply a global Hidden condition that would incorrectly affect every observer. Manually applied native conditions remain in force independently; remove a global Hidden/Undetected/Unnoticed condition when transitioning to exclusively observer-specific management.
+
+On a targeted **Strike**, a target that has not detected the attacker receives a local, non-stacking -2 circumstance AC penalty. The native `target:condition:off-guard` option is added for that Strike; damage automation must carry the attack's options forward. Blind-Fight prevents hidden-based off-guard, and Deny Advantage protects against equal/lower-level attackers. Off-guard immunity suppresses the module penalty; the GM adjudicates conditional immunity exceptions. After the attack, the module reveals the attacker to its tracked observers. Non-Strike attack rolls receive no module stealth off-guard. Other actions, speech, loss of cover, Seek, and condition expiry are **GM-controlled**, using the report controls; the module does not watch movement or infer unrolled actions.
+
+Because Toolbelt 3.27.0 and Workbench 6.28.0 do not supply standalone hidden-target flat checks, this module rolls them itself: DC 11 against hidden/undetected/unnoticed targets, or DC 5 against Concealed. Blind-Fight reduces hidden checks to DC 5, removes Concealed checks, and makes adjacent equal/lower-level undetected creatures effectively hidden. Undetected/unnoticed checks and results are GM-only; the GM verifies the guessed square. A failed check means the attack has no effect. **Damage buttons and Workbench damage rolling are not blocked:** inspect the flat-check result before applying damage. Rerolling the attack does not reroll the original flat check. Save-only spells and custom workflows bypassing native attack checks are not automated. Disable the flat-check setting if installing a separate flat-check module; do not run two automations.
+
+These states are exposed through the module API (`detectionState`, GM-only `setDetection`, `manageDetection`, `reveal`) for integrations. No compatibility with an arbitrary module expecting global condition items is implied.
+
+### Stealth testing in a test world
+
+1. Connect a GM and a separate player; keep the scene open on the active GM client. Use two observers with different Perception DCs, including one invisible to the player. Roll Hide with qualifying cover: confirm both appear only in the GM report, with different outcomes where appropriate.
+2. Verify standard +2, greater +4, lesser/no-cover ineligibility, Concealed/Invisible exemptions, and Legendary Sneak/Very, Very Sneaky. Add native +2/+4 Cover and another circumstance bonus; verify overlap and Take Cover's Hide/Sneak distinction.
+3. Set initial hidden/undetected using the GM token's Stealth card. Move, then roll Sneak. Verify success/failure/critical failure and no-cover endpoint outcomes. Check that dragging tokens alone neither rolls nor recalculates cover.
+4. Confirm the PC sees only the generic effect while the GM sees the roll badge. Test per-observer visibility with separately owned observer tokens; a tracked hidden subject should retain native imprecise detection, while undetected should disappear from that observer's detection.
+5. Strike an observer that failed to detect the PC, then one that noticed. Verify native AC presentation, existing off-guard not stacking, and reveal after the Strike. Check Rogue Sneak Attack damage separately with your workflow.
+6. Test Blind-Fight, level-dependent Deny Advantage, scent with/without Foil Senses, tremorsense review, and Camouflage review. Correct a row with its GM dropdown and confirm the next attack uses it.
+7. Attack hidden, undetected, and Concealed targets. Check DCs, failure notices, GM-only undetected results, and original flat-check reuse on an attack reroll. Do not apply damage after a failed check.
+8. Disable Stealth and effect settings; confirm native visibility resumes and markers are removed when the GM opens the scene. Test report-only mode, multiple GM clients, missing GM, linked/unlinked tokens, and both supported Foundry/PF2e pairs before using this in a campaign.
+
+Automated tests use integration fixtures, not a licensed live Foundry instance. Live rendering, third-party damage workflows, and unusual senses/feats still need the tests above.
+
+Rules and API references reviewed: PF2e [Hide](https://github.com/foundryvtt/pf2e/blob/pf2e-7.12.2/packs/pf2e/actions/skill/hide.json), [Sneak](https://github.com/foundryvtt/pf2e/blob/pf2e-7.12.2/packs/pf2e/actions/skill/sneak.json), [Cover](https://github.com/foundryvtt/pf2e/blob/pf2e-7.12.2/packs/pf2e/other-effects/effect-cover.json), both system versions' native Check implementation, and Foundry [v14 ChatMessage](https://foundryvtt.com/api/v14/classes/foundry.documents.ChatMessage.html) and [TokenHUD](https://foundryvtt.com/api/v14/classes/foundry.applications.hud.TokenHUD.html). Rules text is referenced, not bundled.
 
 Vision changes request a native perception refresh on every connected client. Cover enable/mapping/AC changes apply to newly initiated attacks; no timers or movement-triggered cover calculations are added. Blocked line of sight remains a warning and does not automatically cancel attacks.
 

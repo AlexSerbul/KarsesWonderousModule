@@ -1,0 +1,79 @@
+/** Observer-relative PF2e stealth decisions. No Foundry documents are mutated here. */
+export const DETECTION_STATES = Object.freeze(["observed", "hidden", "undetected", "unnoticed"]);
+export const isUnseen = state => ["hidden", "undetected", "unnoticed"].includes(state);
+
+export function stealthAction(context) {
+  if (context?.type !== "skill-check" || context.isReroll) return null;
+  const options = new Set(context.options ?? []);
+  return ["hide", "sneak"].find(action => options.has(`action:${action}`) || context.action === action) ?? null;
+}
+
+export function degreeOfSuccess(total, dc, natural) {
+  if (![total, dc].every(Number.isFinite)) throw new Error("A finite check total and DC are required");
+  let degree = total >= dc + 10 ? 3 : total >= dc ? 2 : total <= dc - 10 ? 0 : 1;
+  if (natural === 20) degree++;
+  if (natural === 1) degree--;
+  return Math.max(0, Math.min(3, degree));
+}
+
+/** Replace this roll's positive circumstance benefit; never stack cover with it. */
+export function observerStealthTotal(total, modifiers, cover, action, maintainedCover = true, takeCoverBonus = 0) {
+  const active = (modifiers ?? []).filter(m => m.enabled !== false && !m.ignored && m.type === "circumstance"
+    && Number.isFinite(m.modifier) && m.modifier > 0);
+  const existing = Math.max(0, ...active.map(m => m.modifier));
+  // Geometric cover already present in the roll must be replaced for this observer.
+  // Unknown circumstance bonuses stay; named Cover/Take Cover benefits are removed first.
+  const independent = Math.max(0, ...active.filter(m => !/\bcover\b/i.test(`${m.slug} ${m.label}`)).map(m => m.modifier));
+  let geometric = cover === "greater" ? 4 : cover === "standard" ? 2 : 0;
+  if (action === "hide" && geometric && takeCoverBonus === 4) geometric = 4;
+  const bonus = action === "sneak" && !maintainedCover ? 0 : geometric;
+  return {total: total - existing + Math.max(independent, bonus), coverBonus: bonus};
+}
+
+/** Unknown situational prerequisites request GM review rather than inventing a result. */
+export function resolveStealth({action, previous = "observed", total, dc, natural, cover = "none",
+  concealed = false, legendarySneak = false, invisible = false, specialSenses = [], foilSenses = false,
+  precautions = false, issues = []}) {
+  if (!["hide", "sneak"].includes(action) || !DETECTION_STATES.includes(previous)) throw new Error("Invalid stealth state");
+  const review = [...issues];
+  const senses = specialSenses.filter(sense => sense.inRange !== false && sense.acuity !== "vague");
+  if (senses.length && !foilSenses && !precautions) {
+    review.push(`Precautions against special senses need confirmation: ${senses.map(s => s.label ?? s.type).join(", ")}`);
+  }
+  if (senses.some(sense => sense.uncertain)) review.push("Special-sense applicability needs GM confirmation");
+  if (review.length) return {state: previous, status: "review", reasons: [...new Set(review)]};
+  if (action === "sneak" && !isUnseen(previous)) {
+    return {state: "observed", status: "resolved", reason: "Sneak requires being hidden or undetected at its start"};
+  }
+  if (!legendarySneak && !concealed && !invisible && !["standard", "greater", "blocked"].includes(cover)) {
+    return {state: "observed", status: "resolved", reason: "No standard/greater cover or concealment"};
+  }
+  const degree = degreeOfSuccess(total, dc, natural);
+  if (action === "hide") {
+    // Hide cannot improve hidden into undetected, or erase existing lack of awareness.
+    return {state: degree >= 2 ? (isUnseen(previous) ? previous : "hidden") : previous,
+      status: "resolved", degree};
+  }
+  const state = degree >= 2 ? (previous === "unnoticed" ? "unnoticed" : "undetected")
+    : degree === 1 || invisible ? "hidden" : "observed";
+  return {state, status: "resolved", degree};
+}
+
+/** Off-guard is a circumstance penalty and overlaps existing equal/stronger penalties. */
+export function stealthAttackDC(dc, state, createModifier) {
+  if (!isUnseen(state) || !Number.isFinite(dc?.value) || !["ac", "armor"].includes(dc.slug ?? dc.statistic?.parent?.slug)
+    || !Array.isArray(dc.statistic?.modifiers) || typeof createModifier !== "function") return {dc, applied: 0};
+  const existing = Math.min(0, ...dc.statistic.modifiers.filter(m => m.enabled && m.type === "circumstance")
+    .map(m => Number(m.modifier)).filter(Number.isFinite));
+  const applied = Math.max(0, 2 + existing);
+  if (!applied) return {dc, applied: 0};
+  const modifiers = dc.statistic.modifiers.map(m => {
+    if (!m.enabled || m.type !== "circumstance" || m.modifier >= 0) return m;
+    const copy = typeof m.clone === "function" ? m.clone() : {...m}; copy.enabled = false; return copy;
+  });
+  const modifier = createModifier({slug: "karses-stealth-off-guard", label: "Off-Guard (Stealth)", modifier: -2, type: "circumstance"});
+  modifier.enabled = true; modifiers.push(modifier);
+  const statistic = Object.create(dc.statistic);
+  Object.defineProperty(statistic, "modifiers", {value: modifiers, enumerable: true});
+  return {dc: {...dc, statistic, value: dc.value - applied}, applied};
+}
