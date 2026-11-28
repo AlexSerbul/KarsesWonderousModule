@@ -1,4 +1,4 @@
-# Multi-Point Token Vision 0.1.0
+# Multi-Point Token Vision 0.1.1
 
 Source history and future development: see [VERSION-CONTROL.md](VERSION-CONTROL.md).
 
@@ -6,12 +6,17 @@ Target: Foundry VTT **14.370**, PF2e **8.7.1**. Experimental: API documentation 
 
 ## Install
 
-1. Stop Foundry. Extract the ZIP into your Foundry User Data `Data/modules` directory.
-2. Confirm the result is `Data/modules/multi-point-token-vision/module.json`, with no extra nesting.
-3. Start Foundry, open your world, and enable **Multi-Point Token Vision** in Manage Modules.
+1. In Foundry Setup, select **Add-on Modules → Install Module**.
+2. Paste this **Manifest URL** and click Install:
+
+   ```text
+   https://raw.githubusercontent.com/AlexSerbul/KarsesWonderousModule/main/module.json
+   ```
+
+3. Open your world and enable **Multi-Point Token Vision** in Manage Modules.
 4. Each player opens **Game Settings → Configure Settings → Module Settings → Multi-Point Token Vision** and checks **Enable Corner Vision**. Save and reload that player's browser. Default is off. No token configuration is needed.
 
-This is a manual-install ZIP. It has no hosted manifest/download URL, so it cannot be pasted into Foundry's Install Module manifest field and does not support automatic updates.
+Foundry can check for subsequent releases using the manifest URL. Only advance the main-branch manifest after its referenced release assets have been uploaded. This module is not yet listed in Foundry's searchable package directory. As an alternative, download the release ZIP and extract it under `Data/modules`, preserving `multi-point-token-vision/module.json`, then restart Foundry.
 
 ## Individual settings
 
@@ -63,7 +68,7 @@ If a test fails, uncheck the setting and reload that client. Report the Foundry/
 - Nonrectangular/hex footprints use their bounding rectangle corners, which may lie outside the occupied shape. Intended use is ordinary rectangular PF2e tokens on square grids. No promise of correct multi-level, unusual terrain-wall or third-party wall behavior without testing.
 - Conservative reverse checks and center/endpoint margins can reject corners at one-way walls or narrow openings even when ordinary sight might allow them. The module honors the native sight collision model, not movement restrictions: transparent/window walls may correctly allow vision.
 - Reload required after changing the checkbox. Other core builds are intentionally skipped. PF2e versions other than 8.7.1 produce a warning. Other modules replacing the configured source class or token method after setup may conflict.
-- This is a locally packaged module with no hosted updater or libWrapper dependency.
+- Public GitHub release assets provide installation and updates; no libWrapper dependency is required.
 
 ## API/source review
 
