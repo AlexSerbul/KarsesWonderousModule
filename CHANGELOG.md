@@ -4,6 +4,13 @@
 
 Record subsequent changes here before the next release.
 
+## 0.7.3 — 2026-11-28
+
+- Simplify blind Stealth chat reports to native-style Target/Result lines for each creature, with Perception DC, saved degree, signed margin, and resulting detection state. Preserve token hover highlighting.
+- Remove chat dropdowns, Reveal buttons, cover breakdowns, and management instructions. Keep the detailed current-state form exclusively in the eye-icon GM popup. Reformat saved reports on display without changing their stored results.
+- Mark pending GM review and ineligible actions without inventing a successful degree from the numeric margin. Use the recorded degree so natural 1/20 adjustments are preserved.
+- All 118 automated checks pass, including compact read-only markup, signed margins, saved natural-die outcomes, review/ineligibility handling, escaping, and the existing popup controls. Live Foundry UI verification remains outstanding.
+
 ## 0.7.2 — 2026-11-28
 
 - Replace the token HUD Stealth text with Foundry's `icons/svg/eye.svg` image. Set hover text and the accessible label to **Stealth Managment**, as requested. Keep the existing GM management popup behavior.

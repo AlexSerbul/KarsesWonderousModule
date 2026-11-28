@@ -1,10 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {reportHTML, bindObserverHover, secretEffectTotal, renderEffectResults, clearLegacyTokenBadge} from "../scripts/stealth-ui.mjs";
+import {reportHTML, chatReportHTML, bindObserverHover, secretEffectTotal, renderEffectResults, clearLegacyTokenBadge} from "../scripts/stealth-ui.mjs";
 import {consensusState, targetConditionOptions} from "../scripts/stealth-conditions.mjs";
 const ID = "multi-point-token-vision";
 
-test("reports use four stacked rows, omit an unnecessary review row, and escape untrusted labels", () => {
+test("the management popup uses four stacked rows, omits an unnecessary review row, and escapes untrusted labels", () => {
   const html = reportHTML({name: "PC"}, "hide", 28, [{observer: "token1", name: "Zombie Owlbear", total: 28, dc: 18, cover: "none", state: "observed"},
     {observer: "token2", name: '<script>alert("x")</script>', total: 28, dc: 22, cover: "standard", state: "hidden", status: "review", reasons: ["Confirm special sense"]}]);
   assert.equal(html.includes("<table"), false);
@@ -18,6 +18,27 @@ test("reports use four stacked rows, omit an unnecessary review row, and escape 
   assert.ok(html.includes('data-kwm-token="token1"'));
   assert.ok(html.includes('Result <strong>28</strong> vs DC <strong>18</strong>'));
   assert.equal(html.includes("<script>"), false);
+  assert.ok(html.includes("&lt;script&gt;"));
+});
+
+test("chat uses read-only Target/Result summaries with native-style degree and margin, keeping token hover", () => {
+  const html = chatReportHTML({name: "PC"}, "sneak", 11, [{observer: "guard", name: "Guard", total: 11, dc: 28,
+    degree: 0, state: "observed", status: "resolved"}]);
+  assert.ok(html.includes("Target:")); assert.ok(html.includes("Perception DC 28"));
+  assert.ok(html.includes('class="kwm-result criticalFailure">Critical Failure</span> by -17 — observed'));
+  assert.ok(html.includes('data-kwm-token="guard"'));
+  for (const forbidden of ["<select", "<button", "Reveal character", "Dropdown", "<table", "kwm-observer-review"]) assert.equal(html.includes(forbidden), false, forbidden);
+});
+
+test("chat respects stored natural-die degrees and marks reviews/ineligible actions instead of inventing success", () => {
+  const html = chatReportHTML({name: "PC"}, "hide", 20, [
+    {observer: "one", name: '<script>bad</script>', total: 19, dc: 20, degree: 2, state: "hidden"},
+    {observer: "two", name: "Two", total: 30, dc: 20, state: "observed", status: "review"},
+    {observer: "three", name: "Three", total: 30, dc: 20, state: "observed", reason: "No standard/greater cover or concealment"}
+  ]);
+  assert.ok(html.includes('Success</span> by -1'));
+  assert.ok(html.includes("GM review required")); assert.ok(html.includes("Observed (ineligible)"));
+  assert.equal(html.includes("Critical Success"), false); assert.equal(html.includes("<script>"), false);
   assert.ok(html.includes("&lt;script&gt;"));
 });
 

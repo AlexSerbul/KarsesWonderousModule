@@ -1,6 +1,6 @@
 import {MODULE_ID as ID} from "./settings.mjs";
 import {DETECTION_STATES, isUnseen, stealthAction, observerStealthTotal, resolveStealth, stealthAttackDC} from "./stealth-rules.mjs";
-import {reportHTML, bindDetectionControls, renderEffectResults, clearLegacyTokenBadge, escapeHTML as escape} from "./stealth-ui.mjs";
+import {reportHTML, chatReportHTML, bindObserverHover, bindDetectionControls, renderEffectResults, clearLegacyTokenBadge, escapeHTML as escape} from "./stealth-ui.mjs";
 import {INTERNAL_CHANGE, hasExternalCondition, syncNativeConditions, targetConditionOptions} from "./stealth-conditions.mjs";
 
 const get = key => game.settings.get(ID, key);
@@ -271,7 +271,7 @@ async function processStealth(message, calculateCover) {
   }
   const gmIds = game.users.filter(user => user.isGM).map(user => user.id);
   const report = await ChatMessage.create({speaker: message.speaker, whisper: gmIds, blind: true,
-    content: reportHTML(subject, action, roll.total, rows),
+    content: chatReportHTML(subject, action, roll.total, rows),
     flags: {[ID]: {stealthReport: {subject: subject.uuid, source: message.id, action, total: roll.total, rows}}}});
   const combat = encounterFor(subject);
   await subject.setFlag(ID, "stealth", {version: 3, activity: action,
@@ -352,17 +352,8 @@ export function installStealth({calculateCover}) {
     const subject = fromUuidSync(report.subject);
     // Reformat saved 0.6.0 reports on display without changing their saved roll data.
     const section = root.querySelector(".kwm-stealth-report");
-    if (section && subject) section.outerHTML = reportHTML(subject, report.action, report.total, report.rows);
-    bindDetectionControls(root, subject, {change: (id, value) => enqueue(async () => {
-      const subject = await fromUuid(report.subject);
-      const observer = subject?.parent.tokens.get(id);
-      await setDetection(subject, observer, value);
-      const rows = report.rows.map(row => row.observer === observer.id ? {...row, state: value, status: "resolved", review: false, reasons: ["GM override"]} : row);
-      await message.update({content: reportHTML(subject, report.action, report.total, rows), [`flags.${ID}.stealthReport.rows`]: rows});
-    }), reveal: () => enqueue(async () => {
-      await reveal(await fromUuid(report.subject));
-      ui.notifications.info("Stealth ended. Invisible creatures remain hidden.");
-    })});
+    if (section && subject) section.outerHTML = chatReportHTML(subject, report.action, report.total, report.rows);
+    bindObserverHover(root, subject);
   };
   Hooks.on("renderChatMessage", render);
   Hooks.on("renderChatMessageHTML", render);

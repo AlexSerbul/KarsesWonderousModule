@@ -11,3 +11,9 @@
 .kwm-stealth-report .kwm-observer-review { font-size: 0.9em; overflow-wrap: anywhere; }
 .kwm-effect-detail { flex-basis: 100%; font-weight: bold; }
 .kwm-stealth-manager .kwm-stealth-report { max-height: 70vh; overflow-y: auto; }
+.kwm-stealth-summary .kwm-creature-result { margin: 6px 0; }
+.kwm-stealth-summary .kwm-creature-result > div { line-height: 1.35; }
+.kwm-stealth-summary .kwm-result.success,
+.kwm-stealth-summary .kwm-result.criticalSuccess { color: #008000; }
+.kwm-stealth-summary .kwm-result.failure,
+.kwm-stealth-summary .kwm-result.criticalFailure { color: #b00000; }

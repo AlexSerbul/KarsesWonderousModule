@@ -3,6 +3,30 @@ import {DETECTION_STATES, stealthEffectName} from "./stealth-rules.mjs";
 
 export const escapeHTML = value => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
+/** Read-only roll summary; current-state controls belong in the token's GM popup. */
+export function chatReportHTML(subject, action, _total, rows) {
+  const titles = {hide: "Hide", sneak: "Sneak", "avoid-notice": "Avoid Notice", manage: "Detection"};
+  const title = Object.hasOwn(titles, action) ? titles[action] : "Stealth";
+  const labels = ["Critical Failure", "Failure", "Success", "Critical Success"];
+  const classes = ["criticalFailure", "failure", "success", "criticalSuccess"];
+  return `<section class="kwm-stealth-report kwm-stealth-summary"><h4>${title} — ${escapeHTML(subject.name)}</h4>${rows.map(row => {
+    const state = DETECTION_STATES.includes(row.state) ? row.state : "unknown";
+    const review = row.status === "review" || row.review;
+    const hasDegree = Number.isInteger(row.degree) && row.degree >= 0 && row.degree <= 3;
+    const delta = Number.isFinite(row.total) && Number.isFinite(row.dc) ? row.total - row.dc : null;
+    const reason = (row.reasons?.length ? row.reasons : [row.reason]).filter(Boolean).join("; ");
+    let result = escapeHTML(state[0].toUpperCase() + state.slice(1));
+    if (review) result = "GM review required";
+    else if (hasDegree) result = `<span class="kwm-result ${classes[row.degree]}">${labels[row.degree]}</span>${delta === null ? "" : ` by ${delta >= 0 ? "+" : ""}${delta}`} — ${escapeHTML(state)}`;
+    else if (row.reason) result += " (ineligible)";
+    return `<div class="kwm-creature-result">
+      <div class="target-dc">Target: <a class="kwm-observer-name" tabindex="0" data-kwm-token="${escapeHTML(row.observer)}" title="Hover to highlight this token on the scene">${escapeHTML(row.name)}</a>${Number.isFinite(row.dc) ? ` <span class="dc">(Perception DC ${row.dc})</span>` : ""}</div>
+      <div class="degree-of-success" title="${escapeHTML(reason)}">Result: ${result}</div>
+    </div>`;
+  }).join("")}</section>`;
+}
+
+/** Detailed management form, used by the standalone GM popup. */
 export function reportHTML(subject, action, total, rows) {
   const escape = escapeHTML;
   const title = action === "manage" ? "Detection" : action === "hide" ? "Hide" : action === "avoid-notice" ? "Avoid Notice" : "Sneak";
