@@ -1,5 +1,5 @@
 /** Observer-relative PF2e stealth decisions. No Foundry documents are mutated here. */
-export const DETECTION_STATES = Object.freeze(["observed", "hidden", "undetected", "unnoticed"]);
+export const DETECTION_STATES = Object.freeze(["observed", "concealed", "hidden", "undetected", "unnoticed"]);
 export const isUnseen = state => ["hidden", "undetected", "unnoticed"].includes(state);
 
 export function stealthEffectName(data) {

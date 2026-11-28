@@ -101,7 +101,7 @@ export function effectDisplayName(effect) {
   const session = subject?.getFlag(ID, "stealth");
   if (!session) return effect.name ?? "Stealth";
   const observers = Object.fromEntries(Array.from(subject.parent.tokens).filter(observer => observer.id !== subject.id && observer.actor?.isOfType?.("creature"))
-    .map(observer => [observer.id, {state: session.observers?.[observer.id]?.state ?? "observed"}]));
+    .map(observer => [observer.id, {state: game.modules.get(ID)?.api?.detectionState?.(subject, observer) ?? session.observers?.[observer.id]?.state ?? "observed"}]));
   return stealthEffectName({...session, observers});
 }
 

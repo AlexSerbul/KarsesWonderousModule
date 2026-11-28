@@ -72,6 +72,18 @@ On a targeted **Strike**, a target that has not detected the attacker receives a
 
 These states are exposed through the module API (`detectionState`, GM-only `setDetection`, `manageDetection`, `reveal`) for integrations. No compatibility with arbitrary relative-condition consumers is implied.
 
+### Invisibility automation
+
+Target exactly **one creature before casting Invisibility**. The native PF2e spell card automatically creates **Spell Effect: Invisibility** on that target through the active GM; there is no Apply button. The casting client's targets are captured before creation, so different GM targets do not redirect the spell. Missing/ambiguous targets produce a GM warning and no effect. Posting a new native spell card is treated as casting; merely viewing an existing card does not reapply it. Automation follows the world Stealth enable setting and requires an active GM.
+
+The effect grants the **native Invisible condition** using PF2e's in-memory GrantItem rule. Its condition automatically ceases when its effect is removed or expires, without deleting independent Invisible conditions or other spell effects. Ranks **2–3: 10 minutes**, ending after an attack roll; ranks **4–10: 1 minute**, persisting through attacks. The GM removes the lower-rank effect after hostile actions that produce no attack roll. Duration follows native world time/effect-expiration settings.
+
+Current observer states update on condition/status/sense changes without rerolling Stealth or recalculating cover. Invisible imposes a **Hidden minimum** against ordinary observers, or **Concealed** against prepared See the Unseen / native seeInvisibility observers. Successful legitimate stealth can still make the creature Hidden or Undetected against those observers. Reveal clears stealth but does not cancel independent invisibility. Original chat cards remain historical snapshots; open the management popup for current state. Unknown special senses and counteract-dependent Truesight still need GM adjudication.
+
+**External flat-check limitation:** this module sends Concealed attack options for See the Unseen, but PF2e Flat Check 3.2.0/4.0.0 also independently reads native Invisible items/conditions and can choose DC 11 instead of DC 5. A native Invisible condition grant therefore does not guarantee that module's See the Unseen exception. This module does not add its own flat-check roller or temporarily remove shared actor conditions.
+
+**Test in both supported Foundry/PF2e pairs:** cast at ranks 2, 3, 4, and 7 onto another creature from a player client while the GM targets someone else. Confirm only the intended target gains the effect and tied native Invisible condition, with the correct duration. Remove/expire it and check the granted condition disappears while an independent Invisible source remains. Set an observer to Observed, apply Invisible, and check it becomes Hidden immediately in management; add See the Unseen to one observer and check Concealed for that observer. Remove the sense/status and confirm current states update without new dice or cover traces. Test Hide/Sneak success and critical failure, then low/high-rank attacks, effect expiry, multiple sources, and the external flat-check limitation above.
+
 ### Stealth testing in a test world
 
 1. Connect a GM and a separate player; keep the scene open on the active GM client. Use two observers with different Perception DCs, including one invisible to the player. Roll Hide with qualifying cover: confirm both appear only in the GM report, with different outcomes where appropriate.

@@ -21,7 +21,7 @@ function crc32(bytes) {
 }
 const local = [], central = [];
 let offset = 0;
-const files = ["module.json", "README.md", "CHANGELOG.md", ...manifest.esmodules, ...(manifest.styles ?? []), "scripts/cover.mjs", "scripts/settings.mjs", "scripts/stealth.mjs", "scripts/stealth-rules.mjs", "scripts/stealth-ui.mjs", "scripts/stealth-conditions.mjs"];
+const files = ["module.json", "README.md", "CHANGELOG.md", ...manifest.esmodules, ...(manifest.styles ?? []), "scripts/cover.mjs", "scripts/settings.mjs", "scripts/stealth.mjs", "scripts/stealth-rules.mjs", "scripts/stealth-ui.mjs", "scripts/stealth-conditions.mjs", "scripts/invisibility.mjs"];
 for (const path of files) {
   if (path.includes("..") || path.startsWith("/")) throw Error("Invalid package path");
   const bytes = await readFile(new URL(path, root));

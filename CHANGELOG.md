@@ -4,6 +4,15 @@
 
 Record subsequent changes here before the next release.
 
+## 0.8.1 — 2026-11-28
+
+- Recognize both native Invisible conditions and core statuses. Stored Observed states no longer override invisibility: apply a Hidden floor, or Concealed for each observer with active See the Unseen. Preserve stronger legitimate stealth results and review uncertain special senses.
+- Refresh current management, native condition consensus, and perception after condition/status/sense changes without rerolling or tracing cover. Reveal clears the stealth baseline without removing independent invisibility.
+- Automatically apply a timed Invisibility spell effect to the single target captured on the casting client, using the active GM to create it. No button, guessed self-target, or extra roll. Use the native GrantItem in-memory Invisible condition so its lifetime is tied to the effect, preserving independent sources.
+- Respect the actual heightened rank: ranks 2–3 last 10 minutes and end after an attack; rank 4+ lasts 1 minute and persists through attacks. GM adjudicates hostile actions without attack rolls. Casts require the native spell card and an active GM.
+- Add Concealed to GM overrides, consensus projection, and attack roll options; do not grant off-guard for Concealed. Native Invisible condition items still take precedence in external PF2e Flat Check 3.2.0/4.0.0's own reader, so those versions may incorrectly use DC 11 against See the Unseen; the module does not replace their flat-check roller.
+- All 138 automated fixture checks pass. Reviewed both supported PF2e versions' native condition grant and spell-card metadata; live Foundry testing remains outstanding.
+
 ## 0.8.0 — 2026-11-28
 
 - Use the original blind Hide, Sneak, and Avoid Notice roll as the single module card. Preserve native evaluated rolls/content/flags and action/modifier tags; replace only the single-target result flavor. Keep native dice at the bottom and load expandable action descriptions from the installed PF2e action compendium.

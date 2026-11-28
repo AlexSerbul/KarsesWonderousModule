@@ -23,7 +23,7 @@ export function consensusState(subject, stateOf, scenes) {
     if (!observers.length) return null;
     for (const observer of observers) states.push(stateOf(token, observer));
   }
-  return states.length && states.every(state => state === states[0]) && isUnseen(states[0]) ? states[0] : null;
+  return states.length && states.every(state => state === states[0]) && (isUnseen(states[0]) || states[0] === "concealed") ? states[0] : null;
 }
 
 export async function syncNativeConditions(subject, stateOf, {enabled, scenes, manager}) {
@@ -46,10 +46,11 @@ export async function syncNativeConditions(subject, stateOf, {enabled, scenes, m
 }
 
 /** Native attack options are consumed by PF2e Flat Check 3.2.0/4.0.0. */
-export function targetConditionOptions(options, state, {external = false} = {}) {
+export function targetConditionOptions(options, state, {external = false, seeInvisible = false} = {}) {
   const result = new Set(options ?? []);
-  if (!external) for (const slug of ["hidden", "undetected", "unnoticed"]) result.delete(`target:condition:${slug}`);
-  if (isUnseen(state)) result.add(`target:condition:${state}`);
+  if (!external) for (const slug of ["concealed", "hidden", "undetected", "unnoticed"]) result.delete(`target:condition:${slug}`);
+  if (seeInvisible) result.delete("target:condition:invisible");
+  if (isUnseen(state) || state === "concealed") result.add(`target:condition:${state}`);
   if (state === "unnoticed") result.add("target:condition:undetected");
   return result;
 }

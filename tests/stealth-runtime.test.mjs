@@ -568,3 +568,114 @@ test("Update without a saved roll does nothing and remains GM-only", async () =>
   game.user.isGM = false;
   await assert.rejects(() => game.modules.get(ID).api.updateDetection(f.subject), /Only a GM/);
 });
+
+
+test("Invisible status overrides stored observed per observer and removing it restores the baseline", async () => {
+  const f = fixture();
+  await f.subject.setFlag(ID, "stealth", {active: true, observers: {[f.first.id]: {state: "observed"}, [f.second.id]: {state: "observed"}}});
+  f.subject.actor.statuses = new Set(["invisible"]);
+  f.second.actor.perception = {senses: new Map([["see-invisibility", {type: "see-invisibility", acuity: "precise"}]])};
+  installStealth({calculateCover: () => {throw Error("Status changes must not recalculate cover");}});
+  await f.hooks.get("updateActor")[0](f.subject.actor, {});
+  assert.equal(detectionState(f.subject, f.first), "hidden");
+  assert.equal(detectionState(f.subject, f.second), "concealed");
+  assert.equal(f.created.length, 0, "No extra check or report");
+  assert.equal(f.subject.actor.itemTypes.condition.length, 0, "Mixed observers do not gain a shared Hidden condition");
+  f.subject.actor.statuses.clear();
+  await f.hooks.get("updateActor")[0](f.subject.actor, {});
+  assert.equal(detectionState(f.subject, f.first), "observed");
+  assert.equal(detectionState(f.subject, f.second), "observed");
+});
+
+test("native Invisible item permits Sneak without cover, while See the Unseen requires hiding first", async () => {
+  const f = fixture(); f.subject.actor.itemTypes.condition.push({slug: "invisible", active: true});
+  f.second.actor.perception = {senses: new Map([["see-invisibility", {type: "see-invisibility", acuity: "precise"}]])};
+  installStealth({calculateCover: () => ({status: "calculated", coverType: "none"})});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("sneak", 25));
+  const rows = f.created[0].getFlag(ID, "stealthReport").rows;
+  assert.equal(rows[0].state, "undetected"); assert.equal(rows[0].previous, "observed");
+  assert.equal(rows[1].state, "concealed"); assert.equal(rows[1].status, "resolved");
+  assert.equal(rows[1].reason, "Sneak requires being hidden or undetected at its start");
+});
+
+test("Invisible remains Hidden on a critical Sneak failure and Reveal; See the Unseen does not defeat legitimate Hide", async () => {
+  const f = fixture(); f.subject.actor.statuses = new Set(["invisible"]);
+  f.second.actor.perception = {senses: new Map([["see-invisibility", {type: "see-invisibility"}]])};
+  await f.subject.setFlag(ID, "stealth", {active: true, observers: {[f.first.id]: {state: "hidden"}, [f.second.id]: {state: "hidden"}}});
+  installStealth({calculateCover: () => ({status: "calculated", coverType: "none"})});
+  assert.equal(detectionState(f.subject, f.second), "hidden");
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("sneak", 1));
+  assert.equal(detectionState(f.subject, f.first), "hidden");
+  assert.equal(detectionState(f.subject, f.second), "concealed");
+  await game.modules.get(ID).api.reveal(f.subject);
+  assert.equal(detectionState(f.subject, f.first), "hidden");
+  assert.equal(detectionState(f.subject, f.second), "concealed");
+  f.subject.actor.statuses.clear();
+  assert.equal(detectionState(f.subject, f.first), "observed");
+});
+
+test("adding and removing See the Unseen updates an invisible target without rerolling", async () => {
+  const f = fixture(); f.subject.actor.statuses = new Set(["invisible"]);
+  await f.subject.setFlag(ID, "stealth", {active: true, observers: {[f.first.id]: {state: "observed"}, [f.second.id]: {state: "observed"}}});
+  installStealth({calculateCover: () => {throw Error("No cover polling");}});
+  await f.hooks.get("updateActor")[0](f.subject.actor, {});
+  assert.equal(f.subject.actor.itemTypes.condition[0].slug, "hidden");
+  f.first.actor.system.perception.senses = [{type: "see-invisibility", acuity: "precise"}];
+  await f.hooks.get("createItem")[0]({actor: f.first.actor}, {});
+  assert.equal(detectionState(f.subject, f.first), "concealed");
+  assert.equal(f.subject.actor.itemTypes.condition.length, 0);
+  f.first.actor.system.perception.senses = [];
+  await f.hooks.get("deleteItem")[0]({actor: f.first.actor}, {});
+  assert.equal(detectionState(f.subject, f.first), "hidden");
+  assert.equal(f.subject.actor.itemTypes.condition[0].slug, "hidden");
+});
+
+test("native v13 and v14 seeInvisibility modes are supported; blindness disables the visual exception", () => {
+  const f = fixture(); f.subject.actor.statuses = new Set(["invisible"]);
+  f.first.detectionModes = [{id: "seeInvisibility", enabled: true, range: 30}];
+  f.second.detectionModes = {seeInvisibility: {enabled: true, range: 30}};
+  assert.equal(detectionState(f.subject, f.first), "concealed");
+  assert.equal(detectionState(f.subject, f.second), "concealed");
+  f.first.actor.itemTypes.condition.push({slug: "blinded"});
+  assert.equal(detectionState(f.subject, f.first), "hidden");
+  f.second.detectionModes.seeInvisibility.range = 10;
+  assert.equal(detectionState(f.subject, f.second), "hidden");
+});
+
+
+for (const rank of [2, 3, 4, 7]) test("Invisibility cast rank " + rank + " automatically grants a target-bound native condition", async () => {
+  const f = fixture(); installStealth({calculateCover: () => {throw Error("Casting must not roll Stealth or calculate cover");}});
+  const message = f.rollMessage("spell", 0);
+  message.item = {type: "spell", slug: "invisibility", rank: 2}; message.rolls = [];
+  message.flags.pf2e = {origin: {castRank: rank}, casting: {id: "entry"}};
+  message.updateSource = change => message.update(change);
+  game.user.targets = new Set([f.first.object]);
+  f.hooks.get("preCreateChatMessage")[1](message);
+  game.user.targets = new Set([f.second.object]); // GM targets may differ by the time the cast arrives.
+  await f.hooks.get("createChatMessage")[1](message);
+  const effect = f.first.actor.itemTypes.effect[0];
+  assert.equal(effect.system.level.value, rank);
+  assert.equal(effect.system.duration.value, rank >= 4 ? 1 : 10);
+  assert.equal(effect.system.duration.unit, "minutes");
+  assert.deepEqual(effect.system.rules, [{key: "GrantItem", uuid: "Compendium.pf2e.conditionitems.Item.zJxUflt9np0q4yML", inMemoryOnly: true}]);
+  assert.equal(effect.flags[ID].invisibilitySpell.endsOnHostileAction, rank < 4);
+  assert.equal(f.subject.actor.itemTypes.effect.length, 0);
+  assert.equal(f.second.actor.itemTypes.effect.length, 0);
+  await f.hooks.get("createChatMessage")[1](message);
+  assert.equal(f.first.actor.itemTypes.effect.length, 1, "Repeat event must not duplicate the spell");
+  assert.equal(f.newMessages.length, 0);
+  assert.equal(f.hooks.has("renderChatMessageHTML"), true);
+});
+
+test("Invisibility never guesses a target or applies an attack-roll card as a new cast", async () => {
+  const f = fixture(); installStealth({calculateCover: () => ({})});
+  const message = f.rollMessage("spell", 0); message.item = {type: "spell", slug: "invisibility", rank: 2};
+  message.rolls = []; message.flags.pf2e = {}; message.updateSource = change => message.update(change);
+  game.user.targets = new Set(); f.hooks.get("preCreateChatMessage")[1](message);
+  await f.hooks.get("createChatMessage")[1](message);
+  assert.equal(f.subject.actor.itemTypes.effect.length + f.first.actor.itemTypes.effect.length, 0);
+  message.rolls = [{total: 20}]; game.user.targets = new Set([f.first.object]);
+  f.hooks.get("preCreateChatMessage")[1](message);
+  await f.hooks.get("createChatMessage")[1](message);
+  assert.equal(f.first.actor.itemTypes.effect.length, 0);
+});
