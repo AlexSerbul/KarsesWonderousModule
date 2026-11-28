@@ -4,7 +4,15 @@
 
 Record subsequent changes here before the next release.
 
-## 0.7.3 — 2026-11-28
+## 0.8.0 — 2026-11-28
+
+- Use the original blind Hide, Sneak, and Avoid Notice roll as the single module card. Preserve native evaluated rolls/content/flags and action/modifier tags; replace only the single-target result flavor. Keep native dice at the bottom and load expandable action descriptions from the installed PF2e action compendium.
+- Add Update to the GM popup: reuse the latest saved explicit Stealth action roll against the current scene, rechecking cover for Hide/Sneak and skipping it for Avoid Notice. Re-evaluate with original pre-check awareness, preserve live states in report-only/review cases, and replace applicable GM overrides only when results are applied.
+- Carry a linked PC's roll reference and one marker between scenes; retarget an old popup only when the current linked token is unambiguous. Keep original chat results as historical snapshots and store separate current-scene assessments for the popup, without another message or die roll.
+- Strip stale per-creature results from native reroll cards and require the GM's Update action to resolve the kept reroll. Preserve native tags/dice and the original awareness baseline.
+- All 126 automated checks pass, including single-card/dice identity, native description loading, tag/rule-text preservation, current-cover updates, cross-scene marker transfer, no extra rolls/messages, native kept-reroll reuse, and report-only state preservation. Live Foundry rendering remains to be tested.
+
+## 0.7.3 — 2026-11-28 (development snapshot, included in 0.8.0)
 
 - Simplify blind Stealth chat reports to native-style Target/Result lines for each creature, with Perception DC, saved degree, signed margin, and resulting detection state. Preserve token hover highlighting.
 - Remove chat dropdowns, Reveal buttons, cover breakdowns, and management instructions. Keep the detailed current-state form exclusively in the eye-icon GM popup. Reformat saved reports on display without changing their stored results.

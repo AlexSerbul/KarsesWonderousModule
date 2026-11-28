@@ -4,12 +4,12 @@ import {DETECTION_STATES, stealthEffectName} from "./stealth-rules.mjs";
 export const escapeHTML = value => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
 /** Read-only roll summary; current-state controls belong in the token's GM popup. */
-export function chatReportHTML(subject, action, _total, rows) {
+export function chatReportHTML(subject, action, _total, rows, {heading = true} = {}) {
   const titles = {hide: "Hide", sneak: "Sneak", "avoid-notice": "Avoid Notice", manage: "Detection"};
   const title = Object.hasOwn(titles, action) ? titles[action] : "Stealth";
   const labels = ["Critical Failure", "Failure", "Success", "Critical Success"];
   const classes = ["criticalFailure", "failure", "success", "criticalSuccess"];
-  return `<section class="kwm-stealth-report kwm-stealth-summary"><h4>${title} — ${escapeHTML(subject.name)}</h4>${rows.map(row => {
+  return `<section class="kwm-stealth-report kwm-stealth-summary">${heading ? `<h4>${title} — ${escapeHTML(subject.name)}</h4>` : ""}${rows.map(row => {
     const state = DETECTION_STATES.includes(row.state) ? row.state : "unknown";
     const review = row.status === "review" || row.review;
     const hasDegree = Number.isInteger(row.degree) && row.degree >= 0 && row.degree <= 3;
@@ -26,13 +26,27 @@ export function chatReportHTML(subject, action, _total, rows) {
   }).join("")}</section>`;
 }
 
+/** Preserve native action headings, trait/modifier tags and rules text; replace its single-target result. */
+export function nativeStealthDetails(flavor = "", parse = html => {
+  const template = document.createElement("template"); template.innerHTML = html; return template.content;
+}, description = "") {
+  const rules = description ? `<details class="kwm-action-description"><summary>Action description</summary>${description}</details>` : "";
+  if (!flavor.trim()) return {html: rules, heading: true};
+  const root = parse(flavor);
+  root.querySelectorAll(`.target-dc-result, .kwm-stealth-report, .kwm-reroll-review${description ? ", .kwm-action-description" : ""}`)
+    .forEach(element => element.remove());
+  const heading = !root.querySelector("h4.action, h3.action");
+  const html = Array.from(root.childNodes).map(node => node.outerHTML ?? escapeHTML(node.textContent)).join("");
+  return {html: html + rules, heading};
+}
+
 /** Detailed management form, used by the standalone GM popup. */
 export function reportHTML(subject, action, total, rows) {
   const escape = escapeHTML;
   const title = action === "manage" ? "Detection" : action === "hide" ? "Hide" : action === "avoid-notice" ? "Avoid Notice" : "Sneak";
   const summary = action === "avoid-notice"
     ? "All scene creatures. Cover is not checked. Encounter entry reuses these results without another roll."
-    : action === "manage" ? "Current per-creature detection; result/DC values are from the last check. Changes apply immediately; no roll or cover check is made."
+    : action === "manage" ? "Current detection; result/DC values are from the last check. Update reuses the latest roll against this scene and replaces overrides. Hide/Sneak recheck cover; Avoid Notice does not. No new dice."
     : "All scene creatures. Sneak checks the current position and assumes legal movement and maintained cover.";
   return `<section class="kwm-stealth-report"><h3>${title} — ${escape(subject.name)}${Number.isFinite(total) ? `: ${total}` : ""}</h3>
     <p>${summary}</p>
@@ -47,6 +61,7 @@ export function reportHTML(subject, action, total, rows) {
       </article>`;
     }).join("")}</div>
     <p>Hover a name to identify its token. Dropdown changes apply immediately. Concealment from lighting, Seek, speech, and other unrolled actions remain GM-controlled.</p>
+    <button type="button" data-kwm-update>Update</button>
     <button type="button" data-kwm-reveal>Reveal character</button></section>`;
 }
 
@@ -65,16 +80,18 @@ export function bindObserverHover(root, subject) {
   });
 }
 
-export function bindDetectionControls(root, subject, {change, reveal}) {
+export function bindDetectionControls(root, subject, {change, reveal, update}) {
   bindObserverHover(root, subject);
   root.querySelectorAll("[data-kwm-observer]").forEach(select => select.addEventListener("change",
     () => change(select.dataset.kwmObserver, select.value)));
   root.querySelector("[data-kwm-reveal]")?.addEventListener("click", reveal);
+  if (update) root.querySelector("[data-kwm-update]")?.addEventListener("click", update);
 }
 
 export function secretEffectTotal(effect) {
   if (!game.user.isGM || !effect?.getFlag?.(ID, "stealthToken")) return null;
-  const total = game.messages.get(effect.getFlag(ID, "report"))?.getFlag(ID, "stealthReport")?.total;
+  const message = game.messages.get(effect.getFlag(ID, "report"));
+  const total = message?.rolls?.[0]?.total ?? message?.getFlag(ID, "stealthReport")?.total;
   return Number.isFinite(total) ? total : null;
 }
 

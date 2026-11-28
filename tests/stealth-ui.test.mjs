@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {reportHTML, chatReportHTML, bindObserverHover, secretEffectTotal, renderEffectResults, clearLegacyTokenBadge} from "../scripts/stealth-ui.mjs";
+import {reportHTML, chatReportHTML, nativeStealthDetails, bindObserverHover, secretEffectTotal, renderEffectResults, clearLegacyTokenBadge} from "../scripts/stealth-ui.mjs";
 import {consensusState, targetConditionOptions} from "../scripts/stealth-conditions.mjs";
 const ID = "multi-point-token-vision";
 
@@ -40,6 +40,30 @@ test("chat respects stored natural-die degrees and marks reviews/ineligible acti
   assert.ok(html.includes("GM review required")); assert.ok(html.includes("Observed (ineligible)"));
   assert.equal(html.includes("Critical Success"), false); assert.equal(html.includes("<script>"), false);
   assert.ok(html.includes("&lt;script&gt;"));
+});
+
+test("native card composition preserves action headings, tags, modifier tags and description, replacing only results", () => {
+  const parts = [
+    ["action", '<h4 class="action">Sneak ◆ (Stealth Check)</h4>'],
+    ["target-dc-result", '<div class="target-dc-result">Old target and result</div>'],
+    ["traits", '<div class="tags traits">MOVE SECRET</div>'],
+    ["modifiers", '<div class="tags modifiers">Modifier +8</div>'],
+    ["notes", '<ul class="notes"><li>Action description and outcome rules</li></ul>'],
+    ["kwm-stealth-report", '<section class="kwm-stealth-report">Old module result</section>']
+  ];
+  const nodes = parts.map(([className, outerHTML]) => ({className, outerHTML, remove() {this.removed = true;}}));
+  const root = {get childNodes() {return nodes.filter(node => !node.removed);},
+    querySelectorAll: selector => nodes.filter(node => selector.includes(`.${node.className}`)),
+    querySelector: () => nodes[0]};
+  const details = nativeStealthDetails(parts.map(part => part[1]).join(""), () => root);
+  assert.equal(details.heading, false);
+  for (const text of ["Sneak ◆", "MOVE SECRET", "Modifier +8", "Action description and outcome rules"]) assert.ok(details.html.includes(text));
+  assert.equal(details.html.includes("Old target"), false); assert.equal(details.html.includes("Old module result"), false);
+  const summary = chatReportHTML({name: "PC"}, "sneak", 11, [], {heading: false});
+  assert.equal(summary.includes("<h4"), false, "the native action heading is not duplicated");
+  const expanded = nativeStealthDetails("native flavor", () => root, "<p>Full action rules</p>");
+  assert.ok(expanded.html.includes("Full action rules"));
+  assert.ok(expanded.html.includes("Action description and outcome rules"), "native notes from the roll are preserved too");
 });
 
 test("Avoid Notice report has its own title and no per-creature cover count or bonus", () => {

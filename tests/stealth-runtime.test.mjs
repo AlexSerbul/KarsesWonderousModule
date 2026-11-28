@@ -5,7 +5,7 @@ import {effectDisplayName} from "../scripts/stealth-ui.mjs";
 const ID = "multi-point-token-vision";
 
 function fixture() {
-  const hooks = new Map(), created = [], users = [{id: "gm", isGM: true}, {id: "player", isGM: false}];
+  const hooks = new Map(), created = [], newMessages = [], users = [{id: "gm", isGM: true}, {id: "player", isGM: false}];
   users.activeGM = users[0];
   const settings = {stealthEnabled: true, stealthApplyResults: true, stealthEffect: true, stealthCoverBonuses: true,
     stealthBlockedCover: "greater", stealthSenseReview: true, stealthOffGuard: true, stealthNativeConditions: true};
@@ -14,10 +14,10 @@ function fixture() {
     async update(change) {for (const [path, value] of Object.entries(change)) {
       const parts = path.split("."); const key = parts.pop(); let target = this;
       for (const part of parts) target = target[part] ??= {}; target[key] = value;
-    }},
+    } if (this.rolls && this.flags[ID]?.stealthReport && !created.includes(this)) created.push(this);},
     async setFlag(id, key, value) {this.flags[id] ??= {}; this.flags[id][key] = value;}});
   let nextItem = 0;
-  const actor = dc => ({itemTypes: {effect: [], feat: [], condition: []}, system: {perception: {senses: []}},
+  const actor = dc => flagDoc({itemTypes: {effect: [], feat: [], condition: []}, system: {perception: {senses: []}},
     hasCondition(slug) {return this.itemTypes.condition.some(item => item.slug === slug && item.active !== false);},
     isOfType: type => type === "creature", getStatistic: () => ({withRollOptions: () => ({dc: {value: dc}})}),
     async createEmbeddedDocuments(_type, items) {for (const item of items) this.itemTypes[item.type].push(flagDoc({...item,
@@ -31,6 +31,7 @@ function fixture() {
     }});
   const token = (id, dc) => {
     const document = flagDoc({id, uuid: `Scene.scene.Token.${id}`, name: id, parent: scene, actor: actor(dc)});
+    document.actor.id = `actor-${id}`; document.actor.uuid = `Actor.${id}`;
     const object = {document, actor: document.actor, distanceTo: () => 15}; document.object = object;
     scene.tokens.push(document); return document;
   };
@@ -42,17 +43,17 @@ function fixture() {
   globalThis.canvas = {scene, ready: true, perception: {update() {}}};
   globalThis.CONFIG = {Canvas: {detectionModes: {basicSight: {testVisibility() {return true;}}, hearing: {testVisibility() {return true;}}}}};
   globalThis.Hooks = {on: (name, fn) => {const list = hooks.get(name) ?? []; list.push(fn); hooks.set(name, list);}, once() {}};
-  globalThis.ChatMessage = {async create(data) {const message = flagDoc({...data, id: `report${created.length}`}); created.push(message); game.messages.set(message.id, message); return message;}};
+  globalThis.ChatMessage = {async create(data) {const message = flagDoc({...data, id: `report${created.length}`}); newMessages.push(message); created.push(message); game.messages.set(message.id, message); return message;}};
   globalThis.fromUuidSync = uuid => scene.tokens.find(token => token.uuid === uuid);
   globalThis.fromUuid = async uuid => fromUuidSync(uuid);
   globalThis.ui = {notifications: {warn() {}, info() {}}};
-  const message = (action, total) => flagDoc({id: action, speaker: {scene: scene.id, token: subject.id},
+  const message = (action, total) => flagDoc({id: action, timestamp: game.messages.size + 1, content: `<div class="dice-roll">Native dice: ${total}</div>`, speaker: {scene: scene.id, token: subject.id, actor: subject.actor.id},
     flags: {pf2e: {context: {type: "skill-check", options: [`action:${action}`]}, modifiers: []}},
     rolls: [{total, dice: [{faces: 20, results: [{active: true, result: 12}]}]}]});
   // flagDoc supplies storage; preserve the native message flags explicitly.
   const rollMessage = (action, total) => {const result = message(action, total); result.flags.pf2e = {
-    context: {type: "skill-check", options: [`action:${action}`]}, modifiers: []}; return result;};
-  return {hooks, created, settings, scene, subject, first, second, rollMessage};
+    context: {type: "skill-check", options: [`action:${action}`]}, modifiers: []}; game.messages.set(result.id, result); return result;};
+  return {hooks, created, newMessages, settings, scene, subject, first, second, rollMessage};
 }
 
 test("completed Hide resolves every creature with a single roll, creates blind GM report and a non-secret effect", async () => {
@@ -277,7 +278,7 @@ test("Avoid Notice resolves all observers without touching cover, even without c
   assert.equal(detectionState(f.subject, f.first), "hidden");
   assert.equal(detectionState(f.subject, f.second), "observed");
   assert.equal(f.subject.actor.itemTypes.effect[0].name, "Avoid Notice");
-  assert.ok(report.content.includes("Avoid Notice"));
+  assert.ok(report.flavor.includes("Avoid Notice"));
 });
 
 test("Avoid Notice defaults both roll-dialog APIs to Blind GM and keeps its created message blind", async () => {
@@ -426,10 +427,12 @@ test("the token Stealth manager opens a live GM popup, saves overrides while ope
         addEventListener(name, fn) {this.events[name] = fn;}
       }));
       this.reveal = {events: {}, addEventListener(name, fn) {this.events[name] = fn;}};
+      this.update = {events: {}, addEventListener(name, fn) {this.events[name] = fn;}};
     }
     querySelectorAll(selector) {return selector === "[data-kwm-observer]" ? this.selects : [];}
     querySelector(selector) {
       if (selector === "[data-kwm-reveal]") return this.reveal;
+      if (selector === "[data-kwm-update]") return this.update;
       if (selector === ".kwm-stealth-report") {const root = this; return {set outerHTML(content) {root.load(content);}};}
       return null;
     }
@@ -449,6 +452,8 @@ test("the token Stealth manager opens a live GM popup, saves overrides while ope
   await dialog.element.selects[0].events.change();
   assert.equal(detectionState(f.subject, f.first), "unnoticed");
   assert.equal(dialog.element.selects[0].value, "unnoticed");
+  await dialog.element.update.events.click();
+  assert.equal(detectionState(f.subject, f.first), "hidden", "Update replaces the override with a fresh comparison of the existing roll");
   await dialog.element.reveal.events.click();
   assert.equal(f.subject.getFlag(ID, "stealth").active, false);
   assert.equal(dialog.element.selects[0].value, "observed");
@@ -458,4 +463,108 @@ test("the token Stealth manager opens a live GM popup, saves overrides while ope
   game.user.isGM = false;
   assert.deepEqual(currentDetectionRows(f.subject), []);
   await assert.rejects(() => game.modules.get(ID).api.manageDetection(f.subject), /Only a GM/);
+});
+
+test("all three stealth actions replace the original native flavor without duplicating messages or dice", async () => {
+  for (const action of ["hide", "sneak", "avoid-notice"]) {
+    const f = fixture(); installStealth({calculateCover: () => ({status: "calculated", coverType: "standard"})});
+    const message = f.rollMessage(action, 25), rolls = message.rolls, content = message.content;
+    message.flags.pf2e.extra = {native: true};
+    await f.hooks.get("createChatMessage")[0](message);
+    assert.equal(f.newMessages.length, 0, action);
+    assert.equal(f.created[0], message); assert.equal(message.rolls, rolls); assert.equal(message.content, content);
+    assert.deepEqual(message.flags.pf2e.extra, {native: true});
+    assert.ok(message.flavor.includes("kwm-stealth-summary"));
+    assert.equal(f.subject.getFlag(ID, "stealth").report, message.id);
+  }
+});
+
+test("single cards include the installed native action description even when the original has no outcome notes", async () => {
+  const f = fixture(); const requested = [];
+  game.packs = new Map([["pf2e.actionspf2e", {async getDocument(id) {
+    requested.push(id); return {getDescription: async () => ({value: "<p>Full native action description.</p>"})};
+  }}]]);
+  installStealth({calculateCover: () => ({status: "calculated", coverType: "standard"})});
+  const message = f.rollMessage("hide", 5);
+  await f.hooks.get("createChatMessage")[0](message);
+  assert.deepEqual(requested, ["XMcnh4cSI32tljXa"]);
+  assert.ok(message.flavor.includes("Action description"));
+  assert.ok(message.flavor.includes("Full native action description."));
+  assert.equal(f.newMessages.length, 0);
+});
+
+test("Update rechecks current cover with the same roll and original awareness, leaving the historical card intact", async () => {
+  const f = fixture(); let cover = "standard";
+  installStealth({calculateCover: () => ({status: "calculated", coverType: cover})});
+  const message = f.rollMessage("hide", 25);
+  await f.hooks.get("createChatMessage")[0](message);
+  assert.equal(detectionState(f.subject, f.first), "hidden");
+  const flavor = message.flavor, rolls = message.rolls;
+  cover = "none";
+  globalThis.Roll = class {constructor() {throw Error("Update must not roll dice");}};
+  await game.modules.get(ID).api.updateDetection(f.subject);
+  assert.equal(detectionState(f.subject, f.first), "observed");
+  assert.equal(currentDetectionRows(f.subject)[0].total, 25);
+  assert.equal(currentDetectionRows(f.subject)[0].cover, "none");
+  assert.equal(message.flavor, flavor); assert.equal(message.rolls, rolls); assert.equal(f.newMessages.length, 0);
+  assert.equal(f.subject.actor.itemTypes.effect.length, 1);
+});
+
+test("report-only Update preserves live detection until GM review instead of restoring pre-roll awareness", async () => {
+  const f = fixture(); let cover = "standard";
+  installStealth({calculateCover: () => ({status: "calculated", coverType: cover})});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 35));
+  assert.equal(detectionState(f.subject, f.first), "hidden");
+  f.settings.stealthApplyResults = false; cover = "none";
+  await game.modules.get(ID).api.updateDetection(f.subject);
+  assert.equal(detectionState(f.subject, f.first), "hidden");
+  assert.equal(currentDetectionRows(f.subject)[0].review, true);
+});
+
+test("Avoid Notice Update carries the roll and one marker to a linked PC on the current scene without cover", async () => {
+  const f = fixture(); f.subject.actorLink = true; f.subject.actorId = f.subject.actor.id;
+  installStealth({calculateCover() {throw Error("Avoid Notice never checks cover");}});
+  const message = f.rollMessage("avoid-notice", 25);
+  await f.hooks.get("createChatMessage")[0](message);
+  const originalFlavor = message.flavor, rolls = message.rolls;
+  const next = {id: "next", tokens: []}; next.tokens.get = id => next.tokens.find(token => token.id === id);
+  const copy = {id: "pc-next", uuid: "Scene.next.Token.pc-next", name: "PC", parent: next, actor: f.subject.actor,
+    actorId: f.subject.actorId, actorLink: true, flags: {},
+    getFlag(id, key) {return this.flags[id]?.[key];}, async setFlag(id, key, value) {this.flags[id] ??= {}; this.flags[id][key] = value;}};
+  copy.object = {document: copy, actor: copy.actor, distanceTo: () => 15};
+  next.tokens.push(copy, {id: "new-guard", name: "New Guard", parent: next, actor: f.second.actor});
+  game.scenes.set(next.id, next); canvas.scene = next; canvas.tokens = {controlled: []};
+  globalThis.Roll = class {constructor() {throw Error("No new dice");}};
+  const selected = await game.modules.get(ID).api.updateDetection(f.subject);
+  assert.equal(selected, copy);
+  assert.equal(copy.getFlag(ID, "stealth").report, message.id);
+  assert.equal(copy.getFlag(ID, "stealth").observers["new-guard"].state, "observed");
+  assert.equal(f.subject.getFlag(ID, "stealth").active, false);
+  assert.equal(f.subject.actor.itemTypes.effect.length, 1);
+  assert.equal(f.subject.actor.itemTypes.effect[0].getFlag(ID, "stealthToken"), copy.uuid);
+  assert.equal(currentDetectionRows(copy)[0].total, 25); assert.equal(currentDetectionRows(copy)[0].dc, 30);
+  assert.equal(message.flavor, originalFlavor); assert.equal(message.rolls, rolls); assert.equal(f.newMessages.length, 0);
+});
+
+test("Update uses the latest kept native reroll without preserving a previous Hide success", async () => {
+  const f = fixture(); installStealth({calculateCover: () => ({status: "calculated", coverType: "standard"})});
+  const first = f.rollMessage("hide", 35);
+  await f.hooks.get("createChatMessage")[0](first);
+  assert.equal(detectionState(f.subject, f.first), "hidden");
+  const reroll = f.rollMessage("hide-reroll", 5);
+  reroll.flags.pf2e.context = {...structuredClone(first.flags.pf2e.context), isReroll: true};
+  await game.modules.get(ID).api.updateDetection(f.subject);
+  assert.equal(detectionState(f.subject, f.first), "observed");
+  assert.equal(f.subject.getFlag(ID, "stealth").report, reroll.id);
+  assert.equal(f.subject.actor.itemTypes.effect.length, 1);
+  assert.equal(f.newMessages.length, 0);
+});
+
+test("Update without a saved roll does nothing and remains GM-only", async () => {
+  const f = fixture(); installStealth({calculateCover() {throw Error("No source, no calculation");}});
+  await game.modules.get(ID).api.updateDetection(f.subject);
+  assert.equal(f.subject.getFlag(ID, "stealth"), undefined);
+  assert.equal(f.newMessages.length, 0);
+  game.user.isGM = false;
+  await assert.rejects(() => game.modules.get(ID).api.updateDetection(f.subject), /Only a GM/);
 });
