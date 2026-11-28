@@ -1,6 +1,8 @@
 # Working on this module
 
-- This repository contains only Multi-Point Token Vision. Do not add unrelated files from the parent folder.
+- This repository contains Karses Wonderful Module (formerly Multi-Point Token Vision). Do not add unrelated files from the parent folder.
+- All module controls are GM-only world settings. Do not reintroduce per-player/client overrides. Keep the visible-point cover mapping configurable.
+- Preserve the existing multi-point-token-vision module ID and directory so upgrades, world activation, settings and message flags remain connected.
 - Use Git for future changes. Inspect status before editing and preserve existing user changes.
 - Run `npm run check` and `npm test` after code changes.
 - Keep module.json and package.json versions in sync when releasing.

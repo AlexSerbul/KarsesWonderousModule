@@ -4,6 +4,16 @@
 
 Record subsequent changes here before the next release.
 
+## 0.4.0 — 2026-11-28
+
+- Rename the displayed module to **Karses Wonderful Module**, retaining its existing ID, install manifest and message/settings namespace for upgrades.
+- Replace per-player vision and cover controls with GM-only world switches, default on, applied to every player.
+- Add six GM/world dropdowns defining the cover result independently for 0–5 visible target points. Each supports none, lesser +1, standard +2, greater +4, or blocked line of sight.
+- Use the selected rule for both the chat label and non-stacking native AC modifier. Preserve the GM/world Apply calculated cover to attack AC switch.
+- Refresh native vision on all connected clients when the global vision switch changes; cover settings affect only new attacks and retain old snapshots.
+- Ignore old per-player local preferences. Keep the default table unchanged and preserve the existing world automatic-AC choice.
+- All 64 automated checks pass, including GM/player setting visibility, world scope, live rule lookup, configurable AC bonuses and global vision refresh. Live multi-client settings behavior remains to be verified.
+
 ## 0.3.1 — 2026-11-28
 
 - Supply a native Cover circumstance modifier through a per-attack statistic view, so PF2e renders its own base/adjusted AC display and Cover tooltip.

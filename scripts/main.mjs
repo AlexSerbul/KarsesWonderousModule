@@ -1,7 +1,18 @@
 import {attackCoverHook, measureCover, preRollCover} from "./cover.mjs";
+import {MODULE_ID as ID, registerWorldSettings, getCoverRules} from "./settings.mjs";
 
-const ID = "multi-point-token-vision";
 const cornerParents = new WeakMap();
+
+export function refreshWorldVision(enabled) {
+  const sceneCanvas = globalThis.canvas;
+  if (!sceneCanvas?.ready) return;
+  if (!enabled) {
+    for (const source of Array.from(sceneCanvas.effects.visionSources.values())) {
+      if (Array.isArray(source._mpvChildren) && typeof source.clearCorners === "function") source.clearCorners();
+    }
+  }
+  sceneCanvas.perception.update({initializeVision: true, refreshVision: true, refreshLighting: true});
+}
 
 /** Match Levels' normal visibility scope even if our wrapper runs outside its wrapper. */
 export function inLevelsContext(levels, target, test) {
@@ -202,25 +213,8 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
 }
 
 if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
-  // A user-qualified key provides independent preferences even when accounts share a browser.
-  const key = `enabled-${game.user.id}`;
-  game.settings.register(ID, key, {
-    name: "Enable Corner Vision",
-    hint: "Combine native center vision with four inset, wall-checked corners. Applies only to your account on this browser. Reload after changing. Previously explored fog remains explored.",
-    scope: "client", config: true, restricted: false, type: Boolean, default: false,
-    requiresReload: true
-  });
-  const coverKey = `cover-enabled-${game.user.id}`;
-  game.settings.register(ID, coverKey, {
-    name: "Calculate cover on attack rolls",
-    hint: "Calculate wall cover using the best attacker corner and five target points, only when a PF2e attack is rolled. Apply to AC is controlled by the GM's module setting.",
-    scope: "client", config: true, restricted: false, type: Boolean, default: true
-  });
-  game.settings.register(ID, "applyCoverAC", {
-    name: "Apply calculated cover to attack AC",
-    hint: "Lesser +1, standard +2, greater +4. Apply only the increase over existing AC circumstance bonuses. Does not change the actor's permanent AC.",
-    scope: "world", config: true, type: Boolean, default: true
-  });
+  registerWorldSettings(game.settings, game.user.isGM, refreshWorldVision);
+  const key = "visionEnabled", coverKey = "coverEnabled";
   const support = supportFor(game.release);
   if (!support.supported || game.system.id !== "pf2e") {
     Hooks.once("ready", () => ui.notifications.warn(`${ID}: targets Foundry 13.351 / PF2e 7.12.2 or Foundry 14.370 / PF2e 8.7.1; corner vision was not installed.`));
@@ -229,13 +223,13 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   let reported = false;
   const report = error => {
     console.error(`${ID} | Extension failed; native vision remains available.`, error);
-    if (!reported) ui.notifications.warn("Multi-Point Token Vision: an extension failed. See the browser console; native vision remains available.");
+    if (!reported) ui.notifications.warn("Karses Wonderful Module: an extension failed. See the browser console; native vision remains available.");
     reported = true;
   };
   const calculateCover = (attacker, target) => measureCover(attacker, target, {
     generation: support.generation, backend: CONFIG.Canvas.polygonBackends.sight,
     levels: support.generation === 13 && game.modules?.get("levels")?.active ? (CONFIG.Levels?.API ?? {}) : null,
-    level: attacker.vision?.level ?? canvas.level
+    level: attacker.vision?.level ?? canvas.level, rules: getCoverRules(game.settings)
   });
   const validPair = (attacker, target) => attacker && target && attacker !== target && canvas.ready
     && attacker.document.parent?.id === canvas.scene?.id && target.document.parent?.id === canvas.scene?.id
@@ -257,7 +251,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
       game.pf2e.Check.roll = preRollCover({...rollOptions, original: game.pf2e.Check.roll});
     }
   } else {
-    Hooks.once("ready", () => ui.notifications.warn("Multi-Point Token Vision: PF2e attack-roll integration unavailable; cover remains report-only."));
+    Hooks.once("ready", () => ui.notifications.warn("Karses Wonderful Module: PF2e attack-roll integration unavailable; cover remains report-only."));
   }
   Hooks.on("preCreateChatMessage", attackCoverHook({
     enabled: () => game.settings.get(ID, coverKey),
@@ -308,7 +302,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
           return adapted.apply(this, args);
         }, "WRAPPER");
     } else {
-      Hooks.once("ready", () => ui.notifications.warn("Multi-Point Token Vision: Levels compatibility targets 6.0.21 and requires libWrapper. This Levels version has not been adapted."));
+      Hooks.once("ready", () => ui.notifications.warn("Karses Wonderful Module: Levels compatibility targets 6.0.21 and requires libWrapper. This Levels version has not been adapted."));
     }
   }
   Hooks.on("initializeVisionSources", () => {
@@ -317,6 +311,6 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     }
   });
   Hooks.once("ready", () => {
-    if (game.system.version !== support.systemVersion) ui.notifications.warn(`Multi-Point Token Vision targets PF2e ${support.systemVersion} on Foundry v${support.generation}. This system version has not been checked.`);
+    if (game.system.version !== support.systemVersion) ui.notifications.warn(`Karses Wonderful Module targets PF2e ${support.systemVersion} on Foundry v${support.generation}. This system version has not been checked.`);
   });
 });

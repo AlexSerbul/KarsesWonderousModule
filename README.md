@@ -1,4 +1,4 @@
-# Multi-Point Token Vision 0.3.1
+# Karses Wonderful Module 0.4.0
 
 Source history and future development: see [VERSION-CONTROL.md](VERSION-CONTROL.md).
 
@@ -13,20 +13,29 @@ Targets: **Foundry VTT 13.351 / PF2e 7.12.2** and **Foundry VTT 14.370 / PF2e 8.
    https://raw.githubusercontent.com/AlexSerbul/KarsesWonderousModule/main/module.json
    ```
 
-3. Open your world and enable **Multi-Point Token Vision** in Manage Modules.
-4. Each player opens **Game Settings → Configure Settings → Module Settings → Multi-Point Token Vision** and checks **Enable Corner Vision**. Save and reload that player's browser. Default is off. No token configuration is needed.
+3. Open your world and enable **Karses Wonderful Module** in Manage Modules.
+4. The GM opens **Game Settings → Configure Settings → Module Settings → Karses Wonderful Module** to enable/disable five-point vision and cover and configure the point-count table. Vision and cover default on for the entire world. No player or token configuration is needed.
 
 Foundry can check for subsequent releases using the manifest URL. Only advance the main-branch manifest after its referenced release assets have been uploaded. This module is not yet listed in Foundry's searchable package directory. As an alternative, download the release ZIP and extract it under `Data/modules`, preserving `multi-point-token-vision/module.json`, then restart Foundry.
 
-**Upgrading from 0.1.1 on Foundry v13:** return to Setup → Add-on Modules and update Multi-Point Token Vision to **0.1.2 or newer**. If the update is not offered, use Install Module with the same manifest URL again. Then relaunch your world and find **Multi-Point Token Vision** in Manage Modules. Versions 0.1.0–0.1.1 were restricted to v14 and PF2e 8.7.1, so they cannot be enabled in a v13/PF2e 7 world.
+**Upgrading from 0.1.1 on Foundry v13:** return to Setup → Add-on Modules and update Karses Wonderful Module to **0.1.2 or newer**. If the update is not offered, use Install Module with the same manifest URL again. Then relaunch your world and find **Karses Wonderful Module** in Manage Modules. Versions 0.1.0–0.1.1 were restricted to v14 and PF2e 8.7.1, so they cannot be enabled in a v13/PF2e 7 world.
 
-## Individual settings
+## GM world settings
 
-The checkbox is `scope: "client"`, `config: true`, Boolean, unrestricted. Its stored key includes the logged-in user's ID. Preferences are separate for different users even on the same browser profile. They are not synced to another browser/device; clearing local site storage resets them. World/module activation remains a GM action, but players need no GM permission to change their own checkbox. Changing the checkbox requires a reload of that client.
+All nine controls are **world settings**, editable and displayed only to GMs. Every player uses the same values; there are no per-player/browser overrides.
+
+- **Enable five-point vision:** toggles the center/corner vision extension for everyone. Default on. Turning it off removes corner sources and refreshes native vision on connected clients; previously explored fog remains explored.
+- **Enable cover calculations:** toggles attack-only cover calculations for everyone. Default on. Disabling it stops new cover calculations, AC adjustments and notes; existing chat snapshots remain unchanged.
+- **Apply calculated cover to attack AC:** default on. Disable for world-wide report-only cover while keeping the point-count report enabled.
+- **Cover at 5, 4, 3, 2, 1 and 0 visible target points:** six independent dropdowns. Each offers No cover (+0), Lesser cover (+1), Standard cover (+2), Greater cover (+4) or Blocked line of sight. Defaults are 5/4 none, 3 lesser, 2 standard, 1 greater, 0 blocked. The count is the maximum seen from a single safe attacker corner; custom rules do not combine different origins.
+
+Vision changes request a native perception refresh on every connected client. Cover enable/mapping/AC changes apply to newly initiated attacks; no timers or movement-triggered cover calculations are added. Blocked line of sight remains a warning and does not automatically cancel attacks.
+
+**Upgrade to 0.4.0:** the displayed title changes from Multi-Point Token Vision to Karses Wonderful Module. The module ID, folder and install manifest remain the same, so update the existing installation rather than creating a second module. Reload all browsers once after the upgrade. Previous per-player vision/cover preferences are no longer read. The new world vision/cover switches default on; the existing world Apply calculated cover to attack AC choice is retained. The GM should review the settings after upgrading.
 
 ## Cover reports on attack rolls
 
-**Calculate cover on attack rolls** is a separate per-player client checkbox, enabled by default. It works independently of Enable Corner Vision and takes effect immediately. Select the actual target before rolling a PF2e Strike or spell attack. The module uses the attacker and target recorded in that roll's PF2e context, not whatever tokens happen to be selected later.
+**Enable cover calculations** is a GM-only world checkbox, enabled by default and independent of Enable five-point vision. Select the actual target before rolling a PF2e Strike or spell attack. The module uses the attacker and target recorded in that roll's PF2e context, not whatever tokens happen to be selected later. The following table shows the defaults; the GM's six dropdowns override these results and their corresponding AC bonuses throughout the world.
 
 The attacker uses four slightly inset footprint corners. Corners separated from the attacker's center by a sight-blocking wall are omitted. Each accepted attacker corner traces to the target center and four inset footprint corners. The single attacker corner with the highest visible-point count is used; visibility from different corners is never combined.
 
@@ -72,7 +81,7 @@ The source subclass preserves the configured parent class. A small wrapper aroun
 
 Run these tests independently in both target combinations: Foundry 13.351 / PF2e 7.12.2 and Foundry 14.370 / PF2e 8.7.1. Use a disposable test world/scene, token vision enabled, and only this module active. Test as a real non-GM player with an assigned/owned token; unrestricted GM vision is not a useful comparison. Core-level tests apply only to v14; third-party levels/elevation modules on v13 require separate verification.
 
-1. **Independent preference:** Log in as players A and B in separate browser profiles. Enable A's checkbox and leave B's off; reload both. A gets corner vision, B gets native center vision. Repeat two accounts in the same profile, logging out between them: each preference should remain independent. Reload and confirm persistence. Confirm no token settings or flags appear.
+1. **GM/world controls:** Log in as GM and as players A and B in separate profiles. Only the GM should see the module controls. Disable five-point vision as GM: both players should return to native center vision. Enable it and confirm both regain corner sources. Disable cover and verify neither player's new attacks calculate/apply cover. Change the 3-point dropdown to Greater cover and confirm both players' next 3/5 attacks report greater cover and use its +4 benefit without stacking. Restore the default table afterward. No per-token or per-player setting should appear.
 2. **Five sources:** In an open scene, select one sight-enabled square token. With corner vision enabled, the console expression below should report the native source and four corner sources. Disable/reload and confirm only the native source remains.
 3. **Useful corner view:** Place an L-shaped opaque wall so a token corner can see around its end while the center cannot. A target and the illuminated floor around it should become visible together from an accepted corner. Compare with the checkbox off.
 4. **No origin across a wall:** Put a closed opaque wall through the outer part of a Large token's footprint, between its center and two corners. Those two corners must be omitted, and a room fully enclosed behind that wall must stay hidden. Repeat with a wall through the center, wall endpoints, a diagonal wall, and a token flush against a wall. Near-wall cases may intentionally become center-only.

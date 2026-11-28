@@ -139,12 +139,12 @@ test("only the two intended Foundry builds select their corresponding PF2e targe
   }
 });
 for (const generation of [13, 14]) {
-test("setup exposes a user-qualified client checkbox and handles direct core attachment", async () => {
+test("setup registers shared GM world controls and handles direct core attachment", async () => {
   const registrations = [];
   const wrappers = [];
   let setup;
   globalThis.Hooks = {once(name, fn) { if (name === "setup") setup = fn; }, on() {}};
-  globalThis.game = {user: {id: "player-A"}, release: {generation, build: generation === 13 ? 351 : 370},
+  globalThis.game = {user: {id: "player-A", isGM: true}, release: {generation, build: generation === 13 ? 351 : 370},
     system: {id: "pf2e", version: generation === 13 ? "7.12.2" : "8.7.1"}, settings: {
       register(namespace, key, config) { registrations.push({namespace, key, config}); }, get() { return true; }
     }};
@@ -168,12 +168,12 @@ test("setup exposes a user-qualified client checkbox and handles direct core att
   await import(`../scripts/main.mjs?setup-test-${generation}`);
   setup();
   const setting = registrations[0];
-  assert.equal(setting.key, "enabled-player-A");
-  assert.equal(setting.config.scope, "client");
+  assert.equal(setting.key, "visionEnabled");
+  assert.equal(setting.config.scope, "world");
   assert.equal(setting.config.type, Boolean);
   assert.equal(setting.config.config, true);
-  assert.equal(setting.config.restricted, false);
-  assert.equal(setting.config.requiresReload, true);
+  assert.equal(setting.config.restricted, true);
+  assert.equal(setting.config.default, true);
   collection.clear();
   const token = new Token();
   token.initializeVisionSource();
@@ -187,9 +187,12 @@ test("setup exposes a user-qualified client checkbox and handles direct core att
   }
   token.vision.destroy();
   game.user.id = "player-B";
+  game.user.isGM = false;
+  const previousCount = registrations.length;
   setup();
-  assert.ok(registrations.some(setting => setting.key === "enabled-player-B"));
-  assert.ok(registrations.some(setting => setting.key === "cover-enabled-player-B" && setting.config.default === true));
+  assert.equal(registrations.length - previousCount, 9);
+  assert.ok(registrations.slice(previousCount).every(setting => setting.config.scope === "world" && !setting.config.config));
+  assert.ok(registrations.every(setting => !setting.key.includes("player-")));
   for (const key of ["Hooks", "game", "CONFIG", "foundry", "ui", "libWrapper"]) delete globalThis[key];
 });
 }

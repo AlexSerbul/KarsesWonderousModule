@@ -1,5 +1,7 @@
 # Version control
 
+The displayed module is **Karses Wonderful Module** as of 0.4.0. Its existing `multi-point-token-vision` module ID and source folder remain unchanged so upgrades and world activation continue normally.
+
 This module is a standalone Git repository on the `main` branch. The surrounding Starfinder builds folder and its unrelated files are outside this repository.
 
 The GitHub destination is [AlexSerbul/KarsesWonderousModule](https://github.com/AlexSerbul/KarsesWonderousModule). The user authorized making it public and publishing the first experimental release on 2026-11-28. It is configured as the `origin` remote, with local `main` tracking `origin/main`. The local module ID remains `multi-point-token-vision`.

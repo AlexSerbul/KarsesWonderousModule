@@ -1,14 +1,13 @@
-const ID = "multi-point-token-vision";
-const CATEGORIES = ["Blocked line of sight", "Greater cover", "Standard cover", "Lesser cover", "No cover", "No cover"];
-const BONUSES = [0, 4, 2, 1, 0, 0];
+import {MODULE_ID as ID, COVER_TYPES, DEFAULT_COVER_RULES, coverRule} from "./settings.mjs";
 
-export function evaluateCover(origins, targets, blocked) {
+export function evaluateCover(origins, targets, blocked, rules = DEFAULT_COVER_RULES) {
   if (targets.length !== 5) throw Error("Cover requires five target points");
   if (!origins.length) return {status: "unavailable", reason: "No wall-safe attacker corner"};
   const counts = origins.map(origin => targets.reduce((count, point) => count + (blocked(origin, point) ? 0 : 1), 0));
   const visible = Math.max(...counts);
-  return {status: "calculated", visible, total: 5, category: CATEGORIES[visible],
-    bonus: BONUSES[visible], bestCorner: origins[counts.indexOf(visible)].corner, counts};
+  const rule = coverRule(visible, rules);
+  return {status: "calculated", visible, total: 5, category: rule.label, coverType: rule.type,
+    bonus: rule.bonus, bestCorner: origins[counts.indexOf(visible)].corner, counts};
 }
 
 export function tokenPoints(token) {
@@ -71,7 +70,7 @@ export function coverCollision({attacker, target, generation, backend, levels, l
   };
 }
 
-export function measureCover(attacker, target, {generation, backend, levels, level}) {
+export function measureCover(attacker, target, {generation, backend, levels, level, rules = DEFAULT_COVER_RULES}) {
   if (generation === 14 && attacker.document.level !== target.document.level) {
     return {status: "unavailable", reason: "Cross-level cover is not supported"};
   }
@@ -80,7 +79,7 @@ export function measureCover(attacker, target, {generation, backend, levels, lev
   // Origin relocation remains at attacker height, using attacker as both endpoints' token context.
   const relocation = coverCollision({attacker, target: attacker, generation, backend, levels, level});
   const origins = a.corners.filter(corner => wallSafeCorner(a.center, corner, relocation));
-  return evaluateCover(origins, [t.center, ...t.corners], (origin, point) => blocked(origin, targetRayEnd(origin, point)));
+  return evaluateCover(origins, [t.center, ...t.corners], (origin, point) => blocked(origin, targetRayEnd(origin, point)), rules);
 }
 
 /** A per-attack native statistic view lets PF2e render its own adjusted-AC tooltip. */
@@ -103,7 +102,8 @@ export function coverStatisticView(statistic, bonus, createModifier) {
 
 /** Adjust only this attack's AC/DC; native PF2e remains responsible for degree of success. */
 export function adjustCoverDC(dc, result, automatic, createModifier) {
-  const bonus = result.status === "calculated" ? BONUSES[result.visible] ?? 0 : 0;
+  const bonus = result.status === "calculated"
+    ? (Object.hasOwn(COVER_TYPES, result.coverType) ? COVER_TYPES[result.coverType] : coverRule(result.visible)).bonus : 0;
   const isAC = ["ac", "armor"].includes(dc?.slug ?? dc?.statistic?.parent?.slug);
   if (!automatic || !isAC || !Number.isFinite(dc?.value) || result.status !== "calculated") {
     return {dc, application: {mode: "report", bonus, added: 0}};
