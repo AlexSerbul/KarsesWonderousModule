@@ -144,7 +144,29 @@ export function install({Base, enabled, backend, clone, report, generation = 14}
   };
 }
 
-/** Give native visual detection at accepted corners priority over imprecise senses. */
+/** Preserve native height/level samples and add the target's full inset footprint. */
+export function targetVisionTests(config, target) {
+  if (!config.tests?.length) return config;
+  const center = target.center;
+  const footprint = [center, ...corners({x: center.x, y: center.y}, target)];
+  const tests = [...config.tests];
+  if ("_levels" in config.tests) tests._levels = config.tests._levels;
+  const heights = new Set();
+  for (const template of config.tests) {
+    const key = JSON.stringify([template.point.z, template.point.elevation, template.elevation, template.level?.id]);
+    if (heights.has(key)) continue;
+    heights.add(key);
+    for (const point of footprint) {
+      const test = {...template, point: {...template.point, x: point.x, y: point.y}, los: new Map()};
+      // Never share cached LOS/hearing decisions between different target points.
+      for (const [name, value] of Object.entries(template)) if (value instanceof Map) test[name] = new Map();
+      tests.push(test);
+    }
+  }
+  return {...config, tests};
+}
+
+/** Give native visual detection across both footprints priority over imprecise senses. */
 export function sightFirst({original, enabled, parents, modes, isToken, report, generation,
   withContext = (_target, test) => test()}) {
   return function (points, options = {}) {
@@ -158,10 +180,10 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
           // v13 exposes an array; v14 exposes a record keyed by mode ID.
           const visualModes = (Array.isArray(configured) ? configured : Object.values(configured ?? {}))
             .filter(mode => mode.enabled && ["basicSight", "lightPerception"].includes(mode.id));
-          for (const corner of parent._mpvChildren ?? []) {
+          for (const corner of [parent, ...(parent._mpvChildren ?? [])]) {
             if (!corner.active || corner.object !== parent.object) continue;
-            config ??= this._createVisibilityTestConfig(
-              generation === 14 && !Array.isArray(points) ? [points] : points, options);
+            config ??= targetVisionTests(this._createVisibilityTestConfig(
+              generation === 14 && !Array.isArray(points) ? [points] : points, options), target);
             for (const mode of visualModes) {
               // PF2e's native evaluator retains conditions, light, LOS, range, and angle checks.
               if (withContext(target, () => modes()[mode.id]?.testVisibility(corner, mode, config))) {

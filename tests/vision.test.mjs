@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {corners, safeOrigin, install, supportFor, sightFirst, levelsCornerLOS, inLevelsContext} from "../scripts/main.mjs";
+import {corners, safeOrigin, install, supportFor, sightFirst, levelsCornerLOS, inLevelsContext, targetVisionTests} from "../scripts/main.mjs";
 
 const level = {id: "ground"};
 const open = {testCollision: () => false};
@@ -260,16 +260,16 @@ for (const generation of [13, 14]) {
     const nativeModes = {
       basicSight: {testVisibility(source, mode, config) {
         calls.push({source, mode, config});
-        return !!config.object.seenBySight;
+        return source !== f.source && !!config.object.seenBySight;
       }},
       lightPerception: {testVisibility(source, mode, config) {
         calls.push({source, mode, config});
-        return !!config.object.seenByLight;
+        return source !== f.source && !!config.object.seenByLight;
       }}
     };
     f.token.detectionModes = generation === 13 ? [sightMode, lightMode]
       : {basicSight: sightMode, lightPerception: lightMode};
-    const target = {isToken: true, detectionFilter: {imprecise: true}};
+    const target = {isToken: true, center: {x: 500, y: 500}, w: 200, h: 200, detectionFilter: {imprecise: true}};
     const options = {object: target, tolerance: 35};
     const point = {x: 500, y: 500, elevation: 20};
     const visibility = {tokenVision: true, _createVisibilityTestConfig(points, opts) {
@@ -294,7 +294,7 @@ for (const generation of [13, 14]) {
     const f = detectionFixture(); f.target.seenBySight = true;
     assert.equal(f.run(), true); assert.equal(f.fallbacks(), 0);
     assert.equal(f.target.detectionFilter, null);
-    assert.equal(f.calls[0].source, f.source._mpvChildren[0]);
+    assert.ok(f.calls.some(call => call.source === f.source._mpvChildren[0] && call.mode.id === "basicSight"));
     assert.equal(f.calls[0].mode, f.sightMode);
     assert.equal(f.calls[0].config.object, f.target);
   });
@@ -325,5 +325,53 @@ for (const generation of [13, 14]) {
     assert.equal(f.run(), true); assert.equal(f.fallbacks(), 1); assert.equal(f.errors.length, 1);
     f.source.clearCorners(); f.calls.length = 0;
     f.run(); assert.equal(f.calls.length, 0); assert.equal(f.fallbacks(), 2);
+  });
+}
+
+test("target footprint samples preserve Levels heights, core levels and independent LOS caches", () => {
+  const level = {id: "ground"};
+  const oldCache = new Map([["center", false]]);
+  const original = {object: {}, tests: [
+    {point: {x: -100, y: 50, z: 8.9}, elevation: 8.9, level, los: oldCache, loh: new Map()},
+    {point: {x: -100, y: 50, z: 2}, elevation: 2, level, los: new Map()}
+  ]};
+  original.tests._levels = original.object;
+  const target = {center: {x: -100, y: 50}, w: 200, h: 200};
+  const expanded = targetVisionTests(original, target);
+  assert.equal(original.tests.length, 2); assert.equal(expanded.tests.length, 12);
+  assert.equal(expanded.tests._levels, original.object);
+  const topCorner = expanded.tests.find(test => test.point.x === -8 && test.point.y === -42);
+  assert.equal(topCorner.point.z, 8.9); assert.equal(topCorner.elevation, 8.9); assert.equal(topCorner.level, level);
+  assert.notEqual(topCorner.los, oldCache); assert.equal(topCorner.los.size, 0);
+  assert.notEqual(topCorner.loh, original.tests[0].loh);
+  assert.ok(expanded.tests.some(test => test.point.x === -8 && test.point.y === -42 && test.point.z === 2));
+});
+for (const generation of [13, 14]) {
+  test(`v${generation}: medium flush with wall sees giant's exposed corner despite blocked center`, () => {
+    const f = fixture(generation);
+    f.source.initialize({x: 50, y: 50});
+    f.token.detectionModes = [{id: "basicSight", enabled: true, range: Infinity}];
+    const target = {center: {x: -100, y: 50}, w: 200, h: 200, detectionFilter: {hearing: true}};
+    let wallExtendsUp = false, hidden = false;
+    // Wall at x=0 extends down from y=0; giant top corners extend above the wall end.
+    const blocked = (a, b) => {
+      if (a.x * b.x > 0) return false;
+      const crossingY = a.y + (b.y - a.y) * a.x / (a.x - b.x);
+      return wallExtendsUp || crossingY >= 0;
+    };
+    assert.ok([f.source, ...f.source._mpvChildren].every(source => blocked(source, target.center)));
+    const mode = {testVisibility(source, _mode, config) {
+      return !hidden && config.tests.some(test => !blocked(source, test.point));
+    }};
+    const nativeConfig = {object: target, tests: [{point: {...target.center, z: 8.9}, elevation: 8.9, los: new Map()}]};
+    assert.equal(mode.testVisibility(f.source, {}, nativeConfig), false);
+    const visibility = {tokenVision: true, _createVisibilityTestConfig: () => nativeConfig};
+    const wrapped = sightFirst({generation, original: () => false, enabled: () => true, parents: () => [f.source],
+      modes: () => ({basicSight: mode}), isToken: object => object === target, report: assert.fail});
+    assert.equal(wrapped.call(visibility, target.center, {object: target}), true);
+    assert.equal(target.detectionFilter, null);
+    wallExtendsUp = true; assert.equal(wrapped.call(visibility, target.center, {object: target}), false);
+    wallExtendsUp = false; hidden = true; assert.equal(wrapped.call(visibility, target.center, {object: target}), false);
+    assert.equal(nativeConfig.tests.length, 1);
   });
 }

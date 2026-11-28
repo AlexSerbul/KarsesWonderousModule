@@ -4,6 +4,14 @@
 
 Record subsequent changes here before the next release.
 
+## 0.2.1 — 2026-11-28
+
+- Sample the target center and four inset corners for native visual detection, retaining native samples and checking from the observer center and accepted corners.
+- Address medium observers beside a wall end failing to see an exposed part of a larger creature when its center is blocked.
+- Preserve native target height/level samples and use independent LOS/hearing caches at each added target point.
+- Keep native hidden/invisible checks and wall rejection intact. Attack-roll cover behavior is unchanged.
+- All 45 automated tests pass, including blocked-center/exposed-corner regressions for v13 and v14. Live scene verification remains outstanding.
+
 ## 0.2.0 — 2026-11-28
 
 - Add five-point cover reports to targeted PF2e attack-roll messages, calculated once at message creation with no timers, movement or render calculations.
