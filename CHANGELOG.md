@@ -4,6 +4,14 @@
 
 Record subsequent changes here before the next release.
 
+## 0.1.4 — 2026-11-28
+
+- Add a targeted v13 / Levels 6.0.21 compatibility adapter: its contextual sight checks now use the accepted corner origin instead of recasting from the observer's center.
+- Preserve Levels' own height, wall and floor/tile collision tests through a non-mutating token view registered with libWrapper.
+- Leave native center and unrelated source calls unchanged; warn for unreviewed Levels versions.
+- Preserve and restore Levels' temporary target context during native sight checks so floor/tile restrictions remain active regardless of wrapper order.
+- All 26 automated tests pass. An isolated check using the actual released Levels handler reproduces the original mismatch and verifies the adapter, with the final collision engine simulated. Live-world verification remains outstanding.
+
 ## 0.1.3 — 2026-11-28
 
 - Give native visual detection at accepted corner origins priority over hearing/tremorsense fallback silhouettes.

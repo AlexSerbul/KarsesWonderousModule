@@ -1,4 +1,32 @@
 const ID = "multi-point-token-vision";
+const cornerParents = new WeakMap();
+
+/** Match Levels' normal visibility scope even if our wrapper runs outside its wrapper. */
+export function inLevelsContext(levels, target, test) {
+  if (!levels) return test();
+  const previous = levels.visibilityTestObject;
+  levels.visibilityTestObject = target;
+  try { return test(); }
+  finally { levels.visibilityTestObject = previous; }
+}
+
+/** Levels 6.0.21 reads sourceToken.vision, rather than the polygon's actual source. */
+export function levelsCornerLOS(original, isCorner) {
+  return function (sourceToken, target, polygon, ...args) {
+    const corner = polygon?.config?.source;
+    if (!isCorner(corner) || !corner.active || corner.object !== sourceToken) {
+      return original.call(this, sourceToken, target, polygon, ...args);
+    }
+    // Synchronous view only: never replace token.vision or mutate a document.
+    // Keep instanceof, height, document, and native method receivers intact.
+    const view = new Proxy(sourceToken, {get(token, property) {
+      if (property === "vision") return corner;
+      const value = Reflect.get(token, property, token);
+      return typeof value === "function" ? value.bind(token) : value;
+    }});
+    return original.call(this, view, target, polygon, ...args);
+  };
+}
 
 export function supportFor(release) {
   const generation = Number(release?.generation);
@@ -94,6 +122,7 @@ export function install({Base, enabled, backend, clone, report, generation = 14}
         for (const [index, point] of points.entries()) {
           const child = this._mpvChildren[index] ??= new Base({object: token,
             sourceId: `${this.sourceId}.${ID}.${index}`});
+          cornerParents.set(child, this);
           // Use the current configured class, not a generic vision replacement.
           // Full data retains PF2e's prepared senses, radius, angle, mode, level, and elevation.
           child.blinded = this.blinded;
@@ -114,7 +143,8 @@ export function install({Base, enabled, backend, clone, report, generation = 14}
 }
 
 /** Give native visual detection at accepted corners priority over imprecise senses. */
-export function sightFirst({original, enabled, parents, modes, isToken, report, generation}) {
+export function sightFirst({original, enabled, parents, modes, isToken, report, generation,
+  withContext = (_target, test) => test()}) {
   return function (points, options = {}) {
     const target = options.object;
     if (enabled() && this.tokenVision && isToken(target)) {
@@ -132,7 +162,7 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
               generation === 14 && !Array.isArray(points) ? [points] : points, options);
             for (const mode of visualModes) {
               // PF2e's native evaluator retains conditions, light, LOS, range, and angle checks.
-              if (modes()[mode.id]?.testVisibility(corner, mode, config)) {
+              if (withContext(target, () => modes()[mode.id]?.testVisibility(corner, mode, config))) {
                 target.detectionFilter = null;
                 return true;
               }
@@ -188,7 +218,26 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     parents: () => Array.from(canvas.effects.visionSources.values()).filter(source => source instanceof MultiPoint),
     modes: () => CONFIG.Canvas.detectionModes,
     isToken: target => target instanceof CONFIG.Token.objectClass,
+    withContext: (target, test) => inLevelsContext(
+      support.generation === 13 && game.modules?.get("levels")?.active ? CONFIG.Levels : null, target, test),
     generation: support.generation, report});
+  if (support.generation === 13 && game.modules?.get("levels")?.active) {
+    const levels = game.modules.get("levels");
+    if (levels.version === "6.0.21" && globalThis.libWrapper?.register
+      && typeof CONFIG.Levels?.handlers?.SightHandler?.performLOSTest === "function") {
+      globalThis.libWrapper.register(ID, "CONFIG.Levels.handlers.SightHandler.performLOSTest",
+        function (wrapped, ...args) {
+          const adapted = levelsCornerLOS(wrapped, corner => {
+            const parent = cornerParents.get(corner);
+            return !!parent?.active && parent.object?.vision === parent
+              && parent._mpvChildren?.includes(corner);
+          });
+          return adapted.apply(this, args);
+        }, "WRAPPER");
+    } else {
+      Hooks.once("ready", () => ui.notifications.warn("Multi-Point Token Vision: Levels compatibility targets 6.0.21 and requires libWrapper. This Levels version has not been adapted."));
+    }
+  }
   Hooks.on("initializeVisionSources", () => {
     for (const source of Array.from(canvas.effects.visionSources.values())) {
       if (source instanceof MultiPoint) source.syncCorners();

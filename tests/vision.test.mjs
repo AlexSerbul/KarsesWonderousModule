@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {corners, safeOrigin, install, supportFor, sightFirst} from "../scripts/main.mjs";
+import {corners, safeOrigin, install, supportFor, sightFirst, levelsCornerLOS, inLevelsContext} from "../scripts/main.mjs";
 
 const level = {id: "ground"};
 const open = {testCollision: () => false};
@@ -141,6 +141,7 @@ test("only the two intended Foundry builds select their corresponding PF2e targe
 for (const generation of [13, 14]) {
 test("setup exposes a user-qualified client checkbox and handles direct core attachment", async () => {
   const registrations = [];
+  const wrappers = [];
   let setup;
   globalThis.Hooks = {once(name, fn) { if (name === "setup") setup = fn; }, on() {}};
   globalThis.game = {user: {id: "player-A"}, release: {generation, build: generation === 13 ? 351 : 370},
@@ -161,6 +162,9 @@ test("setup exposes a user-qualified client checkbox and handles direct core att
     groups: {visibility: {groupClass: Visibility}}}, Token: {objectClass: Token}};
   globalThis.foundry = {utils: {deepClone: structuredClone}};
   globalThis.ui = {notifications: {warn() {}}};
+  game.modules = new Map(generation === 13 ? [["levels", {active: true, version: "6.0.21"}]] : []);
+  CONFIG.Levels = {handlers: {SightHandler: {performLOSTest() {}}}};
+  globalThis.libWrapper = {register(...args) { wrappers.push(args); }};
   await import(`../scripts/main.mjs?setup-test-${generation}`);
   setup();
   const setting = registrations[0];
@@ -174,13 +178,77 @@ test("setup exposes a user-qualified client checkbox and handles direct core att
   const token = new Token();
   token.initializeVisionSource();
   assert.equal(collection.size, 5);
+  assert.equal(wrappers.length, generation === 13 ? 1 : 0);
+  if (generation === 13) {
+    assert.equal(wrappers[0][1], "CONFIG.Levels.handlers.SightHandler.performLOSTest");
+    const corner = token.vision._mpvChildren[0];
+    assert.equal(wrappers[0][2](sourceToken => sourceToken.vision, token, {}, {config: {source: corner}}), corner);
+    assert.notEqual(token.vision, corner);
+  }
   token.vision.destroy();
   game.user.id = "player-B";
   setup();
   assert.equal(registrations[1].key, "enabled-player-B");
-  for (const key of ["Hooks", "game", "CONFIG", "foundry", "ui"]) delete globalThis[key];
+  for (const key of ["Hooks", "game", "CONFIG", "foundry", "ui", "libWrapper"]) delete globalThis[key];
 });
 }
+
+test("Levels regression: contextual LOS recasts from the accepted corner rather than center", () => {
+  class Token {
+    #height = 4.45;
+    get losHeight() { return this.#height; }
+    getHeight() { return this.#height; }
+  }
+  const token = new Token();
+  const center = token.vision = {x: 4550, y: 3549};
+  const corner = {x: 4596, y: 3503, active: true, object: token};
+  const polygon = {config: {source: corner}};
+  const target = {x: 3200, y: 3000, z: 8.9};
+  const context = {calls: []};
+  // Models Levels' observed API contract: it reads token.vision for its 3D ray origin.
+  const nativeLevels = function (sourceToken, point, sourcePolygon, type) {
+    assert.equal(this, context); assert.equal(sourceToken instanceof Token, true);
+    assert.equal(sourceToken.losHeight, 4.45); assert.equal(sourceToken.getHeight(), 4.45);
+    assert.equal(point, target); assert.equal(sourcePolygon, polygon); assert.equal(type, "sight");
+    this.calls.push({x: sourceToken.vision.x, y: sourceToken.vision.y});
+    return sourceToken.vision.x === 4596; // Center ray blocked, recorded corner ray clear.
+  };
+  assert.equal(nativeLevels.call(context, token, target, polygon, "sight"), false);
+  const adapted = levelsCornerLOS(nativeLevels, source => source === corner);
+  assert.equal(adapted.call(context, token, target, polygon, "sight"), true);
+  assert.equal(token.vision, center);
+  assert.deepEqual(context.calls, [{x: 4550, y: 3549}, {x: 4596, y: 3503}]);
+});
+test("Levels adapter preserves original sources, inactive corners, collision rejection and exceptions", () => {
+  const token = {vision: {x: 100}, losHeight: 10};
+  const corner = {x: 146, active: true, object: token};
+  const polygon = {config: {source: corner}};
+  let received;
+  const wrapped = levelsCornerLOS(sourceToken => { received = sourceToken; return false; }, source => source === corner);
+  assert.equal(wrapped(token, {}, polygon), false); // Do not turn a failed Levels collision check into success.
+  assert.notEqual(received, token); assert.equal(received.vision, corner);
+  corner.active = false;
+  wrapped(token, {}, polygon); assert.equal(received, token);
+  wrapped(token, {}, {config: {source: token.vision}}); assert.equal(received, token);
+  corner.active = true;
+  const originalVision = token.vision;
+  assert.throws(() => levelsCornerLOS(() => { throw Error("collision failed"); }, () => true)(token, {}, polygon));
+  assert.equal(token.vision, originalVision);
+});
+test("Levels target context remains active for floor checks and restores after nesting or errors", () => {
+  const outerTarget = {}, target = {}, nested = {};
+  const levels = {visibilityTestObject: outerTarget};
+  assert.equal(inLevelsContext(levels, target, () => {
+    assert.equal(levels.visibilityTestObject, target);
+    inLevelsContext(levels, nested, () => assert.equal(levels.visibilityTestObject, nested));
+    assert.equal(levels.visibilityTestObject, target);
+    return false; // Native 3D collision rejection must remain rejection.
+  }), false);
+  assert.equal(levels.visibilityTestObject, outerTarget);
+  assert.throws(() => inLevelsContext(levels, target, () => { throw Error("native collision error"); }));
+  assert.equal(levels.visibilityTestObject, outerTarget);
+  assert.equal(inLevelsContext(null, target, () => true), true);
+});
 
 for (const generation of [13, 14]) {
   function detectionFixture() {
