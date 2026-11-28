@@ -1,4 +1,6 @@
-# Karses Wonderful Module 0.7.1
+# Karses Wonderful Module 0.7.2
+
+The GM token HUD's Stealth management control uses Foundry's `icons/svg/eye.svg` eye icon. Hover text: **Stealth Managment**. Click it to open the current-state override popup.
 
 Source history and future development: see [VERSION-CONTROL.md](VERSION-CONTROL.md).
 

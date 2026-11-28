@@ -398,8 +398,11 @@ export function installStealth({calculateCover}) {
     const root = html instanceof HTMLElement ? html : html?.[0];
     if (!root || root.querySelector(".kwm-manage-stealth")) return;
     const button = document.createElement("button"); button.type = "button";
-    button.className = "control-icon kwm-manage-stealth"; button.title = "Manage observer-specific stealth";
-    button.textContent = "Stealth";
+    button.className = "control-icon kwm-manage-stealth"; button.title = "Stealth Managment";
+    button.setAttribute("aria-label", "Stealth Managment");
+    button.dataset.tooltip = "Stealth Managment";
+    const icon = document.createElement("img"); icon.src = "icons/svg/eye.svg"; icon.alt = "";
+    button.append(icon);
     button.addEventListener("click", event => {event.preventDefault(); event.stopPropagation(); enqueue(() => manageDetection(hud.document ?? hud.object));});
     (root.querySelector(".col.right") ?? root).append(button);
   });

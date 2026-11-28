@@ -4,6 +4,10 @@
 
 Record subsequent changes here before the next release.
 
+## 0.7.2 — 2026-11-28
+
+- Replace the token HUD Stealth text with Foundry's `icons/svg/eye.svg` image. Set hover text and the accessible label to **Stealth Managment**, as requested. Keep the existing GM management popup behavior.
+
 ## 0.7.1 — 2026-11-28
 
 - Always create/retain a tracking marker for new Hide, Sneak, and Avoid Notice checks, including all-observed failures and pending GM review. Do not grant unseen benefits in those cases. Keep the marker when a GM overrides everyone to observed.
