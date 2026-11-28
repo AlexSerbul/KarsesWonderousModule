@@ -6,7 +6,7 @@ export function stealthEffectName(data) {
   if (data.activity !== "avoid-notice") return "Stealth";
   if (data.phase === "exploration") return "Avoid Notice";
   const states = [...new Set(Object.values(data.observers ?? {}).map(entry => entry.state))];
-  return states.length === 1 && isUnseen(states[0])
+  return states.length === 1
     ? `${states[0][0].toUpperCase()}${states[0].slice(1)} (Stealth)` : "Stealth (mixed detection)";
 }
 

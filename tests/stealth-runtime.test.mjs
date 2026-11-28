@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {installStealth, detectionState, wrapStealthRoll, naturalResult, offGuardDefense} from "../scripts/stealth.mjs";
+import {installStealth, detectionState, wrapStealthRoll, naturalResult, offGuardDefense, currentDetectionRows} from "../scripts/stealth.mjs";
+import {effectDisplayName} from "../scripts/stealth-ui.mjs";
 const ID = "multi-point-token-vision";
 
 function fixture() {
@@ -306,7 +307,8 @@ test("encounter entry replaces Avoid Notice in place with the saved Unnoticed st
   const state = f.subject.getFlag(ID, "stealth"), effect = f.subject.actor.itemTypes.effect[0];
   assert.equal(state.phase, "combat"); assert.equal(state.encounter, combat.id);
   assert.deepEqual(state.observers, original.observers); assert.equal(state.report, original.report);
-  assert.equal(effect.id, effectId); assert.equal(effect.name, "Unnoticed (Stealth)");
+  assert.equal(effect.id, effectId); assert.equal(effect.name, "Stealth");
+  assert.equal(effectDisplayName(effect), "Unnoticed (Stealth)");
   assert.equal(state.active, true); assert.equal(f.created.length, 1);
   await f.hooks.get("updateCombat")[0](combat, {round: 1});
   assert.equal(f.created.length, 1); assert.equal(f.subject.actor.itemTypes.effect[0].id, effectId);
@@ -324,7 +326,8 @@ test("mixed Avoid Notice outcomes stay per creature when combat activates", asyn
   assert.equal(f.subject.actor.itemTypes.effect[0].name, "Avoid Notice");
   combat.active = true;
   await f.hooks.get("updateCombat")[0](combat, {active: true});
-  assert.equal(f.subject.actor.itemTypes.effect[0].name, "Stealth (mixed detection)");
+  assert.equal(f.subject.actor.itemTypes.effect[0].name, "Stealth");
+  assert.equal(effectDisplayName(f.subject.actor.itemTypes.effect[0]), "Stealth (mixed detection)");
   assert.equal(detectionState(f.subject, f.first), "hidden"); assert.equal(detectionState(f.subject, f.second), "observed");
   assert.equal(f.subject.actor.itemTypes.condition.length, 0);
 });
@@ -334,7 +337,8 @@ test("Avoid Notice rolled in an existing encounter immediately uses the combat e
   game.combats.set("encounter", {id: "encounter", active: true, combatants: [{token: f.subject}]});
   installStealth({calculateCover() {throw Error("No cover");}});
   await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 35));
-  assert.equal(f.subject.actor.itemTypes.effect[0].name, "Hidden (Stealth)");
+  assert.equal(f.subject.actor.itemTypes.effect[0].name, "Stealth");
+  assert.equal(effectDisplayName(f.subject.actor.itemTypes.effect[0]), "Hidden (Stealth)");
   assert.equal(f.subject.getFlag(ID, "stealth").phase, "combat");
 });
 
@@ -344,7 +348,8 @@ test("opening the scene reconciles an Avoid Notice session with an existing enco
   game.combats.set("encounter", {id: "encounter", active: true, combatants: [{token: f.subject}]});
   canvas.tokens = {placeables: f.scene.tokens.map(token => token.object)};
   await f.hooks.get("canvasReady")[0]();
-  assert.equal(f.subject.actor.itemTypes.effect[0].name, "Hidden (Stealth)");
+  assert.equal(f.subject.actor.itemTypes.effect[0].name, "Stealth");
+  assert.equal(effectDisplayName(f.subject.actor.itemTypes.effect[0]), "Hidden (Stealth)");
   assert.equal(f.subject.getFlag(ID, "stealth").phase, "combat");
   assert.equal(f.created.length, 1);
 });
@@ -355,7 +360,102 @@ test("a new untracked observer prevents falsely labeling the entire combat state
   f.scene.tokens.push({id: "new-guard", actor: f.first.actor, parent: f.scene});
   const combat = {id: "encounter", active: true};
   await f.hooks.get("createCombatant")[0]({token: f.subject, parent: combat});
-  assert.equal(f.subject.actor.itemTypes.effect[0].name, "Stealth (mixed detection)");
+  assert.equal(f.subject.actor.itemTypes.effect[0].name, "Stealth");
+  assert.equal(effectDisplayName(f.subject.actor.itemTypes.effect[0]), "Stealth (mixed detection)");
   assert.equal(f.subject.actor.itemTypes.condition.length, 0);
   assert.equal(f.created.length, 1);
+});
+
+test("every failed Hide, Sneak, and Avoid Notice check keeps a marker without granting unseen benefits", async () => {
+  for (const action of ["hide", "sneak", "avoid-notice"]) {
+    const f = fixture(); installStealth({calculateCover: () => ({status: "calculated", coverType: "standard"})});
+    await f.hooks.get("createChatMessage")[0](f.rollMessage(action, 5));
+    assert.equal(f.subject.actor.itemTypes.effect.length, 1, action);
+    assert.equal(f.subject.getFlag(ID, "stealth").active, true);
+    assert.equal(detectionState(f.subject, f.first), "observed");
+    assert.equal(detectionState(f.subject, f.second), "observed");
+    assert.equal(f.subject.actor.itemTypes.condition.length, 0);
+    await game.modules.get(ID).api.setDetection(f.subject, f.first, "observed");
+    assert.equal(f.subject.actor.itemTypes.effect.length, 1, "observed overrides do not reveal by removing the marker");
+    await f.subject.actor.deleteEmbeddedDocuments("Item", [f.subject.actor.itemTypes.effect[0].id]);
+    canvas.tokens = {placeables: f.scene.tokens.map(token => token.object)};
+    await f.hooks.get("canvasReady")[0]();
+    assert.equal(f.subject.actor.itemTypes.effect.length, 0, "an explicitly removed failed marker stays removed");
+  }
+});
+
+test("failed Avoid Notice enters combat with a neutral public marker and GM-only Observed label", async () => {
+  const f = fixture(); installStealth({calculateCover() {throw Error("No cover");}});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 5));
+  assert.equal(f.subject.actor.itemTypes.effect[0].name, "Avoid Notice");
+  await f.hooks.get("createCombatant")[0]({token: f.subject, parent: {id: "encounter", active: true}});
+  const effect = f.subject.actor.itemTypes.effect[0];
+  assert.equal(effect.name, "Stealth");
+  assert.equal(effectDisplayName(effect), "Observed (Stealth)");
+  game.user.isGM = false;
+  assert.equal(effectDisplayName(effect), "Stealth");
+});
+
+test("an attack ends even an all-observed tracking session, without granting off-guard", async () => {
+  const f = fixture(); installStealth({calculateCover: () => ({status: "calculated", coverType: "standard"})});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 5));
+  const context = await wrapStealthRoll((_check, context) => context)({}, {type: "attack-roll", item: {type: "weapon"},
+    origin: {token: f.subject}, target: {token: f.first}, dc: {slug: "ac", value: 20, statistic: {modifiers: []}}});
+  assert.equal(context.dc.value, 20); assert.equal(context.kwmStealthAttack.offGuardGranted, false);
+  assert.equal(context.kwmStealthAttack.reveal, true);
+  const message = f.rollMessage("attack", 25); message.flags.pf2e.context = context;
+  await f.hooks.get("createChatMessage")[0](message);
+  assert.equal(f.subject.getFlag(ID, "stealth").active, false);
+  assert.equal(f.subject.actor.itemTypes.effect.length, 0);
+});
+
+test("the token Stealth manager opens a live GM popup, saves overrides while open, and posts no chat", async () => {
+  const f = fixture(); installStealth({calculateCover: () => ({status: "calculated", coverType: "standard"})});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 35));
+  await game.modules.get(ID).api.setDetection(f.subject, f.first, "observed");
+  // Saved chat still says hidden; the popup must read the live flags instead.
+  assert.equal(f.created[0].flags[ID].stealthReport.rows[0].state, "hidden");
+  assert.equal(currentDetectionRows(f.subject)[0].state, "observed");
+  const dialogs = [];
+  class Root {
+    constructor(content) {this.load(content);}
+    load(content) {
+      this.content = content;
+      this.selects = [...content.matchAll(/data-kwm-observer="([^"]+)"[^>]*>(.*?)<\/select>/gs)].map(match => ({
+        dataset: {kwmObserver: match[1]}, value: /value="([^"]+)" selected/.exec(match[2])?.[1], events: {},
+        addEventListener(name, fn) {this.events[name] = fn;}
+      }));
+      this.reveal = {events: {}, addEventListener(name, fn) {this.events[name] = fn;}};
+    }
+    querySelectorAll(selector) {return selector === "[data-kwm-observer]" ? this.selects : [];}
+    querySelector(selector) {
+      if (selector === "[data-kwm-reveal]") return this.reveal;
+      if (selector === ".kwm-stealth-report") {const root = this; return {set outerHTML(content) {root.load(content);}};}
+      return null;
+    }
+  }
+  class Dialog {
+    constructor(config) {this.config = config; this.element = new Root(config.content); this.events = {}; dialogs.push(this);}
+    addEventListener(name, fn) {this.events[name] = fn;}
+    async render() {this.rendered = true; return this;}
+    async close() {this.rendered = false; this.events.close?.();}
+  }
+  globalThis.foundry = {applications: {api: {DialogV2: Dialog}}};
+  const dialog = await game.modules.get(ID).api.manageDetection(f.subject);
+  assert.equal(dialog.rendered, true, "opening does not await dismissal");
+  assert.equal(f.created.length, 1, "no new management message");
+  assert.equal(dialog.element.selects[0].value, "observed");
+  dialog.element.selects[0].value = "unnoticed";
+  await dialog.element.selects[0].events.change();
+  assert.equal(detectionState(f.subject, f.first), "unnoticed");
+  assert.equal(dialog.element.selects[0].value, "unnoticed");
+  await dialog.element.reveal.events.click();
+  assert.equal(f.subject.getFlag(ID, "stealth").active, false);
+  assert.equal(dialog.element.selects[0].value, "observed");
+  const reopened = await game.modules.get(ID).api.manageDetection(f.subject);
+  assert.equal(dialog.rendered, false); assert.equal(reopened.rendered, true);
+  assert.equal(f.created.length, 1); await reopened.close();
+  game.user.isGM = false;
+  assert.deepEqual(currentDetectionRows(f.subject), []);
+  await assert.rejects(() => game.modules.get(ID).api.manageDetection(f.subject), /Only a GM/);
 });

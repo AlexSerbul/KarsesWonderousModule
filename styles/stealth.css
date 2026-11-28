@@ -10,3 +10,4 @@
 .kwm-stealth-report .kwm-observer-state select { display: block; width: 100%; max-width: 100%; min-width: 0; }
 .kwm-stealth-report .kwm-observer-review { font-size: 0.9em; overflow-wrap: anywhere; }
 .kwm-effect-detail { flex-basis: 100%; font-weight: bold; }
+.kwm-stealth-manager .kwm-stealth-report { max-height: 70vh; overflow-y: auto; }

@@ -4,6 +4,14 @@
 
 Record subsequent changes here before the next release.
 
+## 0.7.1 — 2026-11-28
+
+- Always create/retain a tracking marker for new Hide, Sneak, and Avoid Notice checks, including all-observed failures and pending GM review. Do not grant unseen benefits in those cases. Keep the marker when a GM overrides everyone to observed.
+- Keep player-facing combat marker names neutral; show the detailed saved combat state only in GM effect displays. Explicit removal/Reveal and the character's attack end successful and failed tracking sessions consistently.
+- Change the token HUD Stealth button to open a standalone GM popup with current per-creature overrides and Reveal. Reuse the last result/DC where available, refresh open popups on state updates, and post no management chat message or new roll/cover calculation.
+- Await popup rendering instead of dismissal so an open dialog cannot block queued GM overrides. Limit each token to one open management popup; keep player access blocked.
+- All 116 automated checks pass, including failed-marker retention/removal, no false unseen bonuses, private combat labels, attack cleanup, live-state rather than stale-chat popup data, immediate override/Reveal while open, popup reopening, and GM-only access. Live Foundry UI verification remains outstanding.
+
 ## 0.7.0 — 2026-11-28
 
 - Add explicit PF2e Avoid Notice action handling with Blind GM defaults in both supported native roll-dialog APIs and blind source/report messages.

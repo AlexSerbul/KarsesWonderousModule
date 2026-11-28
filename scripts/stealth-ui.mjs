@@ -1,5 +1,5 @@
 import {MODULE_ID as ID} from "./settings.mjs";
-import {DETECTION_STATES} from "./stealth-rules.mjs";
+import {DETECTION_STATES, stealthEffectName} from "./stealth-rules.mjs";
 
 export const escapeHTML = value => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
@@ -8,6 +8,7 @@ export function reportHTML(subject, action, total, rows) {
   const title = action === "manage" ? "Detection" : action === "hide" ? "Hide" : action === "avoid-notice" ? "Avoid Notice" : "Sneak";
   const summary = action === "avoid-notice"
     ? "All scene creatures. Cover is not checked. Encounter entry reuses these results without another roll."
+    : action === "manage" ? "Current per-creature detection; result/DC values are from the last check. Changes apply immediately; no roll or cover check is made."
     : "All scene creatures. Sneak checks the current position and assumes legal movement and maintained cover.";
   return `<section class="kwm-stealth-report"><h3>${title} — ${escape(subject.name)}${Number.isFinite(total) ? `: ${total}` : ""}</h3>
     <p>${summary}</p>
@@ -40,10 +41,27 @@ export function bindObserverHover(root, subject) {
   });
 }
 
+export function bindDetectionControls(root, subject, {change, reveal}) {
+  bindObserverHover(root, subject);
+  root.querySelectorAll("[data-kwm-observer]").forEach(select => select.addEventListener("change",
+    () => change(select.dataset.kwmObserver, select.value)));
+  root.querySelector("[data-kwm-reveal]")?.addEventListener("click", reveal);
+}
+
 export function secretEffectTotal(effect) {
   if (!game.user.isGM || !effect?.getFlag?.(ID, "stealthToken")) return null;
   const total = game.messages.get(effect.getFlag(ID, "report"))?.getFlag(ID, "stealthReport")?.total;
   return Number.isFinite(total) ? total : null;
+}
+
+export function effectDisplayName(effect) {
+  if (!game.user.isGM || !effect?.getFlag?.(ID, "stealthToken")) return effect?.name ?? "Stealth";
+  const subject = typeof globalThis.fromUuidSync === "function" ? fromUuidSync(effect.getFlag(ID, "stealthToken")) : null;
+  const session = subject?.getFlag(ID, "stealth");
+  if (!session) return effect.name ?? "Stealth";
+  const observers = Object.fromEntries(Array.from(subject.parent.tokens).filter(observer => observer.id !== subject.id && observer.actor?.isOfType?.("creature"))
+    .map(observer => [observer.id, {state: session.observers?.[observer.id]?.state ?? "observed"}]));
+  return stealthEffectName({...session, observers});
 }
 
 /** Display-only DOM additions: never put the secret number into a public item field. */
@@ -59,15 +77,16 @@ export function renderEffectResults(app, html, context = {}) {
       ?? (entry.dataset.itemUuid ? fromUuidSync(entry.dataset.itemUuid) : null);
     const total = secretEffectTotal(effect);
     if (total === null) continue;
+    const name = effectDisplayName(effect);
     if (entry.classList.contains("effect-item")) {
-      entry.title = `Stealth result: ${total} (GM only)`;
+      entry.title = `${name}: ${total} (GM only)`;
       const wrapper = document.createElement("div"); wrapper.className = "value-wrapper kwm-effect-result";
       const value = document.createElement("div"); value.className = "value";
       const text = document.createElement("strong"); text.textContent = String(total);
       value.append(text); wrapper.append(value); entry.querySelector(":scope > .icon")?.append(wrapper);
     } else {
       const label = document.createElement("span"); label.className = "kwm-effect-result";
-      label.textContent = ` (Stealth: ${total})`;
+      label.textContent = ` (${name}: ${total})`;
       (entry.querySelector(".action-name, .item-name h4, .item-name h3") ?? entry).append(label);
     }
   }
@@ -75,7 +94,7 @@ export function renderEffectResults(app, html, context = {}) {
   const total = secretEffectTotal(effect);
   if (total !== null && !root.querySelector(".kwm-effect-result")) {
     const note = document.createElement("p"); note.className = "kwm-effect-result kwm-effect-detail";
-    note.textContent = `Stealth result: ${total} (GM only). Removing this effect ends stealth.`;
+    note.textContent = `${effectDisplayName(effect)} result: ${total} (GM only). Removing this effect ends stealth.`;
     (root.querySelector(".sheet-header") ?? root).append(note);
   }
 }
