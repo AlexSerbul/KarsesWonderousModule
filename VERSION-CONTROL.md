@@ -2,7 +2,7 @@
 
 This module is a standalone Git repository on the `main` branch. The surrounding Starfinder builds folder and its unrelated files are outside this repository.
 
-The requested GitHub destination is a **private** repository named `multi-point-token-vision`. Remote creation and upload are pending the GitHub account connection; no remote is configured yet.
+The user-created GitHub destination is [AlexSerbul/KarsesWonderousModule](https://github.com/AlexSerbul/KarsesWonderousModule), requested as a **private** repository. Git authentication and the initial upload are pending. The local module ID remains `multi-point-token-vision`.
 
 ## Future work with Codex
 
