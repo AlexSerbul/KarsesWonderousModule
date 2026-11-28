@@ -83,8 +83,26 @@ export function measureCover(attacker, target, {generation, backend, levels, lev
   return evaluateCover(origins, [t.center, ...t.corners], (origin, point) => blocked(origin, targetRayEnd(origin, point)));
 }
 
+/** A per-attack native statistic view lets PF2e render its own adjusted-AC tooltip. */
+export function coverStatisticView(statistic, bonus, createModifier) {
+  const modifiers = statistic.modifiers.map(modifier => {
+    if (!modifier.enabled || modifier.type !== "circumstance" || modifier.modifier <= 0) return modifier;
+    const copy = typeof modifier.clone === "function" ? modifier.clone() : {...modifier};
+    copy.enabled = false;
+    return copy;
+  });
+  const cover = createModifier({slug: "multi-point-cover", label: "Cover", modifier: bonus, type: "circumstance"});
+  cover.enabled = true;
+  modifiers.push(cover);
+  // Preserve instanceof StatisticDifficultyClass for PF2e's native renderer.
+  // No constructor or shared actor/statistic is mutated.
+  const view = Object.create(statistic);
+  Object.defineProperty(view, "modifiers", {value: modifiers, writable: true, configurable: true, enumerable: true});
+  return view;
+}
+
 /** Adjust only this attack's AC/DC; native PF2e remains responsible for degree of success. */
-export function adjustCoverDC(dc, result, automatic) {
+export function adjustCoverDC(dc, result, automatic, createModifier) {
   const bonus = result.status === "calculated" ? BONUSES[result.visible] ?? 0 : 0;
   const isAC = ["ac", "armor"].includes(dc?.slug ?? dc?.statistic?.parent?.slug);
   if (!automatic || !isAC || !Number.isFinite(dc?.value) || result.status !== "calculated") {
@@ -99,12 +117,14 @@ export function adjustCoverDC(dc, result, automatic) {
   const existing = Math.max(0, ...modifiers.filter(m => m.enabled && m.type === "circumstance")
     .map(m => Number(m.modifier)).filter(Number.isFinite));
   const added = Math.max(0, bonus - existing);
-  return {dc: {...dc, value: dc.value + added}, application: {mode: "automatic", bonus,
+  const statistic = added > 0 && typeof createModifier === "function"
+    ? coverStatisticView(dc.statistic, bonus, createModifier) : dc.statistic;
+  return {dc: {...dc, statistic, value: dc.value + added}, application: {mode: "automatic", bonus,
     existingCircumstance: existing, added, dcBefore: dc.value, dcAfter: dc.value + added}};
 }
 
 /** At the Check.roll entry point: calculate once before native evaluation, not after the dice. */
-export function preRollCover({original, enabled, automatic, resolveTokens, calculate, report}) {
+export function preRollCover({original, enabled, automatic, resolveTokens, calculate, report, createModifier}) {
   return function (check, context = {}, ...args) {
     let next = context;
     if (enabled() && context.type === "attack-roll" && !context.isReroll && !context.mpvCover) {
@@ -114,7 +134,7 @@ export function preRollCover({original, enabled, automatic, resolveTokens, calcu
           let result;
           try { result = calculate(pair.attacker, pair.target); }
           catch (error) { report(error); result = {status: "unavailable", reason: "Collision or geometry check failed"}; }
-          const {dc, application} = adjustCoverDC(context.dc, result, automatic());
+          const {dc, application} = adjustCoverDC(context.dc, result, automatic(), createModifier);
           next = {...context, dc, mpvCover: {...result, application,
             attacker: pair.attacker.document.uuid, target: pair.target.document.uuid}};
         }

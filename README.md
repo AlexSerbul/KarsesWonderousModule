@@ -1,4 +1,4 @@
-# Multi-Point Token Vision 0.3.0
+# Multi-Point Token Vision 0.3.1
 
 Source history and future development: see [VERSION-CONTROL.md](VERSION-CONTROL.md).
 
@@ -39,6 +39,10 @@ The attacker uses four slightly inset footprint corners. Corners separated from 
 | 0 | Blocked line of sight |
 
 This is the user's custom geometric table. As of 0.3.0, **Apply calculated cover to attack AC** is a GM/world checkbox, enabled by default. Before PF2e evaluates the attack, the module raises that roll's contextual AC by only the increase above its strongest existing active circumstance bonus. Thus lesser, standard and greater cover replace rather than stack, and other circumstance bonuses are respected too. The actor's permanent AC and conditions are never changed. PF2e handles hit/critical results against the adjusted DC. Disable the GM checkbox for report-only mode. Even blocked line of sight does not cancel a roll or invent an AC bonus.
+
+**Native AC display (0.3.1):** When module cover increases the attack AC, a per-attack native statistic view includes a native circumstance modifier labelled **Cover**. PF2e generates its usual crossed-out base AC, adjusted AC and **Cover: +1/+2/+4** tooltip, subject to its normal DC visibility rules. For example, AC 15 with standard cover displays the native 15 → 17 adjustment and Cover: +2. If geometric cover upgrades an existing +2 benefit to +4, the tooltip shows the full Cover: +4 rather than stacking both or showing only the +2 increase. Equal/stronger existing circumstance benefits retain their original entries without duplicates. The shared target statistic and actor modifiers are not mutated; report-only mode adds no modifier. The detailed Five-point cover note remains available below the attack header.
+
+To verify presentation after updating, make a **new attack** at an otherwise uncovered AC 15 target with standard geometric cover: the native AC display should show 15 crossed out, adjusted 17, and a Cover: +2 tooltip. Repeat with an existing +2/+4 cover effect to confirm replacement and no duplicate entries. Verify native hidden-DC settings still hide the AC as usual. Old chat cards are saved snapshots and are not rewritten. Native in-world presentation remains to be verified; source-reviewed renderer logic and automated fixtures cover the data supplied to it.
 
 The check runs once when a targeted PF2e `Check.roll` attack is initiated, before dice evaluation and degree of success. If the user then cancels the native roll dialog, no message or persistent actor change is made. The result travels in the roll context; `preCreateChatMessage` only appends the saved Five-point cover note and module flags, without measuring again. It adds no separate chat message and inherits the roll's whisper/blind visibility. Opening chat, redrawing a card, moving tokens, and elapsed time trigger no cover calculation. Stored messages and rerolls keep their original snapshot/adjusted DC; they are not incremented repeatedly. Non-attack checks, damage rolls, attacks without a recorded target, and tokens not present in the viewed scene are skipped. It does not guess the target from current selection or measure inactive scenes. Custom workflows that bypass Check.roll receive report-only fallback at message creation.
 

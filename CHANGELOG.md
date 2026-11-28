@@ -4,6 +4,14 @@
 
 Record subsequent changes here before the next release.
 
+## 0.3.1 — 2026-11-28
+
+- Supply a native Cover circumstance modifier through a per-attack statistic view, so PF2e renders its own base/adjusted AC display and Cover tooltip.
+- Preserve the native statistic class identity and DC visibility rules without changing the actor's shared AC/modifier data.
+- Display the full replacement cover benefit when upgrading, disable only superseded positive circumstance entries in the local view, and avoid duplicate entries for equal/stronger existing bonuses.
+- Preserve cover geometry, final attack AC, native hit/critical resolution and non-stacking behavior.
+- All 59 automated tests pass, including native-renderer data fixtures for AC 15 → 17 / Cover +2 and +2 → +4 cover upgrades. Live native chat presentation remains to be verified.
+
 ## 0.3.0 — 2026-11-28
 
 - Apply cover to the attack's contextual AC before native PF2e hit/critical resolution; never change actor sheet AC or persistent effects.

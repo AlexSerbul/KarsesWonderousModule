@@ -243,6 +243,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   const rollOptions = {
     enabled: () => game.settings.get(ID, coverKey),
     automatic: () => game.settings.get(ID, "applyCoverAC"),
+    createModifier: typeof game.pf2e?.Modifier === "function" ? data => new game.pf2e.Modifier(data) : undefined,
     report: error => console.warn(`${ID} | Cover calculation unavailable.`, error),
     resolveTokens: context => validPair(context.origin?.token?.object ?? context.token?.object, context.target?.token?.object),
     calculate: calculateCover

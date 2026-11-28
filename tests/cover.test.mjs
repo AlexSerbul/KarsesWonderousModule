@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {evaluateCover, tokenPoints, wallSafeCorner, coverCollision, measureCover, attackCoverHook,
-  targetRayEnd, adjustCoverDC, preRollCover} from "../scripts/cover.mjs";
+  targetRayEnd, adjustCoverDC, preRollCover, coverStatisticView} from "../scripts/cover.mjs";
 
 const origins = [0, 1, 2, 3].map(corner => ({x: corner, corner}));
 const targets = [0, 1, 2, 3, 4].map(x => ({x}));
@@ -171,4 +171,52 @@ test("pre-roll wrapper leaves rerolls, non-attacks, disabled calculations and un
   assert.equal(disabled({}, context), context);
   const noTarget = preRollCover({enabled: () => true, resolveTokens: () => null, original: (_check, next) => next});
   assert.equal(noTarget({}, context), context);
+});
+
+class NativeModifierFixture {
+  constructor(data) { Object.assign(this, {enabled: true}, data); }
+  clone() { return new NativeModifierFixture({...this}); }
+}
+class NativeDCFixture {
+  constructor(modifiers = []) { this.modifiers = modifiers; this.parent = {slug: "ac"}; }
+}
+const makeModifier = data => new NativeModifierFixture(data);
+// Uses the native renderer's documented/source-reviewed decision: instanceof plus enabled circumstances.
+function nativeBreakdown(dc) {
+  const circumstances = dc.statistic instanceof NativeDCFixture
+    ? dc.statistic.modifiers.filter(m => m.enabled && m.type === "circumstance") : [];
+  return {base: dc.value - circumstances.reduce((sum, m) => sum + m.modifier, 0), adjusted: dc.value,
+    tooltip: circumstances.map(m => `${m.label}: +${m.modifier}`)};
+}
+test("native AC presentation shows base 15, adjusted 17 and Cover +2 using a native-class view", () => {
+  const statistic = new NativeDCFixture();
+  const result = adjustCoverDC({slug: "ac", value: 15, statistic}, {status: "calculated", visible: 2}, true, makeModifier);
+  assert.ok(result.dc.statistic instanceof NativeDCFixture);
+  assert.notEqual(result.dc.statistic, statistic);
+  assert.deepEqual(nativeBreakdown(result.dc), {base: 15, adjusted: 17, tooltip: ["Cover: +2"]});
+  assert.deepEqual(statistic.modifiers, []);
+});
+test("upgraded cover tooltip displays full +4, not a stacked bonus or incremental +2", () => {
+  const oldCover = makeModifier({label: "Cover", type: "circumstance", modifier: 2});
+  const statistic = new NativeDCFixture([oldCover]);
+  const result = adjustCoverDC({slug: "ac", value: 17, statistic}, {status: "calculated", visible: 1}, true, makeModifier);
+  assert.deepEqual(nativeBreakdown(result.dc), {base: 15, adjusted: 19, tooltip: ["Cover: +4"]});
+  assert.equal(result.application.added, 2);
+  assert.equal(oldCover.enabled, true); assert.equal(statistic.modifiers.length, 1);
+});
+test("equal or stronger existing cover does not add a duplicate tooltip entry", () => {
+  const statistic = new NativeDCFixture([makeModifier({label: "Cover", type: "circumstance", modifier: 4})]);
+  const result = adjustCoverDC({slug: "ac", value: 19, statistic}, {status: "calculated", visible: 2}, true, makeModifier);
+  assert.equal(result.dc.statistic, statistic);
+  assert.deepEqual(nativeBreakdown(result.dc), {base: 15, adjusted: 19, tooltip: ["Cover: +4"]});
+});
+test("native breakdown preserves penalties and unrelated modifiers without mutating their state", () => {
+  const penalty = makeModifier({label: "Off-guard", type: "circumstance", modifier: -2});
+  const status = makeModifier({label: "Status", type: "status", modifier: 1});
+  const statistic = new NativeDCFixture([penalty, status]);
+  const view = coverStatisticView(statistic, 1, makeModifier);
+  assert.equal(view.modifiers[0], penalty); assert.equal(view.modifiers[1], status);
+  assert.equal(penalty.enabled, true); assert.equal(status.enabled, true);
+  assert.equal(statistic.modifiers.length, 2);
+  assert.equal(view.modifiers.at(-1).label, "Cover");
 });
