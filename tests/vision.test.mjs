@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {corners, safeOrigin, install} from "../scripts/main.mjs";
+import {corners, safeOrigin, install, supportFor} from "../scripts/main.mjs";
 
 const level = {id: "ground"};
 const open = {testCollision: () => false};
@@ -17,11 +17,12 @@ class NativeSource {
   remove() { collection.delete(this.sourceId); }
   destroy() { this.remove(); this.destroyed = true; }
 }
-function fixture() {
+function fixture(generation = 14) {
   collection.clear();
   let enabled = true, backend = open;
   const errors = [];
-  const Class = install({Base: NativeSource, enabled: () => enabled, backend: () => backend,
+  class V13Source extends NativeSource { get level() { return undefined; } }
+  const Class = install({Base: generation === 13 ? V13Source : NativeSource, generation, enabled: () => enabled, backend: () => backend,
     clone: structuredClone, report: e => errors.push(e)});
   const token = {w: 100, h: 100, isPreview: false};
   const source = new Class({object: token, sourceId: "token-A"});
@@ -96,12 +97,54 @@ test("center on an opaque wall rejects all corners", () => {
   f.source.syncCorners();
   assert.equal(collection.size, 1);
 });
+test("v13 collision configuration needs no core level or v14 segment options", () => {
+  const source = {x: 100, y: 100, elevation: 20, get level() { throw Error("v13 has no core levels"); }};
+  let calls = 0;
+  const backend = {testCollision(a, b, config) {
+    assert.equal(config.type, "sight");
+    assert.equal(config.mode, "any");
+    assert.equal(config.useThreshold, false);
+    for (const key of ["level", "tMin", "tMax"]) assert.equal(key in config, false);
+    assert.equal(a.elevation, 20); assert.equal(b.elevation, 20);
+    calls++;
+    return false;
+  }};
+  assert.equal(safeOrigin(source, {x: 146, y: 146, elevation: 20}, backend, 13), true);
+  assert.ok(calls >= 10);
+  assert.equal(safeOrigin({x: 100, y: 100}, {x: 146, y: 146}, open, 14), false);
+});
+test("v13 corners remain wall-checked and follow movement, senses, and cleanup", () => {
+  const f = fixture(13);
+  assert.equal(collection.size, 5);
+  f.setBackend({testCollision(a, b) { return (a.x < 120 && b.x >= 120) || (b.x < 120 && a.x >= 120); }});
+  f.source.syncCorners(); assert.equal(collection.size, 3);
+  f.setBackend(open);
+  f.source.initialize({x: 300, visionMode: "basic", radius: 50});
+  assert.equal(collection.size, 5);
+  for (const child of f.source._mpvChildren) {
+    assert.ok(child.x > 250); assert.equal(child.data.radius, 50);
+    assert.equal(child.data.visionMode, "basic"); assert.equal(child.blinded, f.source.blinded);
+  }
+  f.setEnabled(false); f.source.syncCorners(); assert.equal(collection.size, 1);
+  f.setEnabled(true); f.source.syncCorners(); assert.equal(collection.size, 5);
+  f.source.destroy(); assert.equal(collection.size, 0);
+  assert.equal(f.errors.length, 0);
+});
+test("only the two intended Foundry builds select their corresponding PF2e target", () => {
+  assert.equal(supportFor({generation: 13, build: 351}).supported, true);
+  assert.equal(supportFor({generation: 13, build: 351}).systemVersion, "7.12.2");
+  assert.equal(supportFor({generation: 14, build: 370}).systemVersion, "8.7.1");
+  for (const [generation, build] of [[12, 351], [13, 350], [14, 369], [15, 370]]) {
+    assert.equal(supportFor({generation, build}).supported, false);
+  }
+});
+for (const generation of [13, 14]) {
 test("setup exposes a user-qualified client checkbox and handles direct core attachment", async () => {
   const registrations = [];
   let setup;
   globalThis.Hooks = {once(name, fn) { if (name === "setup") setup = fn; }, on() {}};
-  globalThis.game = {user: {id: "player-A"}, release: {generation: 14, build: 370},
-    system: {id: "pf2e", version: "8.7.1"}, settings: {
+  globalThis.game = {user: {id: "player-A"}, release: {generation, build: generation === 13 ? 351 : 370},
+    system: {id: "pf2e", version: generation === 13 ? "7.12.2" : "8.7.1"}, settings: {
       register(namespace, key, config) { registrations.push({namespace, key, config}); }, get() { return true; }
     }};
   class Token {
@@ -112,10 +155,11 @@ test("setup exposes a user-qualified client checkbox and handles direct core att
       collection.set(this.vision.sourceId, this.vision);
     }
   }
-  globalThis.CONFIG = {Canvas: {visionSourceClass: NativeSource, polygonBackends: {sight: open}}, Token: {objectClass: Token}};
+  class V13Source extends NativeSource { get level() { return undefined; } }
+  globalThis.CONFIG = {Canvas: {visionSourceClass: generation === 13 ? V13Source : NativeSource, polygonBackends: {sight: open}}, Token: {objectClass: Token}};
   globalThis.foundry = {utils: {deepClone: structuredClone}};
   globalThis.ui = {notifications: {warn() {}}};
-  await import("../scripts/main.mjs?setup-test");
+  await import(`../scripts/main.mjs?setup-test-${generation}`);
   setup();
   const setting = registrations[0];
   assert.equal(setting.key, "enabled-player-A");
@@ -134,3 +178,4 @@ test("setup exposes a user-qualified client checkbox and handles direct core att
   assert.equal(registrations[1].key, "enabled-player-B");
   for (const key of ["Hooks", "game", "CONFIG", "foundry", "ui"]) delete globalThis[key];
 });
+}

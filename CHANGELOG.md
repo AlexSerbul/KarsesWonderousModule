@@ -4,6 +4,13 @@
 
 Record subsequent changes here before the next release.
 
+## 0.1.2 — 2026-11-28
+
+- Add the Foundry 13.351 / PF2e 7.12.2 target while retaining Foundry 14.370 / PF2e 8.7.1.
+- Use generation-specific collision configuration: v13 does not require v14's core level or segment-bound options.
+- Widen manifest compatibility so the module is available in PF2e 7.12.2 worlds.
+- Add v13 source, wall-check and setup tests; all 13 automated checks pass. Live rendering and fog verification remain outstanding.
+
 ## 0.1.1 — 2026-11-28
 
 - Prepare the first public experimental release with a Foundry installation manifest and versioned ZIP download.

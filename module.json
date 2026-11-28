@@ -2,12 +2,12 @@
   "id": "multi-point-token-vision",
   "title": "Multi-Point Token Vision",
   "description": "Optional client-side token vision from the center and four wall-checked inset corners.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "url": "https://github.com/AlexSerbul/KarsesWonderousModule",
   "manifest": "https://raw.githubusercontent.com/AlexSerbul/KarsesWonderousModule/main/module.json",
-  "download": "https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v0.1.1/multi-point-token-vision-0.1.1.zip",
+  "download": "https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v0.1.2/multi-point-token-vision-0.1.2.zip",
   "authors": [{"name": "Custom module"}],
-  "compatibility": {"minimum": "14.370", "verified": "14.370", "maximum": "14.370"},
-  "relationships": {"systems": [{"id": "pf2e", "type": "system", "compatibility": {"minimum": "8.7.1", "maximum": "8.7.1"}}]},
+  "compatibility": {"minimum": "13.351", "verified": "14.370", "maximum": "14.370"},
+  "relationships": {"systems": [{"id": "pf2e", "type": "system", "compatibility": {"minimum": "7.12.2", "maximum": "8.7.1"}}]},
   "esmodules": ["scripts/main.mjs"]
 }

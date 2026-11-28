@@ -1,8 +1,8 @@
-# Multi-Point Token Vision 0.1.1
+# Multi-Point Token Vision 0.1.2
 
 Source history and future development: see [VERSION-CONTROL.md](VERSION-CONTROL.md).
 
-Target: Foundry VTT **14.370**, PF2e **8.7.1**. Experimental: API documentation and PF2e source reviewed, automated integration stubs tested; no live Foundry/browser rendering test has been performed. The manifest's `verified` field identifies the API target, not a claim of completed live certification.
+Targets: **Foundry VTT 13.351 / PF2e 7.12.2** and **Foundry VTT 14.370 / PF2e 8.7.1**. Experimental: both generations' API documentation and PF2e source reviewed, automated integration stubs tested; no live Foundry/browser rendering test has been performed. The manifest's `verified` field identifies the API target, not a claim of completed live certification.
 
 ## Install
 
@@ -18,6 +18,8 @@ Target: Foundry VTT **14.370**, PF2e **8.7.1**. Experimental: API documentation 
 
 Foundry can check for subsequent releases using the manifest URL. Only advance the main-branch manifest after its referenced release assets have been uploaded. This module is not yet listed in Foundry's searchable package directory. As an alternative, download the release ZIP and extract it under `Data/modules`, preserving `multi-point-token-vision/module.json`, then restart Foundry.
 
+**Upgrading from 0.1.1 on Foundry v13:** return to Setup → Add-on Modules and update Multi-Point Token Vision to **0.1.2 or newer**. If the update is not offered, use Install Module with the same manifest URL again. Then relaunch your world and find **Multi-Point Token Vision** in Manage Modules. Versions 0.1.0–0.1.1 were restricted to v14 and PF2e 8.7.1, so they cannot be enabled in a v13/PF2e 7 world.
+
 ## Individual settings
 
 The checkbox is `scope: "client"`, `config: true`, Boolean, unrestricted. Its stored key includes the logged-in user's ID. Preferences are separate for different users even on the same browser profile. They are not synced to another browser/device; clearing local site storage resets them. World/module activation remains a GM action, but players need no GM permission to change their own checkbox. Changing the checkbox requires a reload of that client.
@@ -28,13 +30,13 @@ The center source is retained unchanged. For each token that Foundry/PF2e alread
 
 The four candidate corners use the token's rectangular canvas footprint, not rotated/scaled artwork. Inset is 4% of the smaller dimension, at least 2 pixels and no more than one quarter of that dimension. Tokens smaller than 8 pixels use center-only vision. Drag preview sources use center-only vision; corner sources update with the actual token's source initialization during movement and after a drop.
 
-Origins must pass Foundry's sight polygon backend at the parent's level/elevation: center-to-corner rays, reverse rays, a one-pixel endpoint margin, and short cross-center rays to reject centers lying on walls. Threshold allowance is disabled for origin relocation. A blocked corner is omitted, never moved through a wall. Reverse checks intentionally make one-way walls conservative. If the backend or level is unavailable, no corners are admitted. Each accepted origin still gets a normal native wall-constrained vision polygon.
+Origins must pass Foundry's sight polygon backend: center-to-corner rays, reverse rays, a one-pixel endpoint margin, and short cross-center rays to reject centers lying on walls. Elevation is retained in both versions; v14 also passes the parent's core level and explicit segment bounds. V13 uses its native scene collision configuration without v14-only level/segment options. Threshold allowance is disabled for origin relocation. A blocked corner is omitted, never moved through a wall. Reverse checks intentionally make one-way walls conservative. If the backend (or the core level in v14) is unavailable, no corners are admitted. Each accepted origin still gets a normal native wall-constrained vision polygon.
 
 The source subclass preserves the configured parent class. A small wrapper around `CONFIG.Token.objectClass.prototype.initializeVisionSource` synchronizes corners after core registration; the native method runs first. Source lifecycle methods and the `initializeVisionSources` hook handle updates and cleanup. No dependencies, sockets, token flags, document writes, or emitted light sources are added.
 
 ## Live acceptance tests
 
-Use a disposable test world/scene, Foundry 14.370, PF2e 8.7.1, token vision enabled, and only this module active. Test as a real non-GM player with an assigned/owned token; unrestricted GM vision is not a useful comparison.
+Run these tests independently in both target combinations: Foundry 13.351 / PF2e 7.12.2 and Foundry 14.370 / PF2e 8.7.1. Use a disposable test world/scene, token vision enabled, and only this module active. Test as a real non-GM player with an assigned/owned token; unrestricted GM vision is not a useful comparison. Core-level tests apply only to v14; third-party levels/elevation modules on v13 require separate verification.
 
 1. **Independent preference:** Log in as players A and B in separate browser profiles. Enable A's checkbox and leave B's off; reload both. A gets corner vision, B gets native center vision. Repeat two accounts in the same profile, logging out between them: each preference should remain independent. Reload and confirm persistence. Confirm no token settings or flags appear.
 2. **Five sources:** In an open scene, select one sight-enabled square token. With corner vision enabled, the console expression below should report the native source and four corner sources. Disable/reload and confirm only the native source remains.
@@ -67,12 +69,15 @@ If a test fails, uncheck the setting and reload that client. Report the Foundry/
 - Fog is handled by core, not maintained privately by this module. Explored fog can persist after opting out. Scene shared fog and PF2e party vision may share exploration/vision according to their own rules; this checkbox does not override those policies or undo what another user explored.
 - Nonrectangular/hex footprints use their bounding rectangle corners, which may lie outside the occupied shape. Intended use is ordinary rectangular PF2e tokens on square grids. No promise of correct multi-level, unusual terrain-wall or third-party wall behavior without testing.
 - Conservative reverse checks and center/endpoint margins can reject corners at one-way walls or narrow openings even when ordinary sight might allow them. The module honors the native sight collision model, not movement restrictions: transparent/window walls may correctly allow vision.
-- Reload required after changing the checkbox. Other core builds are intentionally skipped. PF2e versions other than 8.7.1 produce a warning. Other modules replacing the configured source class or token method after setup may conflict.
+- Reload required after changing the checkbox. Runtime supports core builds 13.351 and 14.370; other builds are intentionally skipped even though the manifest must express their encompassing range. PF2e versions other than 7.12.2 on v13 or 8.7.1 on v14 produce a warning. Other modules replacing the configured source class or token method after setup may conflict.
 - Public GitHub release assets provide installation and updates; no libWrapper dependency is required.
 
 ## API/source review
 
-Reviewed on 2026-11-28. The Foundry v14 documentation footer identifies **14.370 Stable**.
+Reviewed on 2026-11-28. The Foundry v14 documentation footer identifies **14.370 Stable**. V13 documentation identifies **13.350 Stable**, the published v13 reference used for the requested **13.351** target; live build-specific verification remains outstanding.
+
+- [V13 BaseEffectSource](https://foundryvtt.com/api/v13/classes/foundry.canvas.sources.BaseEffectSource.html), [PointVisionSource](https://foundryvtt.com/api/v13/classes/foundry.canvas.sources.PointVisionSource.html), [PointSourcePolygon](https://foundryvtt.com/api/v13/classes/foundry.canvas.geometry.PointSourcePolygon.html), [Token](https://foundryvtt.com/api/v13/classes/foundry.canvas.placeables.Token.html), and [CanvasVisibility](https://foundryvtt.com/api/v13/classes/foundry.canvas.groups.CanvasVisibility.html): shared native source lifecycle and collision interfaces, without the v14 source-level requirement.
+- [PF2e 7.12.2 Token implementation](https://github.com/foundryvtt/pf2e/blob/pf2e-7.12.2/src/module/canvas/token/object.ts): inherited core vision initialization and PF2e party-vision selection remain intact.
 
 - [CONFIG.Canvas](https://foundryvtt.com/api/v14/variables/CONFIG.Canvas.html): configured source class and polygon backends.
 - [PointVisionSource](https://foundryvtt.com/api/v14/classes/foundry.canvas.sources.PointVisionSource.html): native source data, state, initialize/add/remove/destroy lifecycle.

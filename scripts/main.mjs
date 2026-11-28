@@ -1,5 +1,15 @@
 const ID = "multi-point-token-vision";
 
+export function supportFor(release) {
+  const generation = Number(release?.generation);
+  const build = String(release?.build);
+  return {
+    generation,
+    supported: (generation === 13 && build === "351") || (generation === 14 && build === "370"),
+    systemVersion: generation === 13 ? "7.12.2" : "8.7.1"
+  };
+}
+
 /** Bounding footprint, independent of artwork rotation and texture scaling. */
 export function corners(source, token) {
   const w = token.w, h = token.h;
@@ -12,11 +22,13 @@ export function corners(source, token) {
 }
 
 /** Fail closed; no fallback to an unchecked origin. Two directions are conservative for one-way walls. */
-export function safeOrigin(source, point, backend) {
-  if (!source.level || typeof backend?.testCollision !== "function") return false;
+export function safeOrigin(source, point, backend, generation = 14) {
+  if (![13, 14].includes(generation) || typeof backend?.testCollision !== "function") return false;
+  // Core levels and segment bounds were added in v14; v13 has no source.level.
+  if (generation === 14 && !source.level) return false;
   const origin = {x: source.x, y: source.y, elevation: source.elevation};
-  const config = {type: "sight", mode: "any", source, level: source.level,
-    useThreshold: false, tMin: 0, tMax: 1};
+  const config = {type: "sight", mode: "any", source, useThreshold: false};
+  if (generation === 14) Object.assign(config, {level: source.level, tMin: 0, tMax: 1});
   // A source exactly on a wall can otherwise bypass collision tests at t=0.
   for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
     const a = {...origin, x: origin.x - dx, y: origin.y - dy};
@@ -33,7 +45,7 @@ export function safeOrigin(source, point, backend) {
   return true;
 }
 
-export function install({Base, enabled, backend, clone, report}) {
+export function install({Base, enabled, backend, clone, report, generation = 14}) {
   return class MultiPointVisionSource extends Base {
     // No field initializers: core constructors may call virtual methods.
     initialize(data = {}, options = {}) {
@@ -73,7 +85,7 @@ export function install({Base, enabled, backend, clone, report}) {
           return;
         }
         this._mpvChildren ??= [];
-        const points = corners(this, token).filter(p => safeOrigin(this, p, backend()));
+        const points = corners(this, token).filter(p => safeOrigin(this, p, backend(), generation));
         while (this._mpvChildren.length > points.length) {
           const child = this._mpvChildren.pop();
           child.remove();
@@ -110,8 +122,9 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     scope: "client", config: true, restricted: false, type: Boolean, default: false,
     requiresReload: true
   });
-  if (game.release.generation !== 14 || String(game.release.build) !== "370" || game.system.id !== "pf2e") {
-    Hooks.once("ready", () => ui.notifications.warn(`${ID}: requires Foundry 14.370 and PF2e 8.7.1; corner vision was not installed.`));
+  const support = supportFor(game.release);
+  if (!support.supported || game.system.id !== "pf2e") {
+    Hooks.once("ready", () => ui.notifications.warn(`${ID}: targets Foundry 13.351 / PF2e 7.12.2 or Foundry 14.370 / PF2e 8.7.1; corner vision was not installed.`));
     return;
   }
   let reported = false;
@@ -122,6 +135,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   };
   const Base = CONFIG.Canvas.visionSourceClass;
   const MultiPoint = install({Base,
+    generation: support.generation,
     enabled: () => game.settings.get(ID, key),
     backend: () => CONFIG.Canvas.polygonBackends.sight,
     clone: value => foundry.utils.deepClone(value), report});
@@ -140,6 +154,6 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     }
   });
   Hooks.once("ready", () => {
-    if (game.system.version !== "8.7.1") ui.notifications.warn("Multi-Point Token Vision targets PF2e 8.7.1. This system version has not been checked.");
+    if (game.system.version !== support.systemVersion) ui.notifications.warn(`Multi-Point Token Vision targets PF2e ${support.systemVersion} on Foundry v${support.generation}. This system version has not been checked.`);
   });
 });
