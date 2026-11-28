@@ -1,5 +1,6 @@
 const ID = "multi-point-token-vision";
-const CATEGORIES = ["Blocked line of sight", "Lesser cover", "Cover", "Lesser cover", "No cover", "No cover"];
+const CATEGORIES = ["Blocked line of sight", "Greater cover", "Standard cover", "Lesser cover", "No cover", "No cover"];
+const BONUSES = [0, 4, 2, 1, 0, 0];
 
 export function evaluateCover(origins, targets, blocked) {
   if (targets.length !== 5) throw Error("Cover requires five target points");
@@ -7,7 +8,7 @@ export function evaluateCover(origins, targets, blocked) {
   const counts = origins.map(origin => targets.reduce((count, point) => count + (blocked(origin, point) ? 0 : 1), 0));
   const visible = Math.max(...counts);
   return {status: "calculated", visible, total: 5, category: CATEGORIES[visible],
-    bestCorner: origins[counts.indexOf(visible)].corner, counts};
+    bonus: BONUSES[visible], bestCorner: origins[counts.indexOf(visible)].corner, counts};
 }
 
 export function tokenPoints(token) {
@@ -34,6 +35,17 @@ export function wallSafeCorner(center, corner, blocked) {
     if (blocked(center, end) || blocked(end, center)) return false;
   }
   return true;
+}
+
+/** Test up to the target's near surface: an exact wall contact is not an intervening wall. */
+export function targetRayEnd(origin, target) {
+  const distance = Math.hypot(target.x - origin.x, target.y - origin.y);
+  if (!distance) return {...target};
+  const fraction = 1 - Math.min(1, distance / 2) / distance;
+  return {...target,
+    x: origin.x + (target.x - origin.x) * fraction,
+    y: origin.y + (target.y - origin.y) * fraction,
+    elevation: origin.elevation + (target.elevation - origin.elevation) * fraction};
 }
 
 /** Explicit endpoints keep Levels' 3D tests at the actual corner, not token center. */
@@ -68,28 +80,78 @@ export function measureCover(attacker, target, {generation, backend, levels, lev
   // Origin relocation remains at attacker height, using attacker as both endpoints' token context.
   const relocation = coverCollision({attacker, target: attacker, generation, backend, levels, level});
   const origins = a.corners.filter(corner => wallSafeCorner(a.center, corner, relocation));
-  return evaluateCover(origins, [t.center, ...t.corners], blocked);
+  return evaluateCover(origins, [t.center, ...t.corners], (origin, point) => blocked(origin, targetRayEnd(origin, point)));
 }
 
-/** Runs on the message creator only; no timers, render hooks, movement hooks, or extra chat posts. */
+/** Adjust only this attack's AC/DC; native PF2e remains responsible for degree of success. */
+export function adjustCoverDC(dc, result, automatic) {
+  const bonus = result.status === "calculated" ? BONUSES[result.visible] ?? 0 : 0;
+  const isAC = ["ac", "armor"].includes(dc?.slug ?? dc?.statistic?.parent?.slug);
+  if (!automatic || !isAC || !Number.isFinite(dc?.value) || result.status !== "calculated") {
+    return {dc, application: {mode: "report", bonus, added: 0}};
+  }
+  // Existing active circumstance bonuses already contribute to the contextual AC.
+  // Replace their benefit only if geometric cover is stronger, never sum the bonuses.
+  const modifiers = dc.statistic?.modifiers;
+  if (!Array.isArray(modifiers)) {
+    return {dc, application: {mode: "report", bonus, added: 0, reason: "AC modifier breakdown unavailable"}};
+  }
+  const existing = Math.max(0, ...modifiers.filter(m => m.enabled && m.type === "circumstance")
+    .map(m => Number(m.modifier)).filter(Number.isFinite));
+  const added = Math.max(0, bonus - existing);
+  return {dc: {...dc, value: dc.value + added}, application: {mode: "automatic", bonus,
+    existingCircumstance: existing, added, dcBefore: dc.value, dcAfter: dc.value + added}};
+}
+
+/** At the Check.roll entry point: calculate once before native evaluation, not after the dice. */
+export function preRollCover({original, enabled, automatic, resolveTokens, calculate, report}) {
+  return function (check, context = {}, ...args) {
+    let next = context;
+    if (enabled() && context.type === "attack-roll" && !context.isReroll && !context.mpvCover) {
+      try {
+        const pair = resolveTokens(context);
+        if (pair) {
+          let result;
+          try { result = calculate(pair.attacker, pair.target); }
+          catch (error) { report(error); result = {status: "unavailable", reason: "Collision or geometry check failed"}; }
+          const {dc, application} = adjustCoverDC(context.dc, result, automatic());
+          next = {...context, dc, mpvCover: {...result, application,
+            attacker: pair.attacker.document.uuid, target: pair.target.document.uuid}};
+        }
+      } catch (error) { report(error); }
+    }
+    // Keep caller DC, actor AC, target statistic, callbacks and roll return values intact.
+    return original.call(this, check, next, ...args);
+  };
+}
+
+/** Message snapshot/rendering only when the roll already supplied a cover result. */
 export function attackCoverHook({enabled, resolveTokens, calculate, report}) {
   return function (message) {
     const context = message.flags?.pf2e?.context;
     if (!enabled() || context?.type !== "attack-roll" || message.flags?.[ID]?.cover) return;
     try {
-      const pair = resolveTokens(message, context);
-      if (!pair) return;
-      let result;
-      try { result = calculate(pair.attacker, pair.target); }
-      catch (error) { report(error); result = {status: "unavailable", reason: "Collision or geometry check failed"}; }
+      let result = context.mpvCover;
+      if (!result) {
+        const pair = resolveTokens(message, context);
+        if (!pair) return;
+        try { result = calculate(pair.attacker, pair.target); }
+        catch (error) { report(error); result = {status: "unavailable", reason: "Collision or geometry check failed"}; }
+        result = {...result, attacker: pair.attacker.document.uuid, target: pair.target.document.uuid};
+      }
       const text = result.status === "calculated"
         ? `${result.category} — ${result.visible}/5 target points visible (best attacker corner).`
         : `Not calculated — ${result.reason}.`;
       // Categories and unavailable reasons above are module constants, never token/item names or user HTML.
       const safeText = text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+      const applied = result.application;
+      const applicationText = applied?.mode === "automatic"
+        ? `Cover +${applied.bonus} AC; applied +${applied.added} to this attack after existing circumstance bonuses.`
+        : `Report only; AC unchanged.${applied?.reason ? ` ${applied.reason}.` : ""}`;
+      const safeApplicationText = applicationText.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
       message.updateSource({
-        flavor: `${message.flavor ?? ""}<p class="mpv-cover"><strong>Five-point cover:</strong> ${safeText} <small>Report only; AC unchanged.</small></p>`,
-        [`flags.${ID}.cover`]: {...result, attacker: pair.attacker.document.uuid, target: pair.target.document.uuid}
+        flavor: `${message.flavor ?? ""}<p class="mpv-cover"><strong>Five-point cover:</strong> ${safeText} <small>${safeApplicationText}</small></p>`,
+        [`flags.${ID}.cover`]: result
       });
     } catch (error) { report(error); } // Never cancel or modify the attack roll itself.
   };

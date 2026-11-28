@@ -1,4 +1,4 @@
-import {attackCoverHook, measureCover} from "./cover.mjs";
+import {attackCoverHook, measureCover, preRollCover} from "./cover.mjs";
 
 const ID = "multi-point-token-vision";
 const cornerParents = new WeakMap();
@@ -213,8 +213,13 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   const coverKey = `cover-enabled-${game.user.id}`;
   game.settings.register(ID, coverKey, {
     name: "Calculate cover on attack rolls",
-    hint: "Report wall cover using the best attacker corner and five target points. Runs only when a targeted PF2e attack-roll message is created. Does not change AC.",
+    hint: "Calculate wall cover using the best attacker corner and five target points, only when a PF2e attack is rolled. Apply to AC is controlled by the GM's module setting.",
     scope: "client", config: true, restricted: false, type: Boolean, default: true
+  });
+  game.settings.register(ID, "applyCoverAC", {
+    name: "Apply calculated cover to attack AC",
+    hint: "Lesser +1, standard +2, greater +4. Apply only the increase over existing AC circumstance bonuses. Does not change the actor's permanent AC.",
+    scope: "world", config: true, type: Boolean, default: true
   });
   const support = supportFor(game.release);
   if (!support.supported || game.system.id !== "pf2e") {
@@ -227,6 +232,32 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     if (!reported) ui.notifications.warn("Multi-Point Token Vision: an extension failed. See the browser console; native vision remains available.");
     reported = true;
   };
+  const calculateCover = (attacker, target) => measureCover(attacker, target, {
+    generation: support.generation, backend: CONFIG.Canvas.polygonBackends.sight,
+    levels: support.generation === 13 && game.modules?.get("levels")?.active ? (CONFIG.Levels?.API ?? {}) : null,
+    level: attacker.vision?.level ?? canvas.level
+  });
+  const validPair = (attacker, target) => attacker && target && attacker !== target && canvas.ready
+    && attacker.document.parent?.id === canvas.scene?.id && target.document.parent?.id === canvas.scene?.id
+    ? {attacker, target} : null;
+  const rollOptions = {
+    enabled: () => game.settings.get(ID, coverKey),
+    automatic: () => game.settings.get(ID, "applyCoverAC"),
+    report: error => console.warn(`${ID} | Cover calculation unavailable.`, error),
+    resolveTokens: context => validPair(context.origin?.token?.object ?? context.token?.object, context.target?.token?.object),
+    calculate: calculateCover
+  };
+  if (typeof game.pf2e?.Check?.roll === "function") {
+    if (globalThis.libWrapper?.register) {
+      globalThis.libWrapper.register(ID, "game.pf2e.Check.roll", function (wrapped, ...args) {
+        return preRollCover({...rollOptions, original: wrapped}).apply(this, args);
+      }, "WRAPPER");
+    } else {
+      game.pf2e.Check.roll = preRollCover({...rollOptions, original: game.pf2e.Check.roll});
+    }
+  } else {
+    Hooks.once("ready", () => ui.notifications.warn("Multi-Point Token Vision: PF2e attack-roll integration unavailable; cover remains report-only."));
+  }
   Hooks.on("preCreateChatMessage", attackCoverHook({
     enabled: () => game.settings.get(ID, coverKey),
     report: error => console.warn(`${ID} | Cover calculation unavailable.`, error),
@@ -234,15 +265,9 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
       const origin = context.origin?.token ? fromUuidSync(context.origin.token) : null;
       const attacker = origin?.object ?? canvas.scene?.tokens.get(message.speaker?.token)?.object;
       const target = context.target?.token ? fromUuidSync(context.target.token)?.object : null;
-      if (!attacker || !target || attacker === target || !canvas.ready
-        || attacker.document.parent?.id !== canvas.scene?.id || target.document.parent?.id !== canvas.scene?.id) return null;
-      return {attacker, target};
+      return validPair(attacker, target);
     },
-    calculate: (attacker, target) => measureCover(attacker, target, {
-      generation: support.generation, backend: CONFIG.Canvas.polygonBackends.sight,
-      levels: support.generation === 13 && game.modules?.get("levels")?.active ? (CONFIG.Levels?.API ?? {}) : null,
-      level: attacker.vision?.level ?? canvas.level
-    })
+    calculate: calculateCover
   }));
   const Base = CONFIG.Canvas.visionSourceClass;
   const MultiPoint = install({Base,

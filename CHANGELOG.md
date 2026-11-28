@@ -4,6 +4,16 @@
 
 Record subsequent changes here before the next release.
 
+## 0.3.0 — 2026-11-28
+
+- Apply cover to the attack's contextual AC before native PF2e hit/critical resolution; never change actor sheet AC or persistent effects.
+- Correct the user-confirmed mapping: 3 visible points lesser +1, 2 standard +2, 1 greater +4. Keep 4–5 no cover and 0 blocked line of sight.
+- Add only the increase above existing active AC circumstance bonuses, so cover tiers and other circumstance benefits do not stack.
+- Add a GM/world Apply calculated cover to attack AC checkbox, default on; retain report-only fallback when the native contextual AC breakdown is missing.
+- Stop cover rays one pixel before target endpoints, so exact wall contact does not hide an otherwise exposed center point. Retain all earlier wall collisions and strict origin-safety tests.
+- Measure once at attack initiation and reuse the saved result on the chat card. Preserve reroll snapshots without repeated AC increments.
+- All 55 automated checks pass, including wall-edge geometry, cover stacking and pre-roll critical-threshold integration. Live PF2e verification remains outstanding.
+
 ## 0.2.1 — 2026-11-28
 
 - Sample the target center and four inset corners for native visual detection, retaining native samples and checking from the observer center and accepted corners.

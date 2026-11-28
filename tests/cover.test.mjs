@@ -1,10 +1,11 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {evaluateCover, tokenPoints, wallSafeCorner, coverCollision, measureCover, attackCoverHook} from "../scripts/cover.mjs";
+import {evaluateCover, tokenPoints, wallSafeCorner, coverCollision, measureCover, attackCoverHook,
+  targetRayEnd, adjustCoverDC, preRollCover} from "../scripts/cover.mjs";
 
 const origins = [0, 1, 2, 3].map(corner => ({x: corner, corner}));
 const targets = [0, 1, 2, 3, 4].map(x => ({x}));
-for (const [visible, expected] of ["Blocked line of sight", "Lesser cover", "Cover", "Lesser cover", "No cover", "No cover"].entries()) {
+for (const [visible, expected] of ["Blocked line of sight", "Greater cover", "Standard cover", "Lesser cover", "No cover", "No cover"].entries()) {
   test(`${visible}/5 visible points maps to ${expected}`, () => {
     let rays = 0;
     const result = evaluateCover(origins, targets, (_a, b) => { rays++; return b.x >= visible; });
@@ -41,7 +42,7 @@ for (const generation of [13, 14]) {
         rays++;
         assert.equal(config.type, "sight"); assert.equal(config.useThreshold, false);
         assert.equal("level" in config, generation === 14);
-        assert.equal(a.elevation, 10); assert.ok([10, 20].includes(b.elevation));
+        assert.equal(a.elevation, 10); assert.ok(b.elevation >= 10 && b.elevation <= 20);
         return false;
       }}});
     assert.equal(result.visible, 5); assert.equal(result.counts.length, 4);
@@ -98,4 +99,76 @@ test("collision failure reports unavailable, never cancels the attack or claims 
   assert.equal(hook(m), undefined); assert.equal(errors.length, 1);
   assert.equal(m.flags["multi-point-token-vision"].cover.status, "unavailable");
   assert.match(m.flavor, /Not calculated/);
+});
+
+test("target point exactly touching a wall counts from its visible side; intervening wall remains blocked", () => {
+  const attacker = token(250), target = token(0);
+  attacker.center.y = -150; target.center.y = 0;
+  target.w = target.h = 200;
+  let wallY = 0;
+  const backend = {testCollision(a, b) {
+    return (a.y < wallY && b.y >= wallY) || (b.y < wallY && a.y >= wallY);
+  }};
+  const result = measureCover(attacker, target, {generation: 13, backend});
+  assert.equal(result.visible, 3); assert.equal(result.category, "Lesser cover"); assert.equal(result.bonus, 1);
+  wallY = -20;
+  assert.equal(measureCover(attacker, target, {generation: 13, backend}).visible, 2);
+  const end = targetRayEnd({x: 0, y: 0, elevation: 0}, {x: 100, y: 0, elevation: 10});
+  assert.equal(end.x, 99); assert.equal(end.elevation, 9.9);
+});
+function ac(value = 15, existing = 0) {
+  return {slug: "ac", value, statistic: {modifiers: existing ? [{type: "circumstance", enabled: true, modifier: existing}] : []}};
+}
+for (const [visible, bonus] of [[3, 1], [2, 2], [1, 4], [4, 0], [0, 0]]) {
+  test(`${visible}/5 applies +${bonus} to this attack AC, without changing actor/statistic`, () => {
+    const dc = ac(), before = JSON.stringify(dc);
+    const adjusted = adjustCoverDC(dc, {status: "calculated", visible}, true);
+    assert.equal(adjusted.dc.value, 15 + bonus); assert.equal(adjusted.application.added, bonus);
+    assert.equal(JSON.stringify(dc), before);
+  });
+}
+test("lesser, standard, greater and other AC circumstance bonuses replace rather than stack", () => {
+  assert.equal(adjustCoverDC(ac(17, 2), {status: "calculated", visible: 1}, true).dc.value, 19);
+  assert.equal(adjustCoverDC(ac(19, 4), {status: "calculated", visible: 3}, true).dc.value, 19);
+  assert.equal(adjustCoverDC(ac(17, 2), {status: "calculated", visible: 3}, true).dc.value, 17);
+});
+test("missing AC breakdown, non-AC DC and report-only mode never guess an AC adjustment", () => {
+  const result = {status: "calculated", visible: 1};
+  for (const [dc, auto] of [[{slug: "ac", value: 15}, true], [{slug: "reflex", value: 15}, true], [ac(), false]]) {
+    const adjusted = adjustCoverDC(dc, result, auto);
+    assert.equal(adjusted.dc, dc); assert.equal(adjusted.application.mode, "report");
+  }
+});
+test("pre-roll cover reaches native hit/critical resolution and message without a second calculation", () => {
+  const target = token(500), attacker = token(100);
+  let calculations = 0, nativeContext;
+  const context = {type: "attack-roll", dc: ac(21)};
+  const callback = () => {};
+  const wrapped = preRollCover({enabled: () => true, automatic: () => true, report: assert.fail,
+    resolveTokens: () => ({attacker, target}), calculate: () => {
+      calculations++; return {status: "calculated", visible: 3, category: "Lesser cover", total: 5};
+    }, original(check, next, event, cb) {
+      nativeContext = next; assert.equal(cb, callback); assert.equal(event, null);
+      assert.equal(check, "attack");
+      // Native PF2e will use this adjusted DC: total 31 would crit AC 21, but only hit AC 22.
+      return 31 - next.dc.value >= 10 ? "criticalSuccess" : "success";
+    }});
+  assert.equal(wrapped("attack", context, null, callback), "success");
+  assert.equal(context.dc.value, 21); assert.equal(nativeContext.dc.value, 22);
+  const m = message(); m.flags.pf2e.context = {...nativeContext};
+  attackCoverHook({enabled: () => true, resolveTokens: assert.fail, calculate: assert.fail, report: assert.fail})(m);
+  assert.equal(calculations, 1); assert.match(m.flavor, /applied \+1/);
+  assert.doesNotMatch(m.flavor, /AC 21|AC 22/); // Do not disclose the target's hidden total AC in our note.
+});
+test("pre-roll wrapper leaves rerolls, non-attacks, disabled calculations and unresolved targets alone", () => {
+  for (const context of [{type: "attack-roll", isReroll: true}, {type: "skill-check"}]) {
+    const wrapped = preRollCover({enabled: () => true, automatic: assert.fail, resolveTokens: assert.fail,
+      calculate: assert.fail, report: assert.fail, original: (_check, next) => next});
+    assert.equal(wrapped({}, context), context);
+  }
+  const context = {type: "attack-roll", dc: ac()};
+  const disabled = preRollCover({enabled: () => false, original: (_check, next) => next});
+  assert.equal(disabled({}, context), context);
+  const noTarget = preRollCover({enabled: () => true, resolveTokens: () => null, original: (_check, next) => next});
+  assert.equal(noTarget({}, context), context);
 });

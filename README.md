@@ -1,4 +1,4 @@
-# Multi-Point Token Vision 0.2.1
+# Multi-Point Token Vision 0.3.0
 
 Source history and future development: see [VERSION-CONTROL.md](VERSION-CONTROL.md).
 
@@ -33,18 +33,22 @@ The attacker uses four slightly inset footprint corners. Corners separated from 
 | Visible target points from the best corner | Report |
 | --- | --- |
 | 5 or 4 | No cover |
-| 3 | Lesser cover |
-| 2 | Cover |
-| 1 | Lesser cover |
+| 3 | Lesser cover (+1 AC) |
+| 2 | Standard cover (+2 AC) |
+| 1 | Greater cover (+4 AC) |
 | 0 | Blocked line of sight |
 
-This is the user's custom table, including the intentional one-point lesser-cover result. It is a report, not an automatic PF2e rules adjustment: AC, attack modifiers, degree of success, and conditions remain unchanged. Even blocked line of sight does not cancel a roll.
+This is the user's custom geometric table. As of 0.3.0, **Apply calculated cover to attack AC** is a GM/world checkbox, enabled by default. Before PF2e evaluates the attack, the module raises that roll's contextual AC by only the increase above its strongest existing active circumstance bonus. Thus lesser, standard and greater cover replace rather than stack, and other circumstance bonuses are respected too. The actor's permanent AC and conditions are never changed. PF2e handles hit/critical results against the adjusted DC. Disable the GM checkbox for report-only mode. Even blocked line of sight does not cancel a roll or invent an AC bonus.
 
-The check runs synchronously once during `preCreateChatMessage` for a targeted PF2e `attack-roll`. It appends a Five-point cover note to that same message and stores the result in module flags. It adds no separate chat message and inherits the roll's whisper/blind visibility. Opening chat, redrawing a card, moving tokens, and elapsed time trigger no cover calculation. A stored message remains a snapshot; rerolls that update an existing card retain its snapshot. Non-attack checks, damage rolls, attacks without a recorded target, and tokens not present in the viewed scene are skipped. It does not guess the target from current selection or measure inactive scenes.
+The check runs once when a targeted PF2e `Check.roll` attack is initiated, before dice evaluation and degree of success. If the user then cancels the native roll dialog, no message or persistent actor change is made. The result travels in the roll context; `preCreateChatMessage` only appends the saved Five-point cover note and module flags, without measuring again. It adds no separate chat message and inherits the roll's whisper/blind visibility. Opening chat, redrawing a card, moving tokens, and elapsed time trigger no cover calculation. Stored messages and rerolls keep their original snapshot/adjusted DC; they are not incremented repeatedly. Non-attack checks, damage rolls, attacks without a recorded target, and tokens not present in the viewed scene are skipped. It does not guess the target from current selection or measure inactive scenes. Custom workflows that bypass Check.roll receive report-only fallback at message creation.
+
+Cover rays stop one canvas pixel before each target sample, representing its near surface: merely touching a wall at the exact target endpoint is not treated as an intervening wall. All earlier intersections still block. This finite tolerance can affect barriers within the last pixel of a ray; attacker-origin safety tests retain their original strict endpoints. A center exactly on a wall edge can therefore be the third visible point alongside the two exposed corners.
 
 Each calculation uses at most 20 cover rays plus up to 72 conservative origin-safety checks. Geometry comes from rectangular token footprints, independent of artwork. V13 with Levels uses its collision API and token heights; vanilla v13/v14 use the configured sight backend. Sight-blocking walls (and Levels floors/tiles) are tested, not other creatures or ordinary tile artwork. Transparent/window barriers that do not block sight are not treated as cover. V14 attacks between different core levels report unavailable. Missing geometry/API or no safe attacker corner reports unavailable rather than guessing no cover. The cover feature does not grant sight or reveal otherwise unseen tokens.
 
-**Live cover tests:** Target a creature and roll an attack in an open scene: expect 5/5 and No cover. Place opaque walls so the best single corner sees 4, 3, 2, 1 and 0 target points and verify the table. Confirm points visible from different attacker corners are not merged. Check Large and Tiny tokens, melee and spell attacks, normal/whisper/blind rolls, missing targets, and Levels floors at different elevations. Move a token after rolling: the old note must stay unchanged; a new attack should create a fresh result. Disable the cover checkbox and roll again: expect no cover note. Check that attack totals and AC remain unchanged. These live tests are outstanding; automated tests cover the geometry and message-hook orchestration only.
+**Live cover tests:** Target a creature and roll an attack in an open scene: expect 5/5 and No cover. Place opaque walls so the best single corner sees 4, 3, 2, 1 and 0 target points and verify the table. Test a center exactly on the wall edge (near-side contact allowed) and a wall clearly between the observer and center (blocked). Confirm points visible from different attacker corners are not merged. With automatic AC enabled, verify +1/+2/+4 on the attack card and native hit/critical resolution; compare with an existing standard/greater cover effect and shield circumstance bonuses to ensure only the increase is added. The actor sheet AC must remain unchanged after rolling or canceling. Check Large/Tiny tokens, melee/spell attacks, normal/whisper/blind rolls, missing targets and Levels floors. Move a token after rolling: the old snapshot stays unchanged; a new attack uses fresh geometry. Disable automatic AC for a report-only comparison. These live tests remain outstanding; automated tests cover geometry, stacking and roll/message orchestration.
+
+Automatic AC requires a native AC defense with its contextual modifier breakdown. If that data is unavailable, the module reports cover but does not guess an adjustment. It does not implement every ability that ignores/reduces cover, and does not apply Reflex/Stealth bonuses or create a Take Cover effect. Use report-only mode for unsupported special rules. Existing stronger circumstance benefits are retained, not downgraded by a weaker geometric result.
 
 ## Behavior
 
