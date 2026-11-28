@@ -1,11 +1,11 @@
 {
   "name": "multi-point-token-vision",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/vision.test.mjs",
-    "check": "node --check scripts/main.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check scripts/main.mjs && node --check scripts/cover.mjs",
     "package": "node scripts/package.mjs"
   },
   "engines": {"node": ">=22"}

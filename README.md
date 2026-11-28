@@ -1,4 +1,4 @@
-# Multi-Point Token Vision 0.1.4
+# Multi-Point Token Vision 0.2.0
 
 Source history and future development: see [VERSION-CONTROL.md](VERSION-CONTROL.md).
 
@@ -23,6 +23,28 @@ Foundry can check for subsequent releases using the manifest URL. Only advance t
 ## Individual settings
 
 The checkbox is `scope: "client"`, `config: true`, Boolean, unrestricted. Its stored key includes the logged-in user's ID. Preferences are separate for different users even on the same browser profile. They are not synced to another browser/device; clearing local site storage resets them. World/module activation remains a GM action, but players need no GM permission to change their own checkbox. Changing the checkbox requires a reload of that client.
+
+## Cover reports on attack rolls
+
+**Calculate cover on attack rolls** is a separate per-player client checkbox, enabled by default. It works independently of Enable Corner Vision and takes effect immediately. Select the actual target before rolling a PF2e Strike or spell attack. The module uses the attacker and target recorded in that roll's PF2e context, not whatever tokens happen to be selected later.
+
+The attacker uses four slightly inset footprint corners. Corners separated from the attacker's center by a sight-blocking wall are omitted. Each accepted attacker corner traces to the target center and four inset footprint corners. The single attacker corner with the highest visible-point count is used; visibility from different corners is never combined.
+
+| Visible target points from the best corner | Report |
+| --- | --- |
+| 5 or 4 | No cover |
+| 3 | Lesser cover |
+| 2 | Cover |
+| 1 | Lesser cover |
+| 0 | Blocked line of sight |
+
+This is the user's custom table, including the intentional one-point lesser-cover result. It is a report, not an automatic PF2e rules adjustment: AC, attack modifiers, degree of success, and conditions remain unchanged. Even blocked line of sight does not cancel a roll.
+
+The check runs synchronously once during `preCreateChatMessage` for a targeted PF2e `attack-roll`. It appends a Five-point cover note to that same message and stores the result in module flags. It adds no separate chat message and inherits the roll's whisper/blind visibility. Opening chat, redrawing a card, moving tokens, and elapsed time trigger no cover calculation. A stored message remains a snapshot; rerolls that update an existing card retain its snapshot. Non-attack checks, damage rolls, attacks without a recorded target, and tokens not present in the viewed scene are skipped. It does not guess the target from current selection or measure inactive scenes.
+
+Each calculation uses at most 20 cover rays plus up to 72 conservative origin-safety checks. Geometry comes from rectangular token footprints, independent of artwork. V13 with Levels uses its collision API and token heights; vanilla v13/v14 use the configured sight backend. Sight-blocking walls (and Levels floors/tiles) are tested, not other creatures or ordinary tile artwork. Transparent/window barriers that do not block sight are not treated as cover. V14 attacks between different core levels report unavailable. Missing geometry/API or no safe attacker corner reports unavailable rather than guessing no cover. The cover feature does not grant sight or reveal otherwise unseen tokens.
+
+**Live cover tests:** Target a creature and roll an attack in an open scene: expect 5/5 and No cover. Place opaque walls so the best single corner sees 4, 3, 2, 1 and 0 target points and verify the table. Confirm points visible from different attacker corners are not merged. Check Large and Tiny tokens, melee and spell attacks, normal/whisper/blind rolls, missing targets, and Levels floors at different elevations. Move a token after rolling: the old note must stay unchanged; a new attack should create a fresh result. Disable the cover checkbox and roll again: expect no cover note. Check that attack totals and AC remain unchanged. These live tests are outstanding; automated tests cover the geometry and message-hook orchestration only.
 
 ## Behavior
 
@@ -101,4 +123,4 @@ Reviewed on 2026-11-28. The Foundry v14 documentation footer identifies **14.370
 
 ## Automated validation
 
-Run `node --test tests/vision.test.mjs` from this module folder with Node 22+. These tests use a source/collection stub and collision fixtures; they verify the module's orchestration, not Foundry rendering, fog persistence or PF2e rules behavior. No Foundry proprietary source is bundled.
+Run `npm test` from this module folder with Node 22+. These tests use source/collection stubs, collision fixtures and attack-message fixtures; they verify orchestration, not Foundry rendering, fog persistence or PF2e rules behavior. No Foundry proprietary source is bundled.

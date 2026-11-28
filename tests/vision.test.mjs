@@ -188,7 +188,8 @@ test("setup exposes a user-qualified client checkbox and handles direct core att
   token.vision.destroy();
   game.user.id = "player-B";
   setup();
-  assert.equal(registrations[1].key, "enabled-player-B");
+  assert.ok(registrations.some(setting => setting.key === "enabled-player-B"));
+  assert.ok(registrations.some(setting => setting.key === "cover-enabled-player-B" && setting.config.default === true));
   for (const key of ["Hooks", "game", "CONFIG", "foundry", "ui", "libWrapper"]) delete globalThis[key];
 });
 }

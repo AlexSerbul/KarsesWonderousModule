@@ -4,6 +4,16 @@
 
 Record subsequent changes here before the next release.
 
+## 0.2.0 — 2026-11-28
+
+- Add five-point cover reports to targeted PF2e attack-roll messages, calculated once at message creation with no timers, movement or render calculations.
+- Use the attacker corner with the highest target-point visibility count, without merging different corners. Check attacker origins against walls.
+- Apply the user-defined table: 4–5 no cover, 3 lesser cover, 2 cover, 1 lesser cover, 0 blocked line of sight.
+- Store a message snapshot and append a report on the original roll; do not modify AC, attack totals or outcomes.
+- Add a separate per-player Calculate cover on attack rolls checkbox, enabled by default.
+- Support native wall backends and Levels collision rays with explicit origin/target heights; report unavailable for unsupported cross-level cases or missing collision data.
+- All 42 automated checks pass. Cover message integration and geometry still need live-world verification.
+
 ## 0.1.4 — 2026-11-28
 
 - Add a targeted v13 / Levels 6.0.21 compatibility adapter: its contextual sight checks now use the accepted corner origin instead of recasting from the observer's center.
