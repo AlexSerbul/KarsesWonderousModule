@@ -1,0 +1,160 @@
+import {MODULE_ID as ID} from "./settings.mjs";
+import {auditSenses, senseDistance, hasDisappearance} from "./stealth-senses.mjs";
+import {degreeOfSuccess} from "./stealth-rules.mjs";
+const get = key => game.settings.get(ID, key);
+const doc = token => token?.document ?? token;
+const has = (actor, slug) => actor?.hasCondition?.(slug) || actor?.statuses?.has?.(slug);
+export function seekAction(context) {
+  if (context?.isReroll || !["perception-check", "skill-check", "check"].includes(context?.type)) return null;
+  const options = new Set(context.options ?? []);
+  return context.kwmSearch || options.has("action:search") ? "search" : options.has("action:seek") || context.action === "seek" ? "seek" : null;
+}
+export function targetPoints(target) {
+  const object = target?.object ?? target, bounds = object?.mechanicalBounds;
+  const center = object?.center;
+  if (!center || !Number.isFinite(center.x) || !Number.isFinite(center.y)) return [];
+  const points = [center];
+  if (bounds && [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite)) {
+    const inset = Math.min(canvas.grid?.size ?? 100, bounds.width, bounds.height) / 2;
+    for (const x of [bounds.x + inset, bounds.x + bounds.width - inset]) for (const y of [bounds.y + inset, bounds.y + bounds.height - inset]) points.push({x, y});
+  }
+  return points;
+}
+export function inSeekArea(target, area) {
+  if (!area) return true;
+  if (area.scene !== doc(target)?.parent?.id) return false;
+  const level = typeof doc(target)?.level === "string" ? doc(target).level : doc(target)?.level?.id;
+  if (area.level && level && level !== area.level) return false;
+  const points = targetPoints(target);
+  if (!points.length || !Number.isFinite(area.x) || !Number.isFinite(area.y) || !(area.radius > 0)) return null;
+  for (const point of points) {
+    const distance = canvas.grid?.measurePath?.([{x: area.x, y: area.y}, point])?.distance;
+    if (!Number.isFinite(distance)) return null;
+    if (distance <= area.radius) return true;
+  }
+  return false;
+}
+async function placeSeekArea(radius) {
+  const scene = canvas.scene;
+  if (!canvas.ready || !scene) return null;
+  ui.notifications.info("Place your Seek burst. Right-click or Escape cancels without rolling.");
+  if (game.release?.generation >= 14) {
+    const region = await canvas.regions.placeRegion({name: "Seek", shapes: [{type: "circle", x: 0, y: 0,
+      radius: radius * canvas.dimensions.distancePixels, gridBased: true}], color: String(game.user.color),
+      levels: canvas.level ? [canvas.level.id] : [], highlightMode: "coverage", displayMeasurements: true,
+      restriction: {enabled: true}}, {create: false});
+    const shape = region?.shapes?.[0];
+    return shape ? {scene: scene.id, x: shape.x, y: shape.y, radius, level: canvas.level?.id ?? null} : null;
+  }
+  // PF2e v13 createPreview returns immediately; the create hook confirms placement.
+  const nonce = foundry.utils.randomID();
+  return new Promise(resolve => {
+    let done = false;
+    const initial = canvas.activeLayer;
+    const finish = area => {
+      if (done) return; done = true;
+      Hooks.off("createMeasuredTemplate", placed); Hooks.off("canvasTearDown", cancel);
+      canvas.stage.off("rightdown", cancel); document.removeEventListener("keydown", key);
+      if (!area) canvas.templates.clearPreviewContainer();
+      initial?.activate?.(); resolve(area);
+    };
+    const cancel = () => finish(null), key = event => {if (event.key === "Escape") cancel();};
+    const placed = template => {
+      if (template.getFlag(ID, "seekNonce") !== nonce) return;
+      finish({scene: scene.id, x: template.x, y: template.y, radius: template.distance, level: null});
+      template.delete().catch(error => console.warn(ID + " | Remove temporary Seek template manually", error));
+    };
+    Hooks.on("createMeasuredTemplate", placed); Hooks.on("canvasTearDown", cancel);
+    canvas.templates.createPreview({t: "circle", user: game.user.id, distance: radius, fillColor: String(game.user.color),
+      flags: {[ID]: {seekNonce: nonce}, pf2e: {areaShape: "burst"}}}).then(() => {
+      if (done) return;
+      canvas.stage.on("rightdown", cancel); document.addEventListener("keydown", key);
+    }).catch(error => {console.error(error); cancel();});
+  });
+}
+function soundReach(seeker, target, distance) {
+  const modes = Object.entries(doc(seeker)?.detectionModes ?? []);
+  const mode = modes.find(([key, value]) => (value.id ?? key) === "hearing" && value.enabled)?.[1];
+  if (has(seeker.actor, "deafened") || target.actor?.emitsSound === false || !mode) return false;
+  if (Number.isFinite(mode.range) && distance !== null && distance > mode.range) return false;
+  if (distance === null && Number.isFinite(mode.range)) return null;
+  const source = seeker.object?.vision, backend = globalThis.CONFIG?.Canvas?.polygonBackends?.sound;
+  if (!source?.origin || !backend?.testCollision || !targetPoints(target).length) return null;
+  try {return targetPoints(target).some(point => backend.testCollision(source.origin, point,
+    {type: "sound", mode: "any", source, useThreshold: true,
+      wallDirectionMode: globalThis.foundry?.canvas?.geometry?.PointSourcePolygon?.WALL_DIRECTION_MODES?.REVERSED}) === false);
+  } catch {return null;}
+}
+/** Query native visual modes against locations, so a target's Hidden condition cannot veto the Seek itself. */
+export function seekReach(seeker, target) {
+  seeker = doc(seeker); target = doc(target);
+  const reasons = [], senses = get("stealthSenseReview") === false ? [] : auditSenses(seeker, target, {assumeEnvironment: get("stealthSenseEnvironment") === "assume"});
+  let sight = false, sightKnown = has(seeker.actor, "blinded") || (seeker.actor?.perception?.hasVision ?? seeker.actor?.system?.perception?.vision) === false;
+  if (!sightKnown && seeker.object?.vision) {
+    const configured = Object.entries(seeker.detectionModes ?? []).filter(([key, mode]) => mode.enabled && ["basicSight", "lightPerception"].includes(mode.id ?? key));
+    const sources = [seeker.object.vision, ...(seeker.object.vision._mpvChildren ?? [])];
+    for (const source of sources) for (const [key, mode] of configured) {
+      try {
+        const detector = CONFIG.Canvas.detectionModes[mode.id ?? key];
+        if (!detector?.testVisibility) continue;
+        const elevation = target.object?.losHeight ?? target.elevation ?? 0;
+        const tests = targetPoints(target).map(point => ({point: {...point, z: elevation}, elevation, level: target.level, los: new Map()}));
+        if (!tests.length) continue;
+        const levels = game.release?.generation === 13 && game.modules.get("levels")?.active ? CONFIG.Levels : null;
+        const previous = levels?.visibilityTestObject;
+        let visible;
+        try {if (levels) levels.visibilityTestObject = target.object; visible = detector.testVisibility(source, mode, {object: null, tests});}
+        finally {if (levels) levels.visibilityTestObject = previous;}
+        sightKnown = true; if (visible) sight = true;
+      } catch { /* Missing/uninitialized native source remains a review case. */ }
+    }
+  }
+  const available = senses.filter(s => s.inRange === true && s.applicable === true && !s.uncertain);
+  const uncertain = senses.filter(s => s.inRange !== false && (s.applicable !== false || s.suppressedBy) && s.uncertain);
+  const hearing = soundReach(seeker, target, senseDistance(seeker.object, target.object));
+  const precise = available.some(s => s.acuity === "precise");
+  const imprecise = available.some(s => s.acuity === "imprecise") || senses.some(s => s.seekPossible) || hearing === true;
+  const vague = available.some(s => s.acuity === "vague");
+  if (!sightKnown) reasons.push("Native visual reach unavailable");
+  if (hearing === null) reasons.push("Native hearing reach unavailable");
+  for (const sense of uncertain) reasons.push(...sense.reasons.map(reason => sense.label + ": " + reason));
+  const invisible = has(target.actor, "invisible") || hasDisappearance(target.actor);
+  const seesInvisible = (seeker.actor?.perception?.senses?.has?.("see-invisibility")
+    || seeker.actor?.system?.perception?.senses?.some(s => s.type === "see-invisibility")) && !has(seeker.actor, "blinded");
+  const canObserve = precise || sight && !invisible;
+  const ceiling = canObserve ? has(target.actor, "concealed") && !precise ? "concealed" : "observed" : sight && invisible && seesInvisible ? "concealed"
+    : sight || imprecise ? "hidden" : vague ? "undetected" : null;
+  // A confirmed sense is sufficient to attempt Seek; unknown stronger senses matter only for the resulting ceiling.
+  return {reachable: ceiling !== null ? true : reasons.length ? null : false, ceiling, senses, reasons,
+    review: !canObserve && uncertain.some(s => !s.acuity || s.acuity === "precise") || ceiling === null && reasons.length > 0 || !canObserve && !sightKnown};
+}
+export function resolveSeek({previous, current = previous, total, dc, natural, ceiling, issues = []}) {
+  const degree = Number.isFinite(total) && Number.isFinite(dc) ? degreeOfSuccess(total, dc, natural) : undefined;
+  if (issues.length || degree === undefined || !ceiling) return {state: current, degree, status: "review", reasons: issues};
+  if (degree < 2) return {state: current, degree, status: "resolved"};
+  let state = degree === 3 || ["hidden", "concealed"].includes(previous) ? "observed" : "hidden";
+  const ranks = {observed: 0, concealed: 1, hidden: 2, undetected: 3, unnoticed: 4};
+  if (ranks[state] < ranks[ceiling]) state = ceiling;
+  // A weaker sense can never make an already better-known target harder to perceive.
+  if (ranks[state] > ranks[current]) state = current;
+  return {state, degree, status: "resolved"};
+}
+export async function prepareSeekRoll(context) {
+  const action = seekAction(context);
+  if (!action || get("seekEnabled") === false) return context;
+  const seeker = doc(context.origin?.token ?? context.token);
+  if (!seeker?.actor || seeker.parent?.id !== canvas.scene?.id) {ui.notifications.warn("Select the seeker's token on this scene before rolling."); return null;}
+  let area = null;
+  if (action === "seek" && get("seekMode") !== "relaxed") {
+    area = await placeSeekArea(Number(get("seekBurstRadius")) || 30);
+    if (!area) return null;
+  } else if (action === "search") {
+    const center = seeker.object?.center;
+    if (!center) return null;
+    area = {scene: seeker.parent.id, ...center, radius: Number(get("searchRadius")) || 30};
+  }
+  const reach = {};
+  for (const target of seeker.parent.tokens) if (target.id !== seeker.id && target.actor && inSeekArea(target, area) !== false) reach[target.id] = seekReach(seeker, target);
+  return {...context, kwmSeekArea: area, kwmSeekReach: reach, kwmSeekSubject: seeker.uuid, kwmDetectionAction: action,
+    rollMode: "blindroll", messageMode: "blind"};
+}

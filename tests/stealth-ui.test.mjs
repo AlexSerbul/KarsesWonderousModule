@@ -129,3 +129,11 @@ test("unnoticed supplies Undetected for native automations; observed removes onl
   assert.equal(targetConditionOptions(["target:condition:hidden"], "observed").size, 0);
   assert.equal(targetConditionOptions(["target:condition:hidden"], "observed", {external: true}).has("target:condition:hidden"), true);
 });
+
+
+test("GM review cards retain the check total, DC, numeric degree, state, and range evidence", () => {
+  const html = chatReportHTML({name: "PC"}, "seek", 28, [{observer: "guard", name: "Guard", dcLabel: "Stealth DC", total: 28, dc: 20,
+    degree: 2, state: "undetected", status: "review", reasons: ["Confirm surface"],
+    senses: [{label: "tremorsense", acuity: "imprecise", distance: 20, range: 30, inRange: true}]}]);
+  for (const text of ["Check 28 vs DC 20", "Success", "margin +8", "GM review required", "Stealth DC 20", "tremorsense", "20 / 30", "in range"]) assert.ok(html.includes(text), text);
+});

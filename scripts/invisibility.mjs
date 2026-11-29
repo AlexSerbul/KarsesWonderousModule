@@ -15,6 +15,17 @@ export function invisibilityEffect(rank = 2) {
     flags: {[ID]: {invisibilitySpell: {rank, endsOnHostileAction: !heightened}}}};
 }
 
+export function disappearanceEffect(rank = 8) {
+  const data = invisibilityEffect(rank);
+  data.name = "Spell Effect: Disappearance"; data.img = "systems/pf2e/icons/spells/disapperance.webp";
+  data.system.slug = "kwm-disappearance";
+  data.system.duration.value = 10;
+  data.system.description.value = "<p>Grants native Invisible against all precise senses. Seek can still locate signs of the creature. See the Unseen remains a visual exception; Truesight counteract results require GM adjudication. Lasts 10 minutes and persists through hostile actions. Removing or expiring this effect removes its granted condition.</p>";
+  data.flags[ID].disappearanceSpell = true;
+  data.flags[ID].invisibilitySpell = {spell: "disappearance", rank, endsOnHostileAction: false};
+  return data;
+}
+
 export async function endHostileInvisibility(actor) {
   const ids = (actor?.itemTypes?.effect ?? []).filter(item => active(item) && managed(item).endsOnHostileAction).map(item => item.id);
   if (ids.length) await actor.deleteEmbeddedDocuments("Item", ids);
@@ -22,11 +33,11 @@ export async function endHostileInvisibility(actor) {
 
 export function installInvisibility() {
   const authority = () => game.user.isGM && game.users.activeGM?.id === game.user.id;
-  const spellCast = message => message.item?.type === "spell" && message.item.slug === "invisibility"
+  const spellCast = message => message.item?.type === "spell" && ["invisibility", "disappearance"].includes(message.item.slug)
     && !(message.rolls?.length) && (!message.flags?.pf2e?.context?.type || message.flags.pf2e.context.type === "spell-cast");
   Hooks.on("preCreateChatMessage", message => {
     if (!game.settings.get(ID, "stealthEnabled") || !spellCast(message)) return;
-    if (!game.users.activeGM) ui.notifications.warn("Invisibility automation needs an active GM.");
+    if (!game.users.activeGM) ui.notifications.warn("Invisibility/Disappearance automation needs an active GM.");
     // Snapshot on the casting client: the GM's own current targets are irrelevant.
     message.updateSource({["flags." + ID + ".invisibilityCastTargets"]:
       Array.from(game.user.targets ?? []).map(token => (token.document ?? token).uuid)});
@@ -37,18 +48,18 @@ export function installInvisibility() {
       if (message.getFlag(ID, "invisibilityCastProcessed")) return;
       const targets = message.getFlag(ID, "invisibilityCastTargets") ?? [];
       if (targets.length !== 1) {
-        ui.notifications.warn("Karses Wonderful Module: target exactly one creature before casting Invisibility. No effect was applied.");
+        ui.notifications.warn("Karses Wonderful Module: target exactly one creature before casting Invisibility or Disappearance. No effect was applied.");
         return;
       }
       const target = await fromUuid(targets[0]);
       if (!target?.actor?.isOfType?.("creature")) return;
       const rank = Number(message.flags?.pf2e?.origin?.castRank ?? message.item.rank ?? 2);
-      if (!Number.isInteger(rank) || rank < 2 || rank > 10) return;
+      if (!Number.isInteger(rank) || rank < (message.item.slug === "disappearance" ? 8 : 2) || rank > 10) return;
       const source = message.uuid ?? message.id;
       if ((target.actor.itemTypes?.effect ?? []).some(item => managed(item)?.source === source)) {
         await message.setFlag(ID, "invisibilityCastProcessed", true); return;
       }
-      const effect = invisibilityEffect(rank);
+      const effect = message.item.slug === "disappearance" ? disappearanceEffect(rank) : invisibilityEffect(rank);
       effect.flags[ID].invisibilitySpell.source = message.uuid ?? message.id;
       await target.actor.createEmbeddedDocuments("Item", [effect]);
       await message.setFlag(ID, "invisibilityCastProcessed", true);

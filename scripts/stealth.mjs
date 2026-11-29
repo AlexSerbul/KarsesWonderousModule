@@ -1,3 +1,6 @@
+import {prepareSeekRoll, seekAction} from "./seek.mjs";
+import {installDetectionTools} from "./detection-tools.mjs";
+import {auditSenses, preparedSenses, formatSense, senseDistance, hasDisappearance} from "./stealth-senses.mjs";
 import {installInvisibility, endHostileInvisibility} from "./invisibility.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
 import {DETECTION_STATES, isUnseen, stealthAction, observerStealthTotal, resolveStealth, stealthAttackDC} from "./stealth-rules.mjs";
@@ -8,13 +11,10 @@ const get = key => game.settings.get(ID, key);
 const stateData = token => token?.document?.getFlag(ID, "stealth") ?? token?.getFlag?.(ID, "stealth") ?? {};
 const documentOf = token => token?.document ?? token;
 const has = (actor, slug) => !!actor?.hasCondition?.(slug) || !!actor?.statuses?.has?.(slug);
-export function preparedSenses(actor) {
-  return Array.from(actor?.perception?.senses?.values?.() ?? actor?.system?.perception?.senses ?? []);
-}
 export function seesInvisible(observer, subject) {
   observer = documentOf(observer); subject = documentOf(subject);
-  if (has(observer?.actor, "blinded") || observer?.actor?.perception?.hasVision === false) return false;
-  const distance = observer?.object?.distanceTo?.(subject?.object);
+  if (has(observer?.actor, "blinded") || (observer?.actor?.perception?.hasVision ?? observer?.actor?.system?.perception?.vision) === false) return false;
+  const distance = senseDistance(observer?.object, subject?.object);
   const inRange = range => !Number.isFinite(range) || range <= 0 || Number.isFinite(distance) && distance <= range;
   if (preparedSenses(observer?.actor).some(sense => sense.type === "see-invisibility" && inRange(sense.range))) return true;
   const modes = observer?.detectionModes ?? [];
@@ -22,14 +22,29 @@ export function seesInvisible(observer, subject) {
     && (mode.range === Infinity || Number.isFinite(distance) && Number.isFinite(mode.range) && distance <= mode.range));
 }
 function visibilityFloor(state, subject, observer) {
-  if (["observed", "concealed"].includes(state) && has(subject?.actor, "invisible")) return seesInvisible(observer, subject) ? "concealed" : "hidden";
-  return state;
+  if (!["observed", "concealed"].includes(state)) return state;
+  const invisible = has(subject?.actor, "invisible") || hasDisappearance(subject?.actor);
+  const noVision = has(observer?.actor, "blinded") || (observer?.actor?.perception?.hasVision ?? observer?.actor?.system?.perception?.vision) === false;
+  if (!invisible && !noVision) return state;
+  const senses = get("stealthSenseReview") ? sensesFor(observer, subject) : [];
+  const usable = senses.filter(sense => sense.inRange === true && sense.applicable === true && !sense.uncertain);
+  if (usable.some(sense => sense.acuity === "precise")) return state;
+  if (invisible && seesInvisible(observer, subject)) return "concealed";
+  return !has(observer?.actor, "deafened") || usable.some(sense => sense.acuity === "imprecise") ? "hidden" : "undetected";
 }
 const feats = actor => new Set((actor?.itemTypes?.feat ?? []).map(item => item.slug ?? item.system?.slug));
 const ability = (actor, slug) => feats(actor).has(slug) || Array.from(actor?.items ?? []).some(item => item.slug === slug);
 const levelOf = actor => actor?.level ?? actor?.system?.details?.level?.value;
-function effectiveState(state, subject, observer) {
-  state = visibilityFloor(state, subject, observer);
+function visibilityKey(subject, observer) {
+  const actor = subject?.actor;
+  const effects = (actor?.itemTypes?.effect ?? []).filter(item => !item.isExpired && (item.getFlag?.(ID, "invisibilitySpell")
+    || /disappearance/.test(item.slug ?? item.system?.slug ?? ""))).map(item => item.id).sort();
+  const conditions = (actor?.itemTypes?.condition ?? []).filter(item => item.slug === "invisible").map(item => item.id).sort();
+  return JSON.stringify([!!has(actor, "invisible"), hasDisappearance(actor), effects, conditions,
+    !!has(observer?.actor, "blinded"), preparedSenses(observer?.actor).map(sense => [sense.type, sense.acuity, sense.range])]);
+}
+function effectiveState(state, subject, observer, {ignoreVisibility = false} = {}) {
+  if (!ignoreVisibility) state = visibilityFloor(state, subject, observer);
   if (["undetected", "unnoticed"].includes(state) && ability(observer?.actor, "blind-fight")
     && Number.isFinite(levelOf(subject?.actor)) && levelOf(subject.actor) <= levelOf(observer.actor)) {
     const distance = (observer.object ?? observer)?.distanceTo?.(subject.object ?? subject);
@@ -55,7 +70,7 @@ const assessmentKey = subject => `${subject.parent.id}:${subject.id}`;
 const actionDescriptions = new WeakMap();
 
 async function nativeActionDescription(action) {
-  const ids = {hide: "XMcnh4cSI32tljXa", sneak: "VMozDqMMuK5kpoX4", "avoid-notice": "IE2nThCmoyhQA0Jn"};
+  const ids = {seek: "BlAOM2X92SI6HMtJ", search: "TiNDYUGlMmxzxBYU", hide: "XMcnh4cSI32tljXa", sneak: "VMozDqMMuK5kpoX4", "avoid-notice": "IE2nThCmoyhQA0Jn"};
   const pack = game.packs?.get("pf2e.actionspf2e");
   if (!pack?.getDocument || !Object.hasOwn(ids, action)) return "";
   if (!actionDescriptions.has(pack)) actionDescriptions.set(pack, new Map());
@@ -96,7 +111,9 @@ function baseDetectionState(subject, observer) {
 }
 export function detectionState(subject, observer) {
   subject = documentOf(subject); observer = documentOf(observer);
-  return effectiveState(baseDetectionState(subject, observer), subject, observer);
+  const entry = stateData(subject).observers?.[observer?.id];
+  const ignoreVisibility = entry?.manualVisibility && entry.visibilityKey === visibilityKey(subject, observer);
+  return effectiveState(baseDetectionState(subject, observer), subject, observer, {ignoreVisibility});
 }
 
 export function naturalResult(roll) {
@@ -107,12 +124,7 @@ export function naturalResult(roll) {
 }
 
 export function sensesFor(observer, subject) {
-  const senses = preparedSenses(observer.actor);
-  if (ability(observer.actor, "true-perception")) senses.push({type: "truesight", acuity: "precise"});
-  const distance = observer.object?.distanceTo?.(subject.object);
-  return senses.filter(sense => !["darkvision", "greater-darkvision", "low-light-vision", "see-invisibility"].includes(sense.type))
-    .map(sense => ({...sense, label: sense.type, uncertain: sense.type !== "scent",
-      inRange: Number.isFinite(distance) && Number.isFinite(sense.range) && sense.range > 0 ? distance <= sense.range : true}));
+  return auditSenses(observer, subject, {assumeEnvironment: get("stealthSenseEnvironment") === "assume"});
 }
 
 function perceptionDC(observer, subject) {
@@ -173,14 +185,16 @@ export function refreshStealth() {
   return queue;
 }
 
-export async function setDetection(subject, observer, state) {
+export async function setDetection(subject, observer, state, {manual = true, source = null} = {}) {
   if (!game.user.isGM) throw new Error("Only a GM may change detection");
   subject = documentOf(subject); observer = documentOf(observer);
   if (!DETECTION_STATES.includes(state) || subject?.parent?.id !== observer?.parent?.id || subject.id === observer.id) {
     throw new Error("Choose two different tokens in the same scene and a valid detection state");
   }
   const current = stateData(subject);
-  const observers = {...current.observers, [observer.id]: {state, manual: true}};
+  const observers = {...current.observers, [observer.id]: {state, manual, source,
+    manualVisibility: manual && ["observed", "concealed"].includes(state) && (has(subject.actor, "invisible") || hasDisappearance(subject.actor) || has(observer.actor, "blinded")),
+    visibilityKey: manual ? visibilityKey(subject, observer) : null}};
   await subject.setFlag(ID, "stealth", {...current,
     active: current.active === true || Object.values(observers).some(entry => isUnseen(entry.state)), observers});
   await syncEffect(subject);
@@ -318,19 +332,38 @@ async function processStealth(message, calculateCover, {subject: selected, reche
     const senses = get("stealthSenseReview") ? sensesFor(observer, subject) : [];
     // Foil Senses confirms precautions, while the physical applicability of each special sense still needs review.
     if (abilities.has("foil-senses")) notes.push("Foil Senses: precautions taken; no automatic success");
+    for (const sense of senses) notes.push(formatSense(sense));
+    if (get("stealthSensePrecautions") === "assume") notes.push("GM setting: appropriate special-sense precautions assumed");
+    if (senses.some(sense => sense.environmentAssumed && sense.inRange !== false && sense.applicable !== false)) notes.push("GM setting: special-sense environmental requirements assumed");
     if (has(observer.actor, "unconscious") || has(observer.actor, "dead")) issues.push("Incapacitated observer: GM adjudicates awareness");
     if (Object.keys(current.observers ?? {}).length && current.observers[observer.id]?.review) notes.push("Previous detection was awaiting GM review");
     const noCover = !["standard", "greater", "blocked"].includes(cover);
-    if (checksCover && noCover && abilities.has("camouflage")) issues.push("Camouflage: confirm natural terrain and choose the appropriate state");
+    if (checksCover && noCover && abilities.has("camouflage") && !["legendary-sneak", "very-very-sneaky"].some(slug => abilities.has(slug))
+      && !has(subject.actor, "concealed") && !has(subject.actor, "invisible")) issues.push("Camouflage: confirm natural terrain and choose the appropriate state");
     if (abilities.has("shadow-mark") && ["sneak", "avoid-notice"].includes(action)) notes.push("Shadow Mark: GM verifies any applicable target-specific Perception DC penalty");
+    if (get("stealthSenseReview") && String(observer.actor?.perception?.details ?? observer.actor?.system?.perception?.details ?? "").trim()) {
+      issues.push("Unstructured special-sense details require GM confirmation");
+    }
+    if (has(observer.actor, "blinded") && senses.some(sense => sense.acuity === "precise" && sense.inRange === true && sense.applicable === true)) {
+      issues.push("Blinded: GM confirms whether the native Perception penalty applies with this other precise sense");
+    }
     const result = resolveStealth({action, previous, total: adjusted.total, dc, natural, cover,
-      concealed: has(subject.actor, "concealed") || has(subject.actor, "invisible") && seesInvisible(observer, subject),
-      invisible: has(subject.actor, "invisible") && !seesInvisible(observer, subject),
+      concealed: has(subject.actor, "concealed") || has(observer.actor, "blinded")
+        || (observer.actor?.perception?.hasVision ?? observer.actor?.system?.perception?.vision) === false
+        || has(subject.actor, "invisible") && seesInvisible(observer, subject),
+      invisible: (has(subject.actor, "invisible") || hasDisappearance(subject.actor)) && !seesInvisible(observer, subject),
       legendarySneak: abilities.has("legendary-sneak") || abilities.has("very-very-sneaky"), foilSenses: abilities.has("foil-senses"),
-      specialSenses: senses, issues});
+      specialSenses: senses, precautions: get("stealthSensePrecautions") === "assume",
+      preciseSense: senses.some(sense => sense.acuity === "precise" && sense.inRange === true && sense.applicable === true && !sense.uncertain), issues});
     result.state = effectiveState(result.state, subject, observer);
+    const visualBlocked = has(observer.actor, "blinded")
+      || (observer.actor?.perception?.hasVision ?? observer.actor?.system?.perception?.vision) === false
+      || has(subject.actor, "invisible") && !seesInvisible(observer, subject);
+    const usableSenses = senses.filter(sense => sense.inRange === true && sense.applicable === true && !sense.uncertain);
+    if (result.status === "resolved" && result.state === "hidden" && visualBlocked && has(observer.actor, "deafened")
+      && !usableSenses.some(sense => ["precise", "imprecise"].includes(sense.acuity))) result.state = "undetected";
     rows.push({...result, observer: observer.id, name: observer.name, previous: baseline, cover, dc: dc ?? "?",
-      total: adjusted.total, coverBonus: adjusted.coverBonus, reasons: [...(result.reasons ?? []), ...notes]});
+      total: adjusted.total, senses, coverBonus: adjusted.coverBonus, reasons: [...(result.reasons ?? []), ...notes]});
   }
   const observers = {};
   for (const row of rows) {
@@ -338,7 +371,7 @@ async function processStealth(message, calculateCover, {subject: selected, reche
     const retained = detectionState(subject, scene.tokens.get(row.observer));
     observers[row.observer] = {state: apply ? row.state : retained, review: !apply};
     if (!apply) {
-      row.proposed = row.state; row.state = retained; row.review = true;
+      row.proposed = row.proposedState ?? row.state; row.state = retained; row.review = true;
       row.reasons = [...(row.reasons ?? []), `State unchanged pending GM review${row.status === "resolved" ? `; proposed ${row.proposed}` : ""}`];
     }
   }
@@ -392,6 +425,12 @@ async function updateDetection(subject, calculateCover) {
 export function wrapStealthRoll(original) {
   return async function (check, context = {}, ...args) {
     if (!get("stealthEnabled")) return original.call(this, check, context, ...args);
+    const detection = seekAction(context);
+    if (detection && get("seekEnabled") !== false) {
+      if (!game.users.activeGM) ui.notifications.warn("Seek/Search automation needs an active GM.");
+      const prepared = await prepareSeekRoll(context);
+      return prepared ? original.call(this, check, prepared, ...args) : null;
+    }
     const action = stealthAction(context);
     if (action) {
       if (!game.users.activeGM) ui.notifications.warn("Stealth needs an active GM to resolve observer results.");
@@ -482,6 +521,13 @@ export function installStealth({calculateCover}) {
         if (!Array.from(scene.tokens).some(token => token.actor === actor || token.actor?.uuid === actor?.uuid)) continue;
         for (const token of scene.tokens) {
           if (!creature(token.actor)) continue;
+          const current = stateData(token), observers = {...current.observers};
+          let changed = false;
+          for (const [id, entry] of Object.entries(observers)) if (entry.manualVisibility
+            && entry.visibilityKey !== visibilityKey(token, scene.tokens.get(id))) {
+            observers[id] = {...entry, manualVisibility: false}; changed = true;
+          }
+          if (changed) await token.setFlag(ID, "stealth", {...current, observers});
           await syncEffect(token);
           refreshManagementDialog(token);
         }
@@ -567,4 +613,26 @@ export function installStealth({calculateCover}) {
     }
   });
   installInvisibility();
+  installDetectionTools({stateOf: detectionState, applyState: (subject, observer, state) => setDetection(subject, observer, state, {manual: false, source: "seek"}), refresh: refreshStealth,
+    describe: nativeActionDescription, naturalResult, recheckScene: () => enqueue(async () => {
+      if (!game.user.isGM || !canvas.ready || !get("stealthEnabled")) return;
+      const tokens = Array.from(canvas.scene.tokens), counts = new Map();
+      for (const token of tokens) if (token.actor) counts.set(token.actor.uuid, (counts.get(token.actor.uuid) ?? 0) + 1);
+      for (const token of tokens) {
+        if (!creature(token.actor)) continue;
+        const data = stateData(token), markers = token.actor.itemTypes?.effect ?? [];
+        const active = data.active === true || data.active !== false && (data.report || markers.some(item => item.getFlag?.(ID, "stealthToken")));
+        if (!active) continue;
+        if (counts.get(token.actor.uuid) > 1) {ui.notifications.warn("Multiple linked copies of " + token.name + ": update their stealth individually."); continue;}
+        const message = savedRoll(token);
+        if (message) {
+          const protectedStates = Object.fromEntries(Object.entries(data.observers ?? {}).filter(([, entry]) => entry.manual || entry.source === "seek"));
+          await processStealth(message, calculateCover, {subject: token, recheck: true});
+          if (Object.keys(protectedStates).length) {
+            const updated = stateData(token);
+            await token.setFlag(ID, "stealth", {...updated, observers: {...updated.observers, ...protectedStates}});
+          }
+        }
+      }
+    })});
 }

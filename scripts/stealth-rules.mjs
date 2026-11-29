@@ -42,15 +42,22 @@ export function observerStealthTotal(total, modifiers, cover, action, maintained
 /** Unknown situational prerequisites request GM review rather than inventing a result. */
 export function resolveStealth({action, previous = "observed", total, dc, natural, cover = "none",
   concealed = false, legendarySneak = false, invisible = false, specialSenses = [], foilSenses = false,
-  precautions = false, issues = []}) {
+  precautions = false, preciseSense = false, issues = []}) {
   if (!["hide", "sneak", "avoid-notice"].includes(action) || !DETECTION_STATES.includes(previous)) throw new Error("Invalid stealth state");
   const review = [...issues];
-  const senses = specialSenses.filter(sense => sense.inRange !== false && sense.acuity !== "vague");
-  if (senses.length && !foilSenses && !precautions) {
+  const senses = specialSenses.filter(sense => sense.inRange !== false && sense.applicable !== false && sense.acuity !== "vague");
+  if (senses.some(sense => sense.requiresPrecautions !== false) && !foilSenses && !precautions) {
     review.push(`Precautions against special senses need confirmation: ${senses.map(s => s.label ?? s.type).join(", ")}`);
   }
-  if (senses.some(sense => sense.uncertain)) review.push("Special-sense applicability needs GM confirmation");
-  if (review.length) return {state: previous, status: "review", reasons: [...new Set(review)]};
+  for (const sense of senses.filter(sense => sense.uncertain)) {
+    review.push(...(sense.reasons?.length ? sense.reasons.map(reason => (sense.label ?? sense.type) + ": " + reason) : ["Special-sense applicability needs GM confirmation"]));
+  }
+  if (review.length) {
+    const degree = Number.isFinite(total) && Number.isFinite(dc) ? degreeOfSuccess(total, dc, natural) : undefined;
+    const proposed = degree === undefined ? {state: previous} : resolveStealth({action, previous, total, dc, natural, cover, concealed, legendarySneak,
+      invisible, preciseSense, specialSenses: [], issues: []});
+    return {state: previous, proposedState: proposed.state, degree, status: "review", reasons: [...new Set(review)]};
+  }
   if (action === "sneak" && !isUnseen(previous)) {
     return {state: "observed", status: "resolved", reason: "Sneak requires being hidden or undetected at its start"};
   }
@@ -64,7 +71,7 @@ export function resolveStealth({action, previous = "observed", total, dc, natura
       status: "resolved", degree};
   }
   const state = degree >= 2 ? (previous === "unnoticed" ? "unnoticed" : "undetected")
-    : degree === 1 || invisible ? "hidden" : "observed";
+    : degree === 1 || invisible && !preciseSense ? "hidden" : "observed";
   return {state, status: "resolved", degree};
 }
 

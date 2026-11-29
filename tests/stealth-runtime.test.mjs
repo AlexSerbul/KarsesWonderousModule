@@ -679,3 +679,130 @@ test("Invisibility never guesses a target or applies an attack-roll card as a ne
   await f.hooks.get("createChatMessage")[1](message);
   assert.equal(f.first.actor.itemTypes.effect.length, 0);
 });
+
+
+function detectionFixture() {
+  const f = fixture();
+  Object.assign(f.settings, {seekEnabled: true, searchEnabled: true, seekMode: "relaxed", seekBurstRadius: 30, searchRadius: 30});
+  canvas.grid = {size: 100, distance: 5, measurePath: ([a, b]) => ({distance: Math.hypot(b.x - a.x, b.y - a.y) / 20})};
+  canvas.tokens = {placeables: f.scene.tokens.map(token => token.object)};
+  for (const [index, token] of f.scene.tokens.entries()) {
+    token.object.center = {x: index * 100, y: 0};
+    token.object.vision = {object: token.object, origin: token.object.center};
+    token.detectionModes = [{id: "basicSight", enabled: true, range: 120}];
+  }
+  const roll = (action, total) => {
+    const message = f.rollMessage(action, total);
+    message.flags.pf2e.context = {type: "perception-check", options: ["action:" + action], kwmSeekSubject: f.subject.uuid};
+    return message;
+  };
+  return {...f, roll};
+}
+
+test("Seek uses native Stealth DC and one original blind card, revealing only to the seeker", async () => {
+  const f = detectionFixture();
+  await f.first.setFlag(ID, "stealth", {active: true, observers: {[f.subject.id]: {state: "hidden"}, [f.second.id]: {state: "hidden"}}});
+  installStealth({calculateCover: () => {throw Error("Seek never recalculates attack cover");}});
+  const message = f.roll("seek", 25), roll = message.rolls[0], content = message.content;
+  await f.hooks.get("createChatMessage")[2](message);
+  assert.equal(detectionState(f.first, f.subject), "observed");
+  assert.equal(detectionState(f.first, f.second), "hidden");
+  assert.equal(message.getFlag(ID, "seekReport").rows[0].dc, 20);
+  assert.equal(message.getFlag(ID, "seekReport").rows[0].degree, 2);
+  assert.equal(message.rolls[0], roll); assert.equal(message.content, content);
+  assert.equal(message.blind, true); assert.deepEqual(message.whisper, ["gm"]);
+  assert.equal(f.newMessages.length, 0);
+});
+
+test("Search Update and the GM scene button reuse the saved roll without repeatedly improving awareness", async () => {
+  const f = detectionFixture();
+  await f.first.setFlag(ID, "stealth", {active: true, observers: {[f.subject.id]: {state: "undetected"}}});
+  installStealth({calculateCover: () => {throw Error("No cover from Search");}});
+  const message = f.roll("search", 25), roll = message.rolls[0];
+  await f.hooks.get("createChatMessage")[2](message);
+  assert.equal(detectionState(f.first, f.subject), "hidden");
+  await game.modules.get(ID).api.updateSearch(f.subject);
+  await game.modules.get(ID).api.updateScene();
+  assert.equal(detectionState(f.first, f.subject), "hidden", "Repeating Update is not a second Seek success");
+  assert.equal(message.rolls[0], roll); assert.equal(f.newMessages.length, 0);
+  assert.equal(message.getFlag(ID, "seekAssessments")["scene:PC"].rows[0].previous, "undetected");
+  assert.equal(f.hooks.has("preUpdateToken"), false);
+});
+
+test("Strict Seek area limits checks and Search Update uses the current scene position", async () => {
+  const f = detectionFixture(); f.settings.seekMode = "strict";
+  for (const target of [f.first, f.second]) await target.setFlag(ID, "stealth", {active: true, observers: {[f.subject.id]: {state: "hidden"}}});
+  installStealth({calculateCover: () => ({})});
+  const message = f.roll("seek", 40);
+  message.flags.pf2e.context.kwmSeekArea = {scene: "scene", x: 100, y: 0, radius: 2};
+  await f.hooks.get("createChatMessage")[2](message);
+  assert.equal(detectionState(f.first, f.subject), "observed"); assert.equal(detectionState(f.second, f.subject), "hidden");
+  assert.equal(message.getFlag(ID, "seekReport").rows.length, 1);
+});
+
+test("GM-only scene control is registered for records/legacy arrays and cannot run as a player", async () => {
+  const f = detectionFixture(); installStealth({calculateCover: () => ({})});
+  const controls = {tokens: {tools: {}}}; f.hooks.get("getSceneControlButtons")[0](controls);
+  assert.equal(controls.tokens.tools["kwm-update-stealth"].title, "Update Stealth System");
+  assert.equal(controls.tokens.tools["kwm-update-stealth"].button, true);
+  const legacy = [{name: "token", tools: []}]; f.hooks.get("getSceneControlButtons")[0](legacy);
+  assert.equal(legacy[0].tools.length, 1);
+  game.user = {id: "player", isGM: false}; const player = {tokens: {tools: {}}};
+  f.hooks.get("getSceneControlButtons")[0](player); assert.deepEqual(player.tokens.tools, {});
+  assert.equal(await game.modules.get(ID).api.updateScene(), undefined);
+  assert.equal(f.newMessages.length, 0);
+});
+
+test("manual GM visibility rulings can resolve counteract review but expire when the status/sense context changes", async () => {
+  const f = fixture(); installStealth({calculateCover: () => ({})});
+  await game.modules.get(ID).api.setDetection(f.subject, f.first, "observed");
+  f.subject.actor.statuses = new Set(["invisible"]);
+  assert.equal(detectionState(f.subject, f.first), "hidden", "An old Observed override cannot defeat newly applied invisibility");
+  await game.modules.get(ID).api.setDetection(f.subject, f.first, "observed");
+  assert.equal(detectionState(f.subject, f.first), "observed", "A deliberate current GM counteract ruling applies");
+  f.subject.actor.statuses.clear(); await f.hooks.get("updateActor")[0](f.subject.actor, {});
+  f.subject.actor.statuses.add("invisible");
+  assert.equal(detectionState(f.subject, f.first), "hidden", "The old ruling does not resurrect on a later casting");
+});
+
+for (const rank of [8, 9, 10]) test("Disappearance " + rank + " auto-applies a timed effect and tied Invisible condition", async () => {
+  const f = fixture(); installStealth({calculateCover: () => ({})});
+  const message = f.rollMessage("disappearance", 0); message.rolls = [];
+  message.item = {type: "spell", slug: "disappearance", rank}; message.flags.pf2e = {origin: {castRank: rank}};
+  message.updateSource = change => message.update(change); game.user.targets = new Set([f.first.object]);
+  f.hooks.get("preCreateChatMessage")[1](message);
+  await f.hooks.get("createChatMessage")[1](message);
+  const effect = f.first.actor.itemTypes.effect[0];
+  assert.equal(effect.flags[ID].disappearanceSpell, true); assert.equal(effect.system.duration.value, 10);
+  assert.equal(effect.flags[ID].invisibilitySpell.endsOnHostileAction, false);
+  assert.equal(effect.system.rules[0].inMemoryOnly, true);
+});
+
+
+test("scene refresh preserves a later Seek discovery instead of letting an old Hide hide the target again", async () => {
+  const f = detectionFixture(); installStealth({calculateCover: () => ({status: "calculated", coverType: "standard"})});
+  const hide = f.rollMessage("hide", 30); hide.speaker.token = f.first.id; hide.speaker.actor = f.first.actor.id;
+  await f.hooks.get("createChatMessage")[0](hide);
+  assert.equal(detectionState(f.first, f.subject), "hidden");
+  const seek = f.roll("seek", 25); await f.hooks.get("createChatMessage")[2](seek);
+  assert.equal(detectionState(f.first, f.subject), "observed");
+  await game.modules.get(ID).api.updateScene();
+  assert.equal(detectionState(f.first, f.subject), "observed");
+  assert.equal(f.first.getFlag(ID, "stealth").observers[f.subject.id].source, "seek");
+});
+
+
+test("Roll Search delegates to native Perception with explicit token, secret modes, and no permission bypass", async () => {
+  const f = detectionFixture(); let calls = 0;
+  f.subject.actor.getStatistic = slug => ({check: {roll: async options => {
+    calls++; assert.equal(slug, "perception"); assert.equal(options.token, f.subject);
+    assert.equal(options.rollMode, "blindroll"); assert.equal(options.messageMode, "blind");
+    assert.ok(options.extraRollOptions.includes("action:search")); return "native";
+  }}});
+  installStealth({calculateCover: () => ({})});
+  assert.equal(await game.modules.get(ID).api.rollSearch(f.subject), "native");
+  game.user = {id: "player", isGM: false};
+  f.subject.actor.isOwner = false; assert.equal(await game.modules.get(ID).api.rollSearch(f.subject), undefined);
+  f.subject.actor.isOwner = true; assert.equal(await game.modules.get(ID).api.rollSearch(f.subject), "native");
+  assert.equal(calls, 2);
+});

@@ -5,7 +5,7 @@ export const escapeHTML = value => String(value ?? "").replaceAll("&", "&amp;").
 
 /** Read-only roll summary; current-state controls belong in the token's GM popup. */
 export function chatReportHTML(subject, action, _total, rows, {heading = true} = {}) {
-  const titles = {hide: "Hide", sneak: "Sneak", "avoid-notice": "Avoid Notice", manage: "Detection"};
+  const titles = {hide: "Hide", sneak: "Sneak", "avoid-notice": "Avoid Notice", manage: "Detection", seek: "Seek", search: "Search"};
   const title = Object.hasOwn(titles, action) ? titles[action] : "Stealth";
   const labels = ["Critical Failure", "Failure", "Success", "Critical Success"];
   const classes = ["criticalFailure", "failure", "success", "criticalSuccess"];
@@ -16,12 +16,18 @@ export function chatReportHTML(subject, action, _total, rows, {heading = true} =
     const delta = Number.isFinite(row.total) && Number.isFinite(row.dc) ? row.total - row.dc : null;
     const reason = (row.reasons?.length ? row.reasons : [row.reason]).filter(Boolean).join("; ");
     let result = escapeHTML(state[0].toUpperCase() + state.slice(1));
-    if (review) result = "GM review required";
+    if (review) {
+      const check = Number.isFinite(row.total) ? "Check " + row.total + (Number.isFinite(row.dc) ? " vs DC " + row.dc : "") : "Check result unavailable";
+      const outcome = hasDegree ? '<span class="kwm-result ' + classes[row.degree] + '">' + labels[row.degree] + '</span>' : "";
+      result = check + (outcome ? " — " + outcome : "") + (delta === null ? "" : " (margin " + (delta >= 0 ? "+" : "") + delta + ")")
+        + " — GM review required; current state: " + escapeHTML(state);
+    }
     else if (hasDegree) result = `<span class="kwm-result ${classes[row.degree]}">${labels[row.degree]}</span>${delta === null ? "" : ` by ${delta >= 0 ? "+" : ""}${delta}`} — ${escapeHTML(state)}`;
     else if (row.reason) result += " (ineligible)";
     return `<div class="kwm-creature-result">
-      <div class="target-dc">Target: <a class="kwm-observer-name" tabindex="0" data-kwm-token="${escapeHTML(row.observer)}" title="Hover to highlight this token on the scene">${escapeHTML(row.name)}</a>${Number.isFinite(row.dc) ? ` <span class="dc">(Perception DC ${row.dc})</span>` : ""}</div>
+      <div class="target-dc">Target: <a class="kwm-observer-name" tabindex="0" data-kwm-token="${escapeHTML(row.observer)}"${row.uuid ? ` data-kwm-uuid="${escapeHTML(row.uuid)}"` : ""} title="Hover to highlight this token on the scene">${escapeHTML(row.name)}</a>${Number.isFinite(row.dc) ? ` <span class="dc">(${escapeHTML(row.dcLabel ?? "Perception DC")} ${row.dc})</span>` : ""}</div>
       <div class="degree-of-success" title="${escapeHTML(reason)}">Result: ${result}</div>
+      ${row.senses?.length ? `<div class="kwm-sense-summary" title="${escapeHTML(reason)}">Senses: ${row.senses.map(sense => escapeHTML(sense.label) + " (" + escapeHTML(sense.acuity ?? "unknown") + "; " + (Number.isFinite(sense.distance) ? escapeHTML(sense.distance) : "?") + " / " + (sense.unlimited ? "∞" : Number.isFinite(sense.range) ? escapeHTML(sense.range) : "?") + "; " + (sense.suppressedBy ? "blocked by " + escapeHTML(sense.suppressedBy) : sense.applicable === false ? "not applicable" : sense.inRange === false ? "out of range" : sense.inRange === true ? "in range" : "range unknown") + ")").join(", ")}</div>` : ""}
     </div>`;
   }).join("")}</section>`;
 }
@@ -68,7 +74,7 @@ export function reportHTML(subject, action, total, rows) {
 /** Use the same public token hover events as PF2e's native chat messages. */
 export function bindObserverHover(root, subject) {
   root.querySelectorAll("[data-kwm-token]").forEach(name => {
-    const token = subject?.parent?.tokens.get(name.dataset.kwmToken)?.object;
+    const token = name.dataset.kwmUuid ? globalThis.fromUuidSync?.(name.dataset.kwmUuid)?.object : subject?.parent?.tokens.get(name.dataset.kwmToken)?.object;
     if (!token) return;
     const enter = event => {
       subject.object?.emitHoverOut?.(event);

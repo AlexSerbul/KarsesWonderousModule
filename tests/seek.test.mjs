@@ -1,0 +1,98 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {seekAction, resolveSeek, seekReach, prepareSeekRoll, inSeekArea} from "../scripts/seek.mjs";
+const ID = "multi-point-token-vision";
+function setup() {
+  const settings = {seekEnabled: true, searchEnabled: true, seekMode: "relaxed", seekBurstRadius: 30, searchRadius: 30, stealthSenseReview: true};
+  const scene = {id: "scene", tokens: []};
+  const actor = () => ({statuses: new Set(), itemTypes: {effect: [], feat: []}, system: {perception: {senses: []}}, hasCondition(slug) {return this.statuses.has(slug);}});
+  const seeker = {id: "one", uuid: "Scene.scene.Token.one", parent: scene, actor: actor(), detectionModes: [{id: "basicSight", enabled: true, range: 120}]};
+  const target = {id: "two", parent: scene, actor: actor()};
+  seeker.object = {document: seeker, actor: seeker.actor, center: {x: 0, y: 0}, vision: {origin: {x: 0, y: 0}}, distanceTo: () => 20};
+  target.object = {document: target, actor: target.actor, center: {x: 200, y: 0}};
+  scene.tokens.push(seeker, target);
+  globalThis.game = {settings: {get: (_id, key) => settings[key]}, release: {generation: 14}, user: {id: "player", color: "#ffffff"}, modules: new Map()};
+  globalThis.canvas = {scene, ready: true, grid: {size: 100, measurePath: ([a, b]) => ({distance: Math.hypot(b.x - a.x, b.y - a.y) / 10})}, dimensions: {distancePixels: 10}};
+  globalThis.ui = {notifications: {info() {}, warn() {}}};
+  globalThis.CONFIG = {Canvas: {detectionModes: {basicSight: {testVisibility(_source, _mode, options) {assert.equal(options.object, null); return true;}}}, polygonBackends: {sound: {testCollision: () => false}}}};
+  return {settings, seeker, target, scene};
+}
+
+test("Seek recognition is explicit; native Perception/initiative/rerolls are not mistaken for a new Seek", () => {
+  assert.equal(seekAction({type: "perception-check", options: ["action:seek"]}), "seek");
+  assert.equal(seekAction({type: "perception-check", options: new Set(["action:search"])}), "search");
+  assert.equal(seekAction({type: "initiative", options: ["action:seek"]}), null);
+  assert.equal(seekAction({type: "perception-check", options: []}), null);
+  assert.equal(seekAction({type: "perception-check", options: ["action:seek"], isReroll: true}), null);
+});
+for (const [previous, total, ceiling, expected] of [["undetected", 25, "observed", "hidden"], ["unnoticed", 35, "observed", "observed"],
+  ["hidden", 25, "observed", "observed"], ["undetected", 35, "hidden", "hidden"], ["hidden", 35, "concealed", "concealed"],
+  ["unnoticed", 35, "undetected", "undetected"], ["undetected", 5, "observed", "undetected"]]) {
+  test("Seek " + previous + "/" + total + "/" + ceiling + " -> " + expected, () => {
+    assert.equal(resolveSeek({previous, total, dc: 20, natural: 12, ceiling}).state, expected);
+  });
+}
+test("review retains numeric degree, and Search rechecks cannot downgrade knowledge gained since the saved roll", () => {
+  const base = {previous: "undetected", total: 25, dc: 20, natural: 12, ceiling: "observed"};
+  assert.equal(resolveSeek({...base, current: "observed"}).state, "observed");
+  assert.equal(resolveSeek({...base, current: "observed", total: 5}).state, "observed");
+  const review = resolveSeek({...base, issues: ["Uncertain sense"]});
+  assert.equal(review.state, "undetected"); assert.equal(review.degree, 2); assert.equal(review.status, "review");
+});
+test("strict burst checks footprint samples and native grid distance, not just the target center", () => {
+  const {target} = setup(); target.object.mechanicalBounds = {x: 100, y: -50, width: 400, height: 100}; target.object.center = {x: 300, y: 0};
+  assert.equal(inSeekArea(target, {scene: "scene", x: 0, y: 0, radius: 15}), true);
+  assert.equal(inSeekArea(target, {scene: "other", x: 0, y: 0, radius: 15}), false);
+  target.level = {id: "upstairs"}; assert.equal(inSeekArea(target, {scene: "scene", x: 0, y: 0, radius: 99, level: "ground"}), false);
+});
+test("native visual reach ignores the target's hidden state only for the location query; Invisible still caps the outcome", () => {
+  const {seeker, target} = setup(); target.actor.statuses.add("invisible");
+  assert.equal(seekReach(seeker, target).ceiling, "hidden");
+  seeker.actor.system.perception.senses.push({type: "see-invisibility", acuity: "precise", range: null});
+  assert.equal(seekReach(seeker, target).ceiling, "concealed");
+  target.actor.statuses.clear(); assert.equal(seekReach(seeker, target).ceiling, "observed");
+});
+test("precise scent observes ordinary invisibility; Disappearance blocks it but allows indirect Seek to Hidden", () => {
+  const {seeker, target} = setup(); seeker.actor.statuses.add("blinded"); target.actor.statuses.add("invisible");
+  seeker.actor.system.perception.senses = [{type: "scent", acuity: "precise", range: 30}];
+  assert.equal(seekReach(seeker, target).ceiling, "observed");
+  target.actor.itemTypes.effect.push({slug: "kwm-disappearance"});
+  const reach = seekReach(seeker, target); assert.equal(reach.ceiling, "hidden"); assert.equal(reach.review, false);
+  seeker.object.distanceTo = () => 31; assert.equal(seekReach(seeker, target).reachable, false);
+});
+test("imprecise/vague senses cannot promote a creature to Observed, and deafness removes hearing reach", () => {
+  const {seeker, target} = setup(); seeker.actor.statuses.add("blinded");
+  seeker.actor.system.perception.senses = [{type: "scent", acuity: "imprecise", range: 30}];
+  assert.equal(seekReach(seeker, target).ceiling, "hidden");
+  seeker.actor.system.perception.senses[0].acuity = "vague"; assert.equal(seekReach(seeker, target).ceiling, "undetected");
+  seeker.actor.system.perception.senses = []; seeker.detectionModes = {hearing: {enabled: true, range: 30}};
+  assert.equal(seekReach(seeker, target).ceiling, "hidden");
+  seeker.actor.statuses.add("deafened"); assert.equal(seekReach(seeker, target).reachable, false);
+});
+test("Relaxed Seek skips placement; Strict v14 uses native temporary region placement and configured radius", async () => {
+  const {seeker, settings} = setup(); let placements = 0;
+  canvas.regions = {async placeRegion(data, options) {placements++; assert.equal(options.create, false); assert.equal(data.shapes[0].radius, 450); return {shapes: [{x: 200, y: 0}]};}};
+  const context = {type: "perception-check", options: ["action:seek"], token: seeker};
+  const relaxed = await prepareSeekRoll(context); assert.equal(relaxed.kwmSeekArea, null); assert.equal(placements, 0);
+  settings.seekMode = "strict"; settings.seekBurstRadius = 45;
+  const strict = await prepareSeekRoll(context); assert.equal(placements, 1); assert.equal(strict.kwmSeekArea.radius, 45);
+  assert.equal(strict.rollMode, "blindroll"); assert.equal(strict.messageMode, "blind");
+  canvas.regions.placeRegion = async () => null; assert.equal(await prepareSeekRoll(context), null, "Cancel prevents the roll");
+});
+test("Strict v13 waits for confirmed native placement and cleans up after cancellation", async () => {
+  const {seeker, settings} = setup(); settings.seekMode = "strict"; game.release.generation = 13;
+  const events = new Map(), listeners = new Map();
+  globalThis.Hooks = {on(name, fn) {events.set(name, fn);}, off(name) {events.delete(name);}};
+  globalThis.foundry = {utils: {randomID: () => "nonce"}};
+  globalThis.document = {addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name)};
+  canvas.stage = {on: (name, fn) => listeners.set(name, fn), off: name => listeners.delete(name)};
+  let cleanup = 0, removed = 0;
+  canvas.templates = {clearPreviewContainer: () => cleanup++, async createPreview(data) {
+    assert.equal(data.distance, 30);
+    queueMicrotask(() => events.get("createMeasuredTemplate")({x: 300, y: 100, distance: 30, getFlag: () => "nonce", async delete() {removed++;}}));
+  }};
+  const context = {type: "perception-check", options: ["action:seek"], token: seeker};
+  const result = await prepareSeekRoll(context); assert.equal(result.kwmSeekArea.x, 300); assert.equal(removed, 1); assert.equal(events.size, 0);
+  canvas.templates.createPreview = async () => {queueMicrotask(() => events.get("canvasTearDown")());};
+  assert.equal(await prepareSeekRoll(context), null); assert.equal(cleanup, 1); assert.equal(listeners.size, 0);
+});

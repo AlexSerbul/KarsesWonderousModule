@@ -1,0 +1,98 @@
+import {MODULE_ID as ID} from "./settings.mjs";
+
+/** Prepared PF2e senses, measured in native token/grid distance (including token size/elevation). */
+const VISUAL = new Set(["darkvision", "greater-darkvision", "low-light-vision", "see-invisibility"]);
+const PRECISE = new Set([...VISUAL, "echolocation", "infrared-vision", "truesight"]);
+const KNOWN = new Set(["scent", "echolocation", "infrared-vision", "lifesense", "bloodsense", "electromagnetic-sense", "magicsense", "motion-sense", "spiritsense", "thoughtsense", "tremorsense", "truesight", "wavesense"]);
+const ACUITIES = new Set(["precise", "imprecise", "vague"]);
+const doc = token => token?.document ?? token;
+const has = (actor, slug) => !!actor?.hasCondition?.(slug) || !!actor?.statuses?.has?.(slug);
+export function preparedSenses(actor) {
+  return Array.from(actor?.perception?.senses?.values?.() ?? actor?.system?.perception?.senses ?? []);
+}
+export function senseDistance(observer, subject) {
+  try {
+    const distance = (observer?.object ?? observer)?.distanceTo?.(subject?.object ?? subject);
+    return Number.isFinite(distance) && distance >= 0 ? distance : null;
+  } catch {return null;}
+}
+function effect(actor, slug) {
+  return (actor?.itemTypes?.effect ?? []).some(item => !item.isExpired && !item.system?.expired
+    && [slug, "spell-effect-" + slug, "effect-" + slug].includes(item.slug ?? item.system?.slug));
+}
+export function hasDisappearance(actor) {
+  return (actor?.itemTypes?.effect ?? []).some(item => !item.isExpired && !item.system?.expired
+    && (item.getFlag?.(ID, "disappearanceSpell") || ["kwm-disappearance", "spell-effect-disappearance", "disappearance"].includes(item.slug ?? item.system?.slug)));
+}
+function trait(actor, value) {return actor?.traits?.has?.(value) || actor?.system?.traits?.value?.includes(value);}
+
+/** Unknown range/physical applicability stays explicit. Never replace missing native distance with a guessed ray. */
+export function auditSenses(observer, subject, {assumeEnvironment = false} = {}) {
+  observer = doc(observer); subject = doc(subject);
+  const distance = senseDistance(observer?.object, subject?.object);
+  const senses = preparedSenses(observer?.actor);
+  if ((observer?.actor?.itemTypes?.feat ?? []).some(item => item.slug === "true-perception") && !senses.some(s => s.type === "truesight")) {
+    senses.push({type: "truesight", acuity: "precise", range: 60});
+  }
+  return senses.filter(sense => !VISUAL.has(sense.type)).map(sense => {
+    const acuity = PRECISE.has(sense.type) ? "precise" : ACUITIES.has(sense.acuity) ? sense.acuity : null;
+    const rangeValue = sense.type === "truesight" && sense.range == null ? 60 : sense.range;
+    const unlimited = rangeValue === Infinity || rangeValue === null;
+    const range = Number.isFinite(rangeValue) && rangeValue >= 0 ? rangeValue : null;
+    const inRange = unlimited ? true : range !== null && distance !== null ? distance <= range : null;
+    const reasons = [];
+    let applicable = true, environmental = false, alwaysReview = false;
+    if (sense.type === "scent" && (trait(subject?.actor, "incorporeal") || effect(subject?.actor, "negate-aroma"))) applicable = false;
+    else if (sense.type === "echolocation" && has(observer?.actor, "deafened")) applicable = false;
+    else if (sense.type === "infrared-vision" && has(observer?.actor, "blinded")) applicable = false;
+    else if (sense.type === "lifesense") {
+      const mode = subject?.actor?.modeOfBeing;
+      if (mode === "construct") applicable = false;
+      else if (!["living", "undead"].includes(mode)) {applicable = null; reasons.push("Life essence of target unavailable");}
+    } else if (sense.type === "truesight") {
+      const illusion = (subject?.actor?.itemTypes?.effect ?? []).some(item => !item.isExpired && trait(item, "illusion"));
+      if (!has(subject?.actor, "invisible") && !has(subject?.actor, "concealed") && !illusion) applicable = false;
+      environmental = true; reasons.push("Truesight requires GM resolution of counteract and magical effects");
+    } else if (sense.type !== "scent" && sense.type !== "echolocation") {
+      environmental = true;
+      reasons.push(sense.type === "tremorsense" ? "Confirm moving on the same solid surface"
+        : sense.type === "wavesense" ? "Confirm shared water and movement"
+        : "Confirm this sense's target and environmental requirements");
+    }
+    if (sense.type === "echolocation" && applicable !== false) {
+      const source = observer?.object?.vision, point = subject?.object?.center;
+      const backend = globalThis.CONFIG?.Canvas?.polygonBackends?.sound;
+      if (source?.origin && point && typeof backend?.testCollision === "function") {
+        try {
+          const blocked = backend.testCollision(source.origin, point, {type: "sound", mode: "any", source, useThreshold: true,
+            wallDirectionMode: globalThis.foundry?.canvas?.geometry?.PointSourcePolygon?.WALL_DIRECTION_MODES?.REVERSED});
+          if (blocked === true) applicable = false;
+          else if (blocked !== false) {environmental = true; reasons.push("Native sound path unavailable");}
+        } catch {environmental = true; reasons.push("Native sound path unavailable");}
+      } else {environmental = true; reasons.push("Confirm an unobstructed sound path");}
+    }
+    if (sense.type === "echolocation" && (effect(observer?.actor, "silence") || effect(subject?.actor, "silence"))) {
+      environmental = true; alwaysReview = true; reasons.push("Silence and sound propagation need GM review");
+    }
+    const suppressedBy = hasDisappearance(subject?.actor) && acuity === "precise" && sense.type !== "truesight" && applicable !== false ? "Disappearance" : null;
+    if (suppressedBy) applicable = false;
+    // A prepared sense is authoritative, but range and unknown physical requirements are not invented.
+    if (inRange === null) reasons.push(range === null && !unlimited ? "Sense range unavailable" : "Native token distance unavailable");
+    if (acuity === null) reasons.push("Sense acuity unavailable");
+    if (!KNOWN.has(sense.type)) reasons.push("Unrecognized special-sense rules need GM confirmation");
+    const uncertain = alwaysReview || !KNOWN.has(sense.type) || applicable === null || inRange === null || acuity === null
+      || environmental && (sense.type === "truesight" || !assumeEnvironment);
+    return {type: sense.type, label: typeof sense.label === "string" && sense.label ? sense.label : sense.type,
+      acuity, range, unlimited, distance, inRange, applicable, uncertain, suppressedBy, seekPossible: !!suppressedBy && !uncertain && inRange === true, requiresPrecautions: sense.type !== "truesight",
+      reasons: applicable === false && !suppressedBy || inRange === false ? [] : reasons,
+      environmentAssumed: environmental && assumeEnvironment && sense.type !== "truesight"};
+  });
+}
+
+export function formatSense(sense) {
+  const distance = sense.distance === null ? "distance unknown" : "distance " + sense.distance;
+  const range = sense.unlimited ? "unlimited range" : sense.range === null ? "range unknown" : "range " + sense.range;
+  const status = sense.suppressedBy ? "blocked by " + sense.suppressedBy : sense.applicable === false ? "not applicable" : sense.inRange === false ? "out of range"
+    : sense.inRange === null ? "range unconfirmed" : "in range";
+  return sense.label + " (" + (sense.acuity ?? "unknown acuity") + "; " + range + "; " + distance + "; " + status + ")";
+}

@@ -4,6 +4,17 @@
 
 Record subsequent changes here before the next release.
 
+## 0.9.0 — 2026-11-29
+
+- Audit native prepared senses in PF2e 7.12.2 and 8.7.1. Preserve explicit precision/range fields, use native token distance including footprint/elevation, and exclude out-of-range or inapplicable senses. Recognize scent, echolocation, lifesense, sensory conditions, active Negate Aroma, and all other native sense categories with explicit review for unknown physical prerequisites.
+- Foil Senses satisfies precautions without guaranteeing success. Legendary Sneak and Very, Very Sneaky waive cover requirements without supplying Foil Senses. Keep conditional terrain feats, unstructured sense details, Truesight counteracts, unknown ranges, and inappropriate native Blinded modifiers under GM review. Add world choices for precautions and physical-prerequisite assumptions.
+- Preserve the numeric check total, DC, margin, and provisional degree in GM-review chat rows. Include each special sense's precision, range, distance, and relevance. Preserve native dice and action descriptions.
+- Automatically apply Disappearance's 10-minute effect to the casting client's single target, granting a tied native Invisible condition. Mask all precise senses, preserve Seek's ability to detect indirect signs, retain See the Unseen's visual exception, and leave Truesight counteracts to the GM. Attacks do not end Disappearance.
+- Add blind Seek against each creature's native Stealth DC. Strict Seek uses a player-placed burst; Relaxed Seek scans current sensory reach. World-configurable burst radius defaults to 30 feet, as requested (60-foot diameter). Use PF2e v13 template placement and v14 temporary Region placement; canceling prevents the roll. Keep native vision/hearing tests, wall-safe vision corners, special-sense range and precision, and per-observer outcomes.
+- Add Roll Search to the token HUD/owned Search activity card and Update Search to the blind GM card. Search checks creature detection within a configurable radius only when rolled or explicitly updated; reuse the kept roll, current scene/position, and original awareness baseline. No movement/time-triggered rolling. Hazards, secret doors, and objects are GM-handled.
+- Add GM-only Update Stealth System under Token Controls. Refresh scene stealth/senses/conditions and saved Search checks without new dice. Preserve GM overrides and later Seek discoveries; skip ambiguous linked token copies with a notice. Per-token Stealth Managment remains GM-only. Current manual visibility rulings can resolve counteract cases and expire when the relevant condition/sense context changes.
+- Pass 182 automated checks covering native placement confirmation/cancellation for both generations, precision/range boundaries, numeric review rows, targeted Disappearance, secret native cards, per-observer Seek, saved Search updates, GM controls, and preservation of later discoveries. No live Foundry UI certification is claimed.
+
 ## 0.8.1 — 2026-11-28
 
 - Recognize both native Invisible conditions and core statuses. Stored Observed states no longer override invisibility: apply a Hidden floor, or Concealed for each observer with active See the Unseen. Preserve stronger legitimate stealth results and review uncertain special senses.
