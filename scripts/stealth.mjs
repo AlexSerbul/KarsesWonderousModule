@@ -1,3 +1,4 @@
+import {applyTakeCover, takeCoverEffects, isNativeCover, coverSelection} from "./take-cover.mjs";
 import {prepareSeekRoll, seekAction} from "./seek.mjs";
 import {installDetectionTools} from "./detection-tools.mjs";
 import {auditSenses, preparedSenses, formatSense, senseDistance, hasDisappearance} from "./stealth-senses.mjs";
@@ -309,7 +310,7 @@ async function processStealth(message, calculateCover, {subject: selected, reche
       if (!Number.isFinite(dc)) issues.push("Perception DC unavailable");
       if (checksCover && (!observer.object || !subject.object || canvas.scene?.id !== scene.id)) issues.push("Open this scene to calculate cover");
       else if (checksCover) {
-        const measured = calculateCover(observer.object, subject.object);
+        const measured = applyTakeCover(calculateCover(observer.object, subject.object), subject, {kind: "stealth"});
         if (measured.status !== "calculated") issues.push("Cover geometry unavailable");
         else cover = measured.coverType === "blocked" ? get("stealthBlockedCover") : measured.coverType;
       }
@@ -327,7 +328,10 @@ async function processStealth(message, calculateCover, {subject: selected, reche
       issues.push("Target-dependent Stealth modifiers need GM review");
     }
     if (["terrain-stalker", "very-sneaky", "swift-sneak"].some(feat => abilities.has(feat))) notes.push("Movement/terrain feat prerequisites are assumed legal; GM adjudicates");
-    const adjusted = checksCover && get("stealthCoverBonuses") ? observerStealthTotal(roll.total, modifiers, cover, action, true, nativeCover)
+    const takingCover = takeCoverEffects(subject.actor).length > 0;
+    const nativeGreater = (subject.actor.itemTypes?.effect ?? []).some(item => isNativeCover(item) && !item.isExpired && coverSelection(item)?.level === "greater");
+    const retainedNativeBonus = takingCover || recheck && !nativeGreater ? 0 : nativeCover;
+    const adjusted = checksCover && get("stealthCoverBonuses") ? observerStealthTotal(roll.total, modifiers, cover, action, true, retainedNativeBonus)
       : {total: roll.total, coverBonus: 0};
     const senses = get("stealthSenseReview") ? sensesFor(observer, subject) : [];
     // Foil Senses confirms precautions, while the physical applicability of each special sense still needs review.

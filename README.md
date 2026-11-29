@@ -1,4 +1,4 @@
-# Karses Wonderful Module 0.8.0
+# Karses Wonderful Module 0.10.0
 
 The GM token HUD's Stealth management control uses Foundry's `icons/svg/eye.svg` eye icon. Hover text: **Stealth Managment**. Click it to open the current-state override popup.
 
@@ -24,7 +24,7 @@ Foundry can check for subsequent releases using the manifest URL. Only advance t
 
 ## GM world settings
 
-All eighteen controls are **world settings**, editable and displayed only to GMs. Every player uses the same values; there are no per-player/browser overrides.
+All controls are **world settings**, editable and displayed only to GMs. Every player uses the same values; there are no per-player/browser overrides.
 
 - **Enable five-point vision:** toggles the center/corner vision extension for everyone. Default on. Turning it off removes corner sources and refreshes native vision on connected clients; previously explored fog remains explored.
 - **Enable cover calculations:** toggles attack-only cover calculations for everyone. Default on. Disabling it stops new cover calculations, AC adjustments and notes; existing chat snapshots remain unchanged.
@@ -33,6 +33,28 @@ All eighteen controls are **world settings**, editable and displayed only to GMs
 - **Cover at 5, 4, 3, 2, 1 and 0 visible target points:** six independent dropdowns. Each offers No cover (+0), Lesser cover (+1), Standard cover (+2), Greater cover (+4) or Blocked line of sight. Defaults are 5/4 none, 3 lesser, 2 standard, 1 greater, 0 blocked. The count is the maximum seen from a single safe attacker corner; custom rules do not combine different origins.
 
 The eight Stealth settings control enabling the feature, automatically applying computed results with advisory warnings, observer-specific cover bonuses, the Stealth cover category for completely blocked sight, special-sense review, off-guard, native-condition integration, and the effect/GM result display. They default on, with completely blocked sight treated as greater cover. Stealth geometry uses the existing strict/relaxed mode and point table even if attack-cover automation is disabled. The old flat-check roller and its setting have been removed.
+
+## Take Cover and Mirror Image
+
+**Automate Take Cover** (GM world setting, default on) preserves PF2e's existing Cover selection dialog and native effect. Use the Take Cover action; a manually dragged Cover effect is not automatically marked as Take Cover. The selected effect remains the fallback for native Reflex saves against area effects and other checks the module does not calculate.
+
+For calculated attacks and Hide/Sneak, existing standard cover improves to greater (+4); greater stays greater. Prone Take Cover supplies greater cover against ranged attacks. Selecting standard/greater in the native dialog confirms a nearby feature when geometry alone supplies no/lesser cover; this grants standard cover in that case. Lesser cover alone does not satisfy Take Cover. The GM adjudicates nearby features, applicability and special abilities. The selected fallback is replaced in contextual attack AC, without stacking it with calculated cover or independent circumstance bonuses. Remove the effect to end it freely; movement out of the space, an attack, or unconsciousness also ends module-marked Take Cover. Movement only ends the effect; it never recalculates geometry. Untagged manual Cover effects remain unchanged.
+
+**Automate Mirror Image attacks** (GM world setting, default on) uses the existing native Mirror Image counter effect. It does not cast the spell or add another copy. A targeted PF2e attack rolls the native spell's chance die: three images = 1d4 (1 hits the creature), two = 1d6 (1–2), one = 1d6 (1–3). An image intercepts a normal hit; an intercepted critical becomes a normal hit. An ordinary failure destroys an image with no further effect; critical failure destroys none. The final image's destruction removes the effect. The attack card states what happened and a separate native dice card shows the chance roll with the attack's whisper/blind recipients. Counter changes are serialized through the active GM so simultaneous attacks do not consume the same image count. No image chance is rolled on misses.
+
+**Mirror Image limits:** requires an active GM and origin/target scene tokens. Blinded/no-vision attackers ignore the visual images. Other nonvisual targeting, illusion immunity and counteracting/disbelieving illusions need GM adjudication. Attacks with outstanding concealed/hidden/invisible flat checks are flagged for manual Mirror Image resolution, with no image consumed; the external flat-check module provides no correlated completion API. Rerolls are manual: correct the image counter/outcome if the kept attack changes; the module never consumes another image automatically. Redirected attacks suppress native damage buttons, but third-party automatic damage or failure-effect processing must respect the module's `mirrorImage.blocked` message flag; such integrations have not been live tested. Disable this automation if another module handles Mirror Image.
+
+**Exploration activity isolation:** selecting or adding an activity never causes this module to reroll previously active activities or apply Scout. Search checks run only from an explicit roll; Updates reuse saved results. Removing Search marks its saved session inactive. Other modules' activity-toggle hooks remain outside this module's control.
+
+### Test the new automation
+
+1. With this module enabled, use Take Cover behind standard cover. Keep the native dialog and choose a level; attack the character and roll Hide. Confirm calculated cover is greater, without stacking; native Reflex fallback remains available. Move or attack with that character and confirm only its Take Cover effect ends. Compare prone ranged/melee attacks and an untagged manually applied Cover effect.
+2. Apply PF2e's native Mirror Image effect to a target and attack with that target selected. Check the chance card, remaining counter and attack outcome for real hits/image hits, criticals, failures and critical failures. Verify deletion at zero images. Test a player attacking a GM-owned NPC with an active GM, and two simultaneous attacks. Test a blind attack's recipient privacy. Hidden flat-check attacks should show the manual-resolution warning and preserve the counter.
+3. Activate Search, then a second exploration activity such as Scout. Confirm no new roll or duplicate Scout bonus appears from this module. Explicitly roll Search, then use Update: it must reuse its die. Remove Search and confirm its saved session stops updating.
+
+214 automated tests pass, including activity isolation, native Take Cover flow/lifecycle, non-stacking contextual AC, Mirror Image probabilities, counter changes, concurrent requests and pre-publication degree changes. These are automated fixtures; live Foundry v13/v14 scenes and cross-module damage automation still need table testing.
+
+References: native PF2e [Take Cover](https://github.com/foundryvtt/pf2e/blob/pf2e-8.7.1/packs/pf2e/actions/basic/take-cover.json), [Cover effect](https://github.com/foundryvtt/pf2e/blob/pf2e-8.7.1/packs/pf2e/other-effects/effect-cover.json), [Mirror Image](https://github.com/foundryvtt/pf2e/blob/pf2e-8.7.1/packs/pf2e/spells/spells/rank-2/mirror-image.json), [native Mirror Image counter](https://github.com/foundryvtt/pf2e/blob/pf2e-8.7.1/packs/pf2e/spell-effects/spell-effect-mirror-image.json), and Foundry's [module/socket manifest documentation](https://foundryvtt.com/article/module-development/). Corresponding 7.12.2 effect/spell sources and CheckRoll implementations were also reviewed.
 
 ## Hide, Sneak, and Avoid Notice
 

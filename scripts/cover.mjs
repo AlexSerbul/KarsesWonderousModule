@@ -1,3 +1,4 @@
+import {applyTakeCover, attackIsRanged} from "./take-cover.mjs";
 import {MODULE_ID as ID, COVER_TYPES, DEFAULT_COVER_RULES, coverRule} from "./settings.mjs";
 
 export function evaluateCover(origins, targets, blocked, rules = DEFAULT_COVER_RULES) {
@@ -140,6 +141,28 @@ export function coverStatisticView(statistic, bonus, createModifier) {
   return view;
 }
 
+/** Replace the selected Take Cover fallback only in this contextual AC, retaining independent bonuses. */
+function replaceTakeCoverFallback(dc, result, createModifier) {
+  const sources = new Set(result.takeCover.sources), modifiers = dc.statistic.modifiers;
+  const origin = modifier => modifier.source ?? modifier.rule?.item?.uuid;
+  const selected = modifier => sources.has(origin(modifier));
+  const oldBonus = Math.max(0, ...modifiers.filter(m => m.enabled && m.type === "circumstance" && m.modifier > 0).map(m => m.modifier));
+  const copies = modifiers.map(modifier => typeof modifier.clone === "function" ? modifier.clone() : {...modifier});
+  for (let i = 0; i < copies.length; i++) if (selected(modifiers[i])) copies[i].enabled = false;
+  const cover = createModifier ? createModifier({slug: "multi-point-cover", label: "Cover", modifier: result.bonus, type: "circumstance"})
+    : {slug: "multi-point-cover", label: "Cover", modifier: result.bonus, type: "circumstance"};
+  const candidates = copies.filter((m, i) => !selected(modifiers[i]) && !m.ignored && m.type === "circumstance" && m.modifier > 0);
+  if (result.bonus > 0) candidates.push(cover);
+  const best = candidates.reduce((a, b) => !a || b.force || !a.force && b.modifier >= a.modifier ? b : a, null);
+  for (const modifier of copies) if (modifier.type === "circumstance" && modifier.modifier > 0) modifier.enabled = modifier === best;
+  cover.enabled = cover === best; copies.push(cover);
+  const newBonus = best?.modifier ?? 0, delta = newBonus - oldBonus;
+  const statistic = Object.create(dc.statistic);
+  Object.defineProperty(statistic, "modifiers", {value: copies, enumerable: true});
+  return {dc: {...dc, statistic, value: dc.value + delta}, application: {mode: "automatic", bonus: result.bonus,
+    added: delta, existingCircumstance: oldBonus, nativeCoverReplaced: true, dcBefore: dc.value, dcAfter: dc.value + delta}};
+}
+
 /** Adjust only this attack's AC/DC; native PF2e remains responsible for degree of success. */
 export function adjustCoverDC(dc, result, automatic, createModifier) {
   const bonus = result.status === "calculated"
@@ -154,6 +177,7 @@ export function adjustCoverDC(dc, result, automatic, createModifier) {
   if (!Array.isArray(modifiers)) {
     return {dc, application: {mode: "report", bonus, added: 0, reason: "AC modifier breakdown unavailable"}};
   }
+  if (result.takeCover?.sources?.length) return replaceTakeCoverFallback(dc, result, createModifier);
   const existing = Math.max(0, ...modifiers.filter(m => m.enabled && m.type === "circumstance")
     .map(m => Number(m.modifier)).filter(Number.isFinite));
   const added = Math.max(0, bonus - existing);
@@ -174,6 +198,7 @@ export function preRollCover({original, enabled, automatic, resolveTokens, calcu
           let result;
           try { result = calculate(pair.attacker, pair.target); }
           catch (error) { report(error); result = {status: "unavailable", reason: "Collision or geometry check failed"}; }
+          result = applyTakeCover(result, pair.target, {kind: "attack", ranged: attackIsRanged(context)});
           const {dc, application} = adjustCoverDC(context.dc, result, automatic(), createModifier);
           next = {...context, dc, mpvCover: {...result, application,
             attacker: pair.attacker.document.uuid, target: pair.target.document.uuid}};
@@ -197,17 +222,18 @@ export function attackCoverHook({enabled, resolveTokens, calculate, report}) {
         if (!pair) return;
         try { result = calculate(pair.attacker, pair.target); }
         catch (error) { report(error); result = {status: "unavailable", reason: "Collision or geometry check failed"}; }
+        result = applyTakeCover(result, pair.target, {kind: "attack", ranged: attackIsRanged(context)});
         result = {...result, attacker: pair.attacker.document.uuid, target: pair.target.document.uuid};
       }
       const modeLabel = result.calculationMode === "relaxed" ? "; relaxed cover" : "";
       const text = result.status === "calculated"
-        ? `${result.category} — ${result.visible}/5 target points visible (best attacker corner${modeLabel}).`
+        ? `${result.category} — ${result.visible}/5 target points visible (best attacker corner${modeLabel}).${result.takeCover ? ` Take Cover: ${COVER_TYPES[result.takeCover.from].label} → ${result.category}.` : ""}`
         : `Not calculated — ${result.reason}.`;
       // Categories and unavailable reasons above are module constants, never token/item names or user HTML.
       const safeText = text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
       const applied = result.application;
       const applicationText = applied?.mode === "automatic"
-        ? `Cover +${applied.bonus} AC; applied +${applied.added} to this attack after existing circumstance bonuses.`
+        ? `Cover +${applied.bonus} AC; applied ${applied.added >= 0 ? "+" : ""}${applied.added} to this attack after existing circumstance bonuses.`
         : `Report only; AC unchanged.${applied?.reason ? ` ${applied.reason}.` : ""}`;
       const safeApplicationText = applicationText.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
       message.updateSource({

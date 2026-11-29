@@ -1,3 +1,5 @@
+import {installTakeCover} from "./take-cover.mjs";
+import {installMirrorImage, wrapMirrorRoll} from "./mirror-image.mjs";
 import {attackCoverHook, measureCover, preRollCover} from "./cover.mjs";
 import {installStealth, wrapStealthRoll, refreshStealth} from "./stealth.mjs";
 import {MODULE_ID as ID, registerWorldSettings, getCoverRules} from "./settings.mjs";
@@ -310,15 +312,17 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   if (typeof game.pf2e?.Check?.roll === "function") {
     if (globalThis.libWrapper?.register) {
       globalThis.libWrapper.register(ID, "game.pf2e.Check.roll", function (wrapped, ...args) {
-        return wrapStealthRoll(preRollCover({...rollOptions, original: wrapped})).apply(this, args);
+        return wrapStealthRoll(preRollCover({...rollOptions, original: wrapMirrorRoll(wrapped)})).apply(this, args);
       }, "WRAPPER");
     } else {
-      game.pf2e.Check.roll = wrapStealthRoll(preRollCover({...rollOptions, original: game.pf2e.Check.roll}));
+      game.pf2e.Check.roll = wrapStealthRoll(preRollCover({...rollOptions, original: wrapMirrorRoll(game.pf2e.Check.roll)}));
     }
   } else {
     Hooks.once("ready", () => ui.notifications.warn("Karses Wonderful Module: PF2e attack-roll integration unavailable; cover remains report-only."));
   }
   installStealth({calculateCover});
+  installTakeCover();
+  installMirrorImage();
   Hooks.on("preCreateChatMessage", attackCoverHook({
     enabled: () => game.settings.get(ID, coverKey),
     report: error => console.warn(`${ID} | Cover calculation unavailable.`, error),

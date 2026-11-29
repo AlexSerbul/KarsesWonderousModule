@@ -154,6 +154,9 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     else {(token.tools ??= {})[tool.name] = tool;}
   });
   Hooks.on("updateActor", (actor, change) => {
+    // An exploration list change is not a request to roll any activity. In particular,
+    // adding Scout alongside Search must not reroll Search or reapply other activities.
+    // Only explicit action rolls and Update controls resolve detection.
     if (!authority() || !Object.hasOwn(change, "system.exploration") && !Object.hasOwn(change.system ?? {}, "exploration")) return;
     const pointer = actor.getFlag?.(ID, "searchRoll");
     if (!pointer?.active) return;

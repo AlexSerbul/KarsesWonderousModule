@@ -56,6 +56,31 @@ function fixture() {
   return {hooks, created, newMessages, settings, scene, subject, first, second, rollMessage};
 }
 
+test("adding a second exploration activity never rolls or reapplies existing activities", async () => {
+  const f = fixture(); let rolls = 0, traces = 0;
+  game.pf2e.Check = {roll() {rolls++; throw Error("an activity toggle must not roll");}};
+  f.subject.actor.getStatistic = () => ({check: {roll() {rolls++; throw Error("must not roll");}}});
+  f.subject.actor.items = new Map([["search", {slug: "search"}], ["scout", {slug: "scout"}], ["avoid", {slug: "avoid-notice"}]]);
+  const scout = {id: "existing-scout", type: "effect", slug: "scout", getFlag: () => undefined};
+  f.subject.actor.itemTypes.effect.push(scout);
+  f.subject.actor.system.exploration = ["search"];
+  await f.subject.actor.setFlag(ID, "searchRoll", {message: "saved-search", active: true});
+  installStealth({calculateCover: () => {traces++; throw Error("must not recalculate");}});
+  for (const activities of [["search", "scout"], ["search", "scout", "avoid"], ["search", "scout"]]) {
+    f.subject.actor.system.exploration = activities;
+    for (const hook of f.hooks.get("updateActor")) await hook(f.subject.actor, {"system.exploration": activities}, {});
+  }
+  assert.equal(rolls, 0); assert.equal(traces, 0);
+  assert.equal(f.created.length, 0); assert.deepEqual(f.subject.actor.itemTypes.effect, [scout], "existing Scout remains exactly once");
+  assert.deepEqual(f.subject.actor.getFlag(ID, "searchRoll"), {message: "saved-search", active: true});
+  // Removing Search only marks its saved session inactive; Scout stays untouched.
+  f.subject.actor.system.exploration = ["scout"];
+  for (const hook of f.hooks.get("updateActor")) await hook(f.subject.actor, {system: {exploration: ["scout"]}}, {});
+  assert.equal(f.subject.actor.getFlag(ID, "searchRoll").active, false);
+  assert.equal(rolls, 0); assert.equal(f.created.length, 0);
+  assert.deepEqual(f.subject.actor.itemTypes.effect, [scout]);
+});
+
 test("completed Hide resolves every creature with a single roll, creates blind GM report and a non-secret effect", async () => {
   const f = fixture(); const pairs = [];
   installStealth({calculateCover: (observer, subject) => {pairs.push([observer.document.id, subject.document.id]); return {status: "calculated", coverType: "standard"};}});

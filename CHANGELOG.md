@@ -4,6 +4,15 @@
 
 Record subsequent changes here before the next release.
 
+## 0.10.0 — 2026-11-29
+
+- Add GM world toggles for Take Cover and Mirror Image automation.
+- Preserve Take Cover's native Cover ChoiceSet dialog/effect and Reflex fallback. Apply native standard-to-greater/prone rules to directional attack cover and Hide/Sneak, replace the tagged AC fallback without stacking, and end only module-marked Take Cover on movement, attacks or unconsciousness.
+- Automate native Mirror Image image chance/counter resolution before publishing supported targeted attacks. Intercept hits, downgrade intercepted criticals, consume an image on ordinary misses, preserve critical misses, and remove the exhausted effect. Serialize requests through the active GM and preserve blind/whisper recipients for chance dice.
+- Flag outstanding concealment/hidden flat checks for manual Mirror Image resolution without consuming an image. Rerolls, unusual nonvisual targeting/counteracting and third-party auto-damage/failure effects require GM care; see README limits.
+- Protect exploration-activity isolation with a regression test: adding Scout/another activity never rolls Search/Avoid Notice or creates duplicate effects; removing Search only deactivates its saved session.
+- 214 automated tests pass. No live Foundry rendering or third-party damage certification is claimed.
+
 ## 0.9.2 — 2026-11-29
 
 - Explicitly test enabled native special detection modes at the active center and checked corner origins, with full target-footprint samples. Preserve native evaluators and native detection filters instead of relying on the center-based fallback to select candidates. Normalize mode IDs from v13 arrays and v14 keyed records.

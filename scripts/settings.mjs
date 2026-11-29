@@ -37,6 +37,16 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
     hint: "Strict preserves the original point calculation. Relaxed allows a small sampling margin inside token footprints for rays grazing walls. Applies to new attacks throughout the world.",
     type: String, choices: {strict: "Strict cover", relaxed: "Relaxed cover"}, default: "strict"
   });
+  register("takeCoverEnabled", {
+    name: "Automate Take Cover",
+    hint: "Keep the native Cover selection dialog and effect. Improve calculated standard cover to greater, support prone ranged protection, and end this action's effect on movement, an attack, or unconsciousness. Manual Cover effects remain independent.",
+    type: Boolean, default: true
+  });
+  register("mirrorImageEnabled", {
+    name: "Automate Mirror Image attacks",
+    hint: "Resolve targeted attack rolls against the native Mirror Image counter, roll its chance die and remove destroyed images. Requires an active GM. Rerolls and attacks requiring a separate concealment/hidden flat check need manual Mirror Image resolution. Disable if another module handles it.",
+    type: Boolean, default: true
+  });
   register("applyCoverAC", {
     name: "Apply calculated cover to attack AC",
     hint: "GM control for the entire world. Apply the configured cover bonus without stacking existing circumstance bonuses. Disable for report-only mode.",
