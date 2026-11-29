@@ -336,7 +336,7 @@ async function processStealth(message, calculateCover, {subject: selected, reche
     if (get("stealthSensePrecautions") === "assume") notes.push("GM setting: appropriate special-sense precautions assumed");
     if (senses.some(sense => sense.environmentAssumed && sense.inRange !== false && sense.applicable !== false)) notes.push("GM setting: special-sense environmental requirements assumed");
     if (has(observer.actor, "unconscious") || has(observer.actor, "dead")) issues.push("Incapacitated observer: GM adjudicates awareness");
-    if (Object.keys(current.observers ?? {}).length && current.observers[observer.id]?.review) notes.push("Previous detection was awaiting GM review");
+    if (Object.keys(current.observers ?? {}).length && current.observers[observer.id]?.review) notes.push("Previous detection was flagged for GM attention");
     const noCover = !["standard", "greater", "blocked"].includes(cover);
     if (checksCover && noCover && abilities.has("camouflage") && !["legendary-sneak", "very-very-sneaky"].some(slug => abilities.has(slug))
       && !has(subject.actor, "concealed") && !has(subject.actor, "invisible")) issues.push("Camouflage: confirm natural terrain and choose the appropriate state");
@@ -356,24 +356,28 @@ async function processStealth(message, calculateCover, {subject: selected, reche
       specialSenses: senses, precautions: get("stealthSensePrecautions") === "assume",
       preciseSense: senses.some(sense => sense.acuity === "precise" && sense.inRange === true && sense.applicable === true && !sense.uncertain), issues});
     result.state = effectiveState(result.state, subject, observer);
+    if (DETECTION_STATES.includes(result.proposedState)) result.proposedState = effectiveState(result.proposedState, subject, observer);
     const visualBlocked = has(observer.actor, "blinded")
       || (observer.actor?.perception?.hasVision ?? observer.actor?.system?.perception?.vision) === false
       || has(subject.actor, "invisible") && !seesInvisible(observer, subject);
     const usableSenses = senses.filter(sense => sense.inRange === true && sense.applicable === true && !sense.uncertain);
-    if (result.status === "resolved" && result.state === "hidden" && visualBlocked && has(observer.actor, "deafened")
-      && !usableSenses.some(sense => ["precise", "imprecise"].includes(sense.acuity))) result.state = "undetected";
+    const outcomeKey = result.status === "review" ? "proposedState" : "state";
+    if (result[outcomeKey] === "hidden" && visualBlocked && has(observer.actor, "deafened")
+      && !usableSenses.some(sense => ["precise", "imprecise"].includes(sense.acuity))) result[outcomeKey] = "undetected";
     rows.push({...result, observer: observer.id, name: observer.name, previous: baseline, cover, dc: dc ?? "?",
       total: adjusted.total, senses, coverBonus: adjusted.coverBonus, reasons: [...(result.reasons ?? []), ...notes]});
   }
   const observers = {};
   for (const row of rows) {
-    const apply = get("stealthApplyResults") && row.status === "resolved";
+    const calculated = row.status === "resolved" || Number.isInteger(row.degree) && DETECTION_STATES.includes(row.proposedState);
+    const apply = get("stealthApplyResults") && calculated;
     const retained = detectionState(subject, scene.tokens.get(row.observer));
-    observers[row.observer] = {state: apply ? row.state : retained, review: !apply};
-    if (!apply) {
-      row.proposed = row.proposedState ?? row.state; row.state = retained; row.review = true;
-      row.reasons = [...(row.reasons ?? []), `State unchanged pending GM review${row.status === "resolved" ? `; proposed ${row.proposed}` : ""}`];
-    }
+    row.proposed = row.proposedState ?? row.state;
+    row.applied = !!apply;
+    row.review = row.status === "review" || !apply;
+    row.state = apply ? row.proposed : retained;
+    observers[row.observer] = {state: row.state, review: row.review};
+    if (!apply) row.reasons = [...(row.reasons ?? []), calculated ? "Automatic application is disabled; current state retained" : "No computable check outcome; current state retained"];
   }
   const data = {subject: subject.uuid, actor: subject.actor.uuid, source: message.id, action, total: roll.total, rows};
   if (!recheck || !message.getFlag(ID, "stealthReport")) {

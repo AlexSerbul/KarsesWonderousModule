@@ -76,13 +76,14 @@ test("completed Hide resolves every creature with a single roll, creates blind G
   assert.equal(f.hooks.has("preUpdateToken"), false, "no movement interception");
 });
 
-test("uncertain senses retain prior state and mark GM review; Foil Senses does not bypass physical sense applicability", async () => {
+test("uncertain senses apply the calculated state automatically and retain advisory GM flags", async () => {
   const f = fixture();
   f.first.actor.system.perception.senses = [{type: "tremorsense", acuity: "imprecise", range: 30}];
   f.subject.actor.itemTypes.feat = [{slug: "foil-senses"}];
   installStealth({calculateCover: () => ({status: "calculated", coverType: "standard"})});
   await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 35));
-  assert.equal(detectionState(f.subject, f.first), "observed");
+  assert.equal(detectionState(f.subject, f.first), "hidden");
+  assert.equal(f.created[0].flags[ID].stealthReport.rows[0].applied, true);
   assert.equal(f.created[0].flags[ID].stealthReport.rows[0].status, "review");
 });
 
@@ -828,4 +829,50 @@ test("Seek reports reachable Observed creatures too, instead of leaving an unexp
   const message = f.roll("seek", 25); await f.hooks.get("createChatMessage")[2](message);
   assert.ok(message.getFlag(ID, "seekReport").rows.some(row => row.observer === f.first.id));
   assert.equal(detectionState(f.first, f.subject), "observed");
+});
+
+
+for (const update of ["token", "scene"]) for (const advisory of [false, true]) test("removing Invisibility after Sneak becomes Observed in clear view on " + update + " Update; advisory=" + advisory, async () => {
+  const f = detectionFixture();
+  f.subject.actor.statuses = new Set(["invisible"]);
+  await f.subject.actor.createEmbeddedDocuments("Item", [{name: "Spell Effect: Invisibility", type: "effect", system: {slug: "kwm-invisibility"}, flags: {[ID]: {invisibilitySpell: {rank: 2}}}}]);
+  const spell = f.subject.actor.itemTypes.effect[0];
+  await f.subject.setFlag(ID, "stealth", {active: true, observers: {[f.first.id]: {state: "hidden"}, [f.second.id]: {state: "hidden"}}});
+  if (advisory) f.first.actor.system.perception.senses = [{type: "tremorsense", acuity: "imprecise", range: 30}];
+  installStealth({calculateCover: () => ({status: "calculated", coverType: "none"})});
+  const message = f.rollMessage("sneak", 35), originalRoll = message.rolls[0];
+  await f.hooks.get("createChatMessage")[0](message);
+  assert.equal(detectionState(f.subject, f.first), "undetected");
+  assert.equal(detectionState(f.subject, f.second), "undetected");
+  // Native GrantItem removes its in-memory Invisible condition on deletion of the granting effect.
+  f.subject.actor.statuses.clear();
+  await f.subject.actor.deleteEmbeddedDocuments("Item", [spell.id]);
+  if (update === "token") await game.modules.get(ID).api.updateDetection(f.subject);
+  else await game.modules.get(ID).api.updateScene();
+  assert.equal(detectionState(f.subject, f.first), "observed");
+  assert.equal(detectionState(f.subject, f.second), "observed");
+  assert.equal(f.subject.actor.itemTypes.condition.length, 0, "No stale managed Undetected/Hidden condition");
+  assert.equal(message.rolls[0], originalRoll); assert.equal(f.newMessages.length, 0);
+});
+
+test("advisory Seek results apply automatically without waiting for GM confirmation", async () => {
+  const f = detectionFixture();
+  await f.first.setFlag(ID, "stealth", {active: true, observers: {[f.subject.id]: {state: "hidden"}}});
+  f.subject.actor.system.perception.details = "Special sense that requires table adjudication";
+  installStealth({calculateCover: () => ({})});
+  const message = f.roll("seek", 25); await f.hooks.get("createChatMessage")[2](message);
+  const row = message.getFlag(ID, "seekReport").rows.find(row => row.observer === f.first.id);
+  assert.equal(row.status, "review"); assert.equal(row.applied, true); assert.equal(row.review, true);
+  assert.equal(row.state, "observed"); assert.equal(detectionState(f.first, f.subject), "observed");
+});
+
+
+test("advisory automatic mode still retains awareness when no DC exists to compute a result", async () => {
+  const f = fixture();
+  f.first.actor.getStatistic = () => null;
+  installStealth({calculateCover: () => ({status: "calculated", coverType: "standard"})});
+  const message = f.rollMessage("hide", 35); await f.hooks.get("createChatMessage")[0](message);
+  const row = message.getFlag(ID, "stealthReport").rows.find(row => row.observer === f.first.id);
+  assert.equal(row.applied, false); assert.equal(detectionState(f.subject, f.first), "observed");
+  assert.equal(row.status, "review");
 });

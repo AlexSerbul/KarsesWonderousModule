@@ -20,7 +20,7 @@ export function chatReportHTML(subject, action, _total, rows, {heading = true} =
       const check = Number.isFinite(row.total) ? "Check " + row.total + (Number.isFinite(row.dc) ? " vs DC " + row.dc : "") : "Check result unavailable";
       const outcome = hasDegree ? '<span class="kwm-result ' + classes[row.degree] + '">' + labels[row.degree] + '</span>' : "";
       result = check + (outcome ? " — " + outcome : "") + (delta === null ? "" : " (margin " + (delta >= 0 ? "+" : "") + delta + ")")
-        + " — GM review required; current state: " + escapeHTML(state);
+        + (row.applied ? " — Applied; GM attention suggested; state: " : " — GM review required; current state: ") + escapeHTML(state);
     }
     else if (hasDegree) result = `<span class="kwm-result ${classes[row.degree]}">${labels[row.degree]}</span>${delta === null ? "" : ` by ${delta >= 0 ? "+" : ""}${delta}`} — ${escapeHTML(state)}`;
     else if (row.reason) result += " (ineligible)";
@@ -63,7 +63,7 @@ export function reportHTML(subject, action, total, rows) {
         <div class="kwm-observer-name-row"><a class="kwm-observer-name" tabindex="0" data-kwm-token="${escape(row.observer)}" title="Hover to highlight this token on the scene">${escape(row.name)}</a></div>
         <div class="kwm-observer-check" title="${escape(reasons)}">Result <strong>${escape(row.total)}</strong> vs DC <strong>${escape(row.dc)}</strong>${row.cover == null ? "" : ` · ${escape(row.cover)}${row.coverBonus ? ` (+${row.coverBonus})` : ""}`}</div>
         <div class="kwm-observer-state"><select aria-label="Detection state for ${escape(row.name)}" data-kwm-observer="${escape(row.observer)}">${DETECTION_STATES.map(state => `<option value="${state}"${row.state === state ? " selected" : ""}>${state}</option>`).join("")}</select></div>
-        ${review ? `<div class="kwm-observer-review"><strong>GM review required</strong>${reasons ? `<div>${escape(reasons)}</div>` : ""}</div>` : ""}
+        ${review ? `<div class="kwm-observer-review"><strong>${row.applied ? "Applied; GM attention suggested" : "GM review required"}</strong>${reasons ? `<div>${escape(reasons)}</div>` : ""}</div>` : ""}
       </article>`;
     }).join("")}</div>
     <p>Hover a name to identify its token. Dropdown changes apply immediately. Concealment from lighting, Seek, speech, and other unrolled actions remain GM-controlled.</p>

@@ -140,7 +140,10 @@ export function seekReach(seeker, target) {
 }
 export function resolveSeek({previous, current = previous, total, dc, natural, ceiling, issues = []}) {
   const degree = Number.isFinite(total) && Number.isFinite(dc) ? degreeOfSuccess(total, dc, natural) : undefined;
-  if (issues.length || degree === undefined || !ceiling) return {state: current, degree, status: "review", reasons: issues};
+  if (issues.length || degree === undefined || !ceiling) {
+    const proposed = degree !== undefined && ceiling ? resolveSeek({previous, current, total, dc, natural, ceiling, issues: []}) : null;
+    return {state: current, proposedState: proposed?.state, degree, status: "review", reasons: issues};
+  }
   if (degree < 2) return {state: current, degree, status: "resolved"};
   let state = degree === 3 || ["hidden", "concealed"].includes(previous) ? "observed" : "hidden";
   const ranks = {observed: 0, concealed: 1, hidden: 2, undetected: 3, unnoticed: 4};

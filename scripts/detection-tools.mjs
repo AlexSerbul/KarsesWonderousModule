@@ -43,9 +43,11 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
       if (String(seeker.actor.perception?.details ?? seeker.actor.system?.perception?.details ?? "").trim()) issues.push("Unstructured Perception senses require GM confirmation");
       const current = stateOf(target, seeker);
       const result = resolveSeek({previous, current, total: roll.total, dc, natural: naturalResult(roll), ceiling: reach.ceiling, issues});
-      const apply = result.status === "resolved" && get("stealthApplyResults") !== false;
-      if (creature && apply && result.state !== stateOf(target, seeker)) await applyState(target, seeker, result.state);
-      rows.push({...result, state: apply ? result.state : current, review: !apply, observer: target.id, uuid: target.uuid, name: target.name,
+      const computed = result.proposedState ?? result.state;
+      const calculated = result.status === "resolved" || Number.isInteger(result.degree) && result.proposedState != null;
+      const apply = calculated && get("stealthApplyResults") !== false;
+      if (creature && apply && computed !== current) await applyState(target, seeker, computed);
+      rows.push({...result, state: apply ? computed : current, applied: apply, review: result.status === "review" || !apply, observer: target.id, uuid: target.uuid, name: target.name,
         previous, dc, dcLabel: "Stealth DC", total: roll.total, senses: reach.senses, reasons: [...(result.reasons ?? []), ...reach.reasons]});
     }
     const data = {source: message.id, subject: seeker.uuid, actor: seeker.actor.uuid, scene: seeker.parent.id, action, rows, total: roll.total, area};

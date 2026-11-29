@@ -192,30 +192,79 @@ export function footprintVisibilityConfig({original, enabled, isToken, report}) 
   };
 }
 
-/** Give native visual detection across both footprints priority over imprecise senses. */
+/** Give native visual detection priority, then evaluate native special senses across both footprints. */
 export function sightFirst({original, enabled, parents, modes, isToken, report, generation,
-  withContext = (_target, test) => test()}) {
+  withContext = (_target, test) => test(), knownHidden = () => false, hiddenFilter = () => null}) {
   return function (points, options = {}) {
     const target = options.object;
     if (enabled() && this.tokenVision && isToken(target)) {
       try {
         let config;
-        for (const parent of parents()) {
+        const activeParents = Array.from(parents()).filter(parent => parent.active && parent.object?.vision === parent && !parent.object.isPreview);
+        for (const parent of activeParents) {
           if (!parent.active || parent.object?.vision !== parent || parent.object.isPreview) continue;
           const configured = parent.object.detectionModes;
           // v13 exposes an array; v14 exposes a record keyed by mode ID.
-          const visualModes = (Array.isArray(configured) ? configured : Object.values(configured ?? {}))
-            .filter(mode => mode.enabled && ["basicSight", "lightPerception"].includes(mode.id));
+          const visualModes = Object.entries(configured ?? {}).map(([key, mode]) => [mode.id ?? key, mode])
+            .filter(([id, mode]) => mode.enabled && ["basicSight", "lightPerception"].includes(id));
           for (const corner of [parent, ...(parent._mpvChildren ?? [])]) {
             if (!corner.active || corner.object !== parent.object) continue;
             config ??= targetVisionTests(this._createVisibilityTestConfig(
               generation === 14 && !Array.isArray(points) ? [points] : points, options), target);
-            for (const mode of visualModes) {
+            for (const [id, mode] of visualModes) {
               // PF2e's native evaluator retains conditions, light, LOS, range, and angle checks.
-              if (withContext(target, () => modes()[mode.id]?.testVisibility(corner, mode, config))) {
+              if (withContext(target, () => modes()[id]?.testVisibility(corner, mode, config))) {
                 target.detectionFilter = null;
                 return true;
               }
+            }
+          }
+        }
+        // Do not rely on the center-based native fallback to select special-sense candidates.
+        // Retain its evaluators, filters and only already checked observer sources.
+        for (const parent of activeParents) {
+          const configured = Object.entries(parent.object.detectionModes ?? {}).map(([key, mode]) => [mode.id ?? key, mode])
+            .filter(([id, mode]) => mode.enabled && !["basicSight", "lightPerception"].includes(id));
+          for (const [id, mode] of configured) {
+            const detector = modes()[id];
+            if (typeof detector?.testVisibility !== "function" || typeof detector.constructor?.getDetectionFilter !== "function") continue;
+            for (const source of [parent, ...(parent._mpvChildren ?? [])]) {
+              if (!source.active || source.object !== parent.object) continue;
+              config ??= targetVisionTests(this._createVisibilityTestConfig(
+                generation === 14 && !Array.isArray(points) ? [points] : points, options), target);
+              if (!withContext(target, () => detector.testVisibility(source, mode, config))) continue;
+              const filter = detector.constructor.getDetectionFilter();
+              // Never render a special-sense detection as an ordinary visible sprite without a native filter.
+              if (!filter) continue;
+              target.detectionFilter = filter;
+              return true;
+            }
+          }
+        }
+        // Hidden means the observer knows this occupied space. Query its physical locations,
+        // independently of the target-condition veto, and retain Hidden's native outline.
+        // This is a location marker, never precise observation or a new fog/vision source.
+        if (!target.document?.hidden) for (const parent of activeParents) {
+          if (!knownHidden(target, parent.object)) continue;
+          const filter = hiddenFilter();
+          if (!filter) continue;
+          config ??= targetVisionTests(this._createVisibilityTestConfig(
+            generation === 14 && !Array.isArray(points) ? [points] : points, options), target);
+          const tests = config.tests.map(template => {
+            const test = {...template, point: {...template.point}};
+            for (const [key, value] of Object.entries(template)) if (value instanceof Map) test[key] = new Map();
+            return test;
+          });
+          if ("_levels" in config.tests) tests._levels = config.tests._levels;
+          const location = {...config, object: null, tests};
+          const visual = Object.entries(parent.object.detectionModes ?? {}).map(([key, mode]) => [mode.id ?? key, mode])
+            .filter(([id, mode]) => mode.enabled && ["basicSight", "lightPerception"].includes(id));
+          for (const source of [parent, ...(parent._mpvChildren ?? [])]) {
+            if (!source.active || source.object !== parent.object) continue;
+            for (const [id, mode] of visual) {
+              if (!withContext(target, () => modes()[id]?.testVisibility(source, mode, location))) continue;
+              target.detectionFilter = filter;
+              return true;
             }
           }
         }
@@ -307,6 +356,9 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     isToken: target => target instanceof CONFIG.Token.objectClass,
     withContext: (target, test) => inLevelsContext(
       support.generation === 13 && game.modules?.get("levels")?.active ? CONFIG.Levels : null, target, test),
+    knownHidden: (target, observer) => game.settings.get(ID, "stealthEnabled")
+      && game.modules.get(ID)?.api?.detectionState?.(target, observer) === "hidden",
+    hiddenFilter: () => CONFIG.Canvas.detectionModes.hearing?.constructor?.getDetectionFilter?.(),
     generation: support.generation, report});
   if (support.generation === 13 && game.modules?.get("levels")?.active) {
     const levels = game.modules.get("levels");

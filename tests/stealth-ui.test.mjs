@@ -137,3 +137,11 @@ test("GM review cards retain the check total, DC, numeric degree, state, and ran
     senses: [{label: "tremorsense", acuity: "imprecise", distance: 20, range: 30, inRange: true}]}]);
   for (const text of ["Check 28 vs DC 20", "Success", "margin +8", "GM review required", "Stealth DC 20", "tremorsense", "20 / 30", "in range"]) assert.ok(html.includes(text), text);
 });
+
+
+test("applied advisory outcomes notify the GM without asking for approval or claiming the state was held", () => {
+  const html = chatReportHTML({name: "PC"}, "sneak", 25, [{observer: "guard", name: "Guard", total: 25, dc: 20,
+    degree: 2, state: "undetected", status: "review", applied: true, review: true, reasons: ["Confirm surface"]}]);
+  assert.ok(html.includes("Applied; GM attention suggested")); assert.ok(html.includes("undetected"));
+  assert.equal(html.includes("GM review required"), false);
+});

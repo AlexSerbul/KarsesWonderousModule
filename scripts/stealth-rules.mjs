@@ -39,7 +39,7 @@ export function observerStealthTotal(total, modifiers, cover, action, maintained
   return {total: total - existing + Math.max(independent, bonus), coverBonus: bonus};
 }
 
-/** Unknown situational prerequisites request GM review rather than inventing a result. */
+/** Return a dice-based proposal alongside advisory situational warnings. */
 export function resolveStealth({action, previous = "observed", total, dc, natural, cover = "none",
   concealed = false, legendarySneak = false, invisible = false, specialSenses = [], foilSenses = false,
   precautions = false, preciseSense = false, issues = []}) {
@@ -56,7 +56,7 @@ export function resolveStealth({action, previous = "observed", total, dc, natura
     const degree = Number.isFinite(total) && Number.isFinite(dc) ? degreeOfSuccess(total, dc, natural) : undefined;
     const proposed = degree === undefined ? {state: previous} : resolveStealth({action, previous, total, dc, natural, cover, concealed, legendarySneak,
       invisible, preciseSense, specialSenses: [], issues: []});
-    return {state: previous, proposedState: proposed.state, degree, status: "review", reasons: [...new Set(review)]};
+    return {state: previous, proposedState: proposed.state, degree, status: "review", reasons: [...new Set([...review, proposed.reason].filter(Boolean))]};
   }
   if (action === "sneak" && !isUnseen(previous)) {
     return {state: "observed", status: "resolved", reason: "Sneak requires being hidden or undetected at its start"};

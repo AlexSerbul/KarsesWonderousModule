@@ -420,3 +420,76 @@ test("native fallback footprint configs expand once and preserve native object, 
   for (const test of config.tests.slice(1)) {assert.equal(test.point.z, 10); assert.equal(test.level.id, "top"); assert.notEqual(test.loh, original.tests[0].loh);}
   assert.equal(wrapped([], {object: null}), original);
 });
+
+
+for (const generation of [13, 14]) test("v" + generation + ": explicit Hidden special-sense pass avoids a center-only native fallback", () => {
+  const target = {center: {x: 300, y: 300}, w: 100, h: 100, document: {hidden: false}, state: "hidden", detectionFilter: null};
+  const observer = {isPreview: false};
+  const parent = {active: true, object: observer}, checkedCorner = {active: true, object: observer};
+  observer.vision = parent; parent._mpvChildren = [checkedCorner];
+  const hearingConfig = {enabled: true, range: 30};
+  observer.detectionModes = generation === 13 ? [{id: "basicSight", enabled: true, range: 60}, {...hearingConfig, id: "hearing"}]
+    : {basicSight: {enabled: true, range: 60}, hearing: hearingConfig};
+  const filter = {native: "PF2e hearing outline"}; let wall = false, deaf = false, distance = 20, fallbackCalls = 0;
+  class NativeHearing {
+    static getDetectionFilter() {return filter;}
+    testVisibility(source, mode, config) {
+      assert.equal(config.object, target, "The actual target must reach the native condition/sense evaluator");
+      if (wall || deaf || distance > mode.range || config.object.document.hidden || ["undetected", "unnoticed"].includes(config.object.state)) return false;
+      return source === checkedCorner && config.tests.some(test => test.point.x < 260 && test.point.y < 260);
+    }
+  }
+  const modes = {basicSight: {testVisibility: () => false}, hearing: new NativeHearing()};
+  const visibility = {tokenVision: true, _createVisibilityTestConfig: (_points, options) => ({object: options.object, tests: [{point: {...target.center, z: 8}, los: new Map()}]})};
+  const run = sightFirst({generation, enabled: () => true, parents: () => [parent], modes: () => modes, isToken: object => object === target,
+    original() {fallbackCalls++; return false;}, report: error => {throw error;}}).bind(visibility);
+  const points = generation === 14 ? [target.center] : target.center;
+  assert.equal(run(points, {object: target}), true); assert.equal(target.detectionFilter, filter); assert.equal(fallbackCalls, 0);
+  for (const state of ["undetected", "unnoticed"]) {target.state = state; assert.equal(run(points, {object: target}), false);}
+  target.state = "hidden"; wall = true; assert.equal(run(points, {object: target}), false); wall = false;
+  deaf = true; assert.equal(run(points, {object: target}), false); deaf = false;
+  distance = 31; assert.equal(run(points, {object: target}), false); distance = 20;
+  target.document.hidden = true; assert.equal(run(points, {object: target}), false); target.document.hidden = false;
+  checkedCorner.active = false; assert.equal(run(points, {object: target}), false); checkedCorner.active = true;
+  observer.detectionModes = generation === 13 ? [{id: "hearing", enabled: false, range: 30}] : {hearing: {enabled: false, range: 30}};
+  assert.equal(run(points, {object: target}), false);
+});
+
+
+for (const generation of [13, 14]) test("v" + generation + ": known Hidden space gets an outline from visible corners even when native target detection rejects it", () => {
+  const observer = {isPreview: false, detectionModes: {basicSight: {enabled: true, range: 60}}};
+  const parent = {active: true, object: observer}; observer.vision = parent;
+  const target = {center: {x: 300, y: 300}, w: 100, h: 100, document: {hidden: false}, state: "hidden", detectionFilter: null};
+  const filter = {native: "Hidden outline"}; let blocked = false, visualCalls = 0;
+  const mode = {testVisibility(_source, _mode, config) {
+    visualCalls++;
+    if (config.object !== null || blocked) return false;
+    return config.tests.some(test => test.point.x < 260 && test.point.y < 260);
+  }};
+  const visibility = {tokenVision: true, _createVisibilityTestConfig: (_point, options) => ({object: options.object,
+    tests: [{point: {...target.center, z: 4}, elevation: 4, los: new Map(), loh: new Map()}]})};
+  const run = sightFirst({original: () => false, enabled: () => true, parents: () => [parent], modes: () => ({basicSight: mode}),
+    isToken: value => value === target, generation, knownHidden: value => value.state === "hidden", hiddenFilter: () => filter,
+    report: error => {throw error;}}).bind(visibility);
+  const point = generation === 14 ? [target.center] : target.center;
+  assert.equal(run(point, {object: target}), true); assert.equal(target.detectionFilter, filter);
+  assert.equal(target.state, "hidden", "Only the known location is rendered; mechanics are unchanged");
+  for (const state of ["undetected", "unnoticed"]) {target.state = state; assert.equal(run(point, {object: target}), false);}
+  target.state = "hidden"; blocked = true; assert.equal(run(point, {object: target}), false); blocked = false;
+  target.document.hidden = true; assert.equal(run(point, {object: target}), false); target.document.hidden = false;
+  observer.detectionModes.basicSight.enabled = false; assert.equal(run(point, {object: target}), false);
+  assert.ok(visualCalls > 0);
+});
+
+test("ordinary sight from another active observer wins over an imprecise detection", () => {
+  const a = {isPreview: false, detectionModes: [{id: "basicSight", enabled: true}, {id: "hearing", enabled: true}]};
+  const b = {isPreview: false, detectionModes: [{id: "basicSight", enabled: true}]};
+  const pa = {active: true, object: a}, pb = {active: true, object: b}; a.vision = pa; b.vision = pb;
+  const target = {center: {x: 0, y: 0}, w: 100, h: 100, detectionFilter: {old: true}}; let heard = 0;
+  class Hearing {static getDetectionFilter() {return {outline: true};} testVisibility() {heard++; return true;}}
+  const modes = {basicSight: {testVisibility: source => source === pb}, hearing: new Hearing()};
+  const context = {tokenVision: true, _createVisibilityTestConfig: (_p, o) => ({object: o.object, tests: [{point: target.center, los: new Map()}]})};
+  const result = sightFirst({original: () => false, enabled: () => true, parents: () => [pa, pb], modes: () => modes,
+    isToken: value => value === target, generation: 14, report: error => {throw error;}}).call(context, [target.center], {object: target});
+  assert.equal(result, true); assert.equal(heard, 0); assert.equal(target.detectionFilter, null);
+});

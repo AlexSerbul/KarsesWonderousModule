@@ -4,6 +4,14 @@
 
 Record subsequent changes here before the next release.
 
+## 0.9.2 — 2026-11-29
+
+- Explicitly test enabled native special detection modes at the active center and checked corner origins, with full target-footprint samples. Preserve native evaluators and native detection filters instead of relying on the center-based fallback to select candidates. Normalize mode IDs from v13 arrays and v14 keyed records.
+- Add a known-Hidden location-outline path: when native sight reaches an inset point of a space known to this observer as Hidden, display the native PF2e outline without changing the detection state. This does not depend solely on hearing or a visible token center. Preserve native visual range/lighting/walls, checked origins, GM-hidden token protection, and Undetected/Unnoticed exclusion. Ordinary sight from any active observer retains priority.
+- Make GM-review flags advisory. Automatically apply computable Hide/Sneak/Avoid Notice/Seek/Search outcomes even when situational warnings are present; display Applied; GM attention suggested. Preserve report-only mode. Essential missing inputs (such as an unavailable DC) still cannot produce an outcome.
+- Test the reported sequence: Invisible → Sneak to Undetected → remove the granting spell effect → Update in clear view with no cover/concealment. Both individual and scene updates become Observed, including checks with advisory special-sense warnings. Reuse the original die and remove stale module-owned native Undetected/Hidden conditions.
+- 200 automated tests pass, including explicit native special-mode evaluation, Hidden location-outline handling, sensory/range/wall restrictions, ordinary-sight priority, advisory application, missing-DC retention, and both invisibility-update workflows. No live Foundry scene rendering verification is claimed.
+
 ## 0.9.1 — 2026-11-29
 
 - Fix Seek's sensory target samples: Medium tokens now use their true inset footprint corners rather than five copies of the center. Keep grid-cell sampling separately for burst membership.

@@ -48,8 +48,8 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
     type: Boolean, default: true, onChange: onStealthChange
   });
   register("stealthApplyResults", {
-    name: "Apply resolved stealth results automatically",
-    hint: "Update per-observer detection for clear results. Uncertain special senses or modifiers always require GM review in the report. Disable to review all results before applying them.",
+    name: "Apply calculated detection results automatically",
+    hint: "Apply calculated Hide/Sneak/Avoid Notice/Seek/Search outcomes, including results flagged for GM attention. Warnings are advisory and never wait for approval. Disable for report-only mode. Missing essential inputs cannot produce an outcome.",
     type: Boolean, default: true
   });
   register("stealthCoverBonuses", {
@@ -64,18 +64,18 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
   });
   register("stealthSenseReview", {
     name: "Enable special-sense checks",
-    hint: "Use native prepared sense acuity, range, and token distance. Out-of-range senses do not affect the check. Foil Senses supplies precautions, not automatic success. Unknown ranges or environmental requirements require GM review. Disable only to adjudicate special senses yourself.",
+    hint: "Use native prepared sense acuity, range, and token distance. Out-of-range senses do not affect the check. Foil Senses supplies precautions, not automatic success. Unknown ranges or environmental requirements notify the GM; calculated outcomes still apply. Disable only to adjudicate special senses yourself.",
     type: Boolean, default: true
   });
   register("stealthSensePrecautions", {
     name: "Precautions against special senses",
-    hint: "Foil Senses always supplies precautions. Otherwise require GM confirmation, or assume the character described appropriate precautions for every roll. This never grants automatic success or waives visual cover requirements.",
-    type: String, choices: {review: "Require GM confirmation without Foil Senses", assume: "Assume appropriate precautions"}, default: "review", onChange: onStealthChange
+    hint: "Foil Senses always supplies precautions. Otherwise notify the GM that precautions need checking, or assume the character described appropriate precautions for every roll. This never grants automatic success or waives visual cover requirements.",
+    type: String, choices: {review: "Notify GM without Foil Senses", assume: "Assume appropriate precautions"}, default: "review", onChange: onStealthChange
   });
   register("stealthSenseEnvironment", {
     name: "Special-sense environmental requirements",
-    hint: "Review shared surfaces/movement for tremorsense, shared water for wavesense, and other unknown physical prerequisites. Assume only when the GM confirms these prerequisites apply. Truesight counteract checks and missing range/distance still require review.",
-    type: String, choices: {review: "Require GM confirmation", assume: "Assume physical prerequisites apply"}, default: "review", onChange: onStealthChange
+    hint: "Review shared surfaces/movement for tremorsense, shared water for wavesense, and other unknown physical prerequisites. Assume only when the GM confirms these prerequisites apply. Truesight counteract checks and missing range/distance remain advisory GM notices; outcomes apply when computable.",
+    type: String, choices: {review: "Notify GM about physical prerequisites", assume: "Assume physical prerequisites apply"}, default: "review", onChange: onStealthChange
   });
   register("seekEnabled", {
     name: "Automate Seek", hint: "Use one blind Perception check against native Stealth DCs for creatures in the search area. Respect native visual/hearing reach, special-sense range, precision, and invisibility. GM review covers unknown requirements.",
