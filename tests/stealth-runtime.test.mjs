@@ -663,9 +663,40 @@ test("native v13 and v14 seeInvisibility modes are supported; blindness disables
   assert.equal(detectionState(f.subject, f.first), "concealed");
   assert.equal(detectionState(f.subject, f.second), "concealed");
   f.first.actor.itemTypes.condition.push({slug: "blinded"});
-  assert.equal(detectionState(f.subject, f.first), "hidden");
+  assert.equal(detectionState(f.subject, f.first), "undetected", "no confirmed nonvisual reach in this fixture");
   f.second.detectionModes.seeInvisibility.range = 10;
   assert.equal(detectionState(f.subject, f.second), "hidden");
+});
+
+test("Blinded uses native hearing range or precise nonvisual senses; it never grants sight from corners", () => {
+  const f = fixture(); let distance = 30;
+  f.first.actor.itemTypes.condition.push({slug: "blinded"});
+  f.first.detectionModes = [{id: "hearing", enabled: true, range: 30}];
+  f.first.object.vision = {origin: {x: 0, y: 0}}; f.first.object.distanceTo = () => distance;
+  f.subject.object.center = {x: 100, y: 100};
+  CONFIG.Canvas.polygonBackends = {sound: {testCollision: () => false}};
+  assert.equal(detectionState(f.subject, f.first), "hidden");
+  distance = 31; assert.equal(detectionState(f.subject, f.first), "undetected");
+  distance = 15; f.first.actor.itemTypes.condition.push({slug: "deafened"});
+  assert.equal(detectionState(f.subject, f.first), "undetected");
+  f.first.actor.system.perception.senses = [{type: "scent", acuity: "precise", range: 30}];
+  assert.equal(detectionState(f.subject, f.first), "observed", "a real precise nonvisual sense can detect while blinded and deafened");
+  f.first.actor.system.perception.senses[0].acuity = "imprecise";
+  assert.equal(detectionState(f.subject, f.first), "hidden");
+  distance = 31; assert.equal(detectionState(f.subject, f.first), "undetected");
+  installStealth({calculateCover: () => ({status: "calculated", coverType: "none"})});
+  assert.equal(CONFIG.Canvas.detectionModes.basicSight.testVisibility({object: f.first.object}, {}, {object: null}), false,
+    "location-only corner tests cannot bypass Blinded");
+  f.first.actor.itemTypes.condition = [];
+  assert.equal(detectionState(f.subject, f.first), "observed", "removing Blinded restores normal awareness without a new roll");
+});
+test("Blinded does not make an uncovered creature eligible to Hide against an available precise nonvisual sense", async () => {
+  const f = fixture();
+  f.first.actor.itemTypes.condition.push({slug: "blinded"});
+  f.first.actor.system.perception.senses = [{type: "scent", acuity: "precise", range: 30}];
+  installStealth({calculateCover: () => ({status: "calculated", coverType: "none"})});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 35));
+  assert.equal(detectionState(f.subject, f.first), "observed");
 });
 
 

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {auditSenses, formatSense, senseDistance} from "../scripts/stealth-senses.mjs";
+import {auditSenses, formatSense, senseDistance, blindedPenaltyRelief} from "../scripts/stealth-senses.mjs";
 import {resolveStealth} from "../scripts/stealth-rules.mjs";
 function pair(senses, distance = 15) {
   const observer = {actor: {itemTypes: {feat: [], effect: []}, system: {perception: {senses}}}};
@@ -9,6 +9,25 @@ function pair(senses, distance = 15) {
   return {observer, subject};
 }
 const check = {action: "sneak", previous: "hidden", total: 25, dc: 20, natural: 12, cover: "standard"};
+test("Blinded Perception relief keeps other status penalties and never invents a missing penalty", () => {
+  const senses = [{acuity: "precise", inRange: true, applicable: true, uncertain: false}];
+  const blind = {slug: "blinded", type: "status", modifier: -4, enabled: true};
+  const fear = {slug: "frightened", type: "status", modifier: -2, enabled: false};
+  assert.equal(blindedPenaltyRelief([blind], senses), 4);
+  assert.equal(blindedPenaltyRelief([blind, fear], senses), 2);
+  assert.equal(blindedPenaltyRelief([fear], senses), 0);
+  assert.equal(blindedPenaltyRelief([blind], [{...senses[0], inRange: false}]), 0);
+  assert.equal(blindedPenaltyRelief([blind], [{...senses[0], acuity: "imprecise"}]), 0);
+  assert.equal(blind.enabled, true); assert.equal(fear.enabled, false);
+});
+test("Blinded disables visual truesight/infrared but keeps ranged nonvisual senses", () => {
+  const {observer, subject} = pair([{type: "truesight", range: 60}, {type: "infrared-vision", range: 60}, {type: "scent", acuity: "precise", range: 30}]);
+  observer.actor.statuses = new Set(["blinded"]); subject.actor.statuses = new Set(["invisible"]);
+  const senses = auditSenses(observer, subject, {assumeEnvironment: true});
+  assert.equal(senses.find(sense => sense.type === "truesight").applicable, false);
+  assert.equal(senses.find(sense => sense.type === "infrared-vision").applicable, false);
+  assert.equal(senses.find(sense => sense.type === "scent").applicable, true);
+});
 for (const acuity of ["precise", "imprecise", "vague"]) for (const distance of [29, 30, 31]) {
   test(acuity + " scent at " + distance + " uses the native range boundary", () => {
     const {observer, subject} = pair([{type: "scent", acuity, range: 30}], distance);

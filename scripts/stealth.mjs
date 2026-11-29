@@ -1,7 +1,7 @@
 import {applyTakeCover, takeCoverEffects, isNativeCover, coverSelection} from "./take-cover.mjs";
-import {prepareSeekRoll, seekAction} from "./seek.mjs";
+import {prepareSeekRoll, seekAction, seekReach} from "./seek.mjs";
 import {installDetectionTools} from "./detection-tools.mjs";
-import {auditSenses, preparedSenses, formatSense, senseDistance, hasDisappearance} from "./stealth-senses.mjs";
+import {auditSenses, preparedSenses, formatSense, senseDistance, hasDisappearance, blindedPenaltyRelief} from "./stealth-senses.mjs";
 import {installInvisibility, endHostileInvisibility} from "./invisibility.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
 import {DETECTION_STATES, isUnseen, stealthAction, observerStealthTotal, resolveStealth, stealthAttackDC} from "./stealth-rules.mjs";
@@ -27,6 +27,11 @@ function visibilityFloor(state, subject, observer) {
   const invisible = has(subject?.actor, "invisible") || hasDisappearance(subject?.actor);
   const noVision = has(observer?.actor, "blinded") || (observer?.actor?.perception?.hasVision ?? observer?.actor?.system?.perception?.vision) === false;
   if (!invisible && !noVision) return state;
+  if (noVision) {
+    const reach = seekReach(observer, subject);
+    if (reach.ceiling === "observed") return "observed";
+    return reach.ceiling === "hidden" ? "hidden" : "undetected";
+  }
   const senses = get("stealthSenseReview") ? sensesFor(observer, subject) : [];
   const usable = senses.filter(sense => sense.inRange === true && sense.applicable === true && !sense.uncertain);
   if (usable.some(sense => sense.acuity === "precise")) return state;
@@ -130,7 +135,9 @@ export function sensesFor(observer, subject) {
 
 function perceptionDC(observer, subject) {
   const statistic = observer.actor.getStatistic("perception");
-  return (statistic?.withRollOptions?.({origin: subject.actor}) ?? statistic)?.dc?.value;
+  const dc = (statistic?.withRollOptions?.({origin: subject.actor}) ?? statistic)?.dc;
+  const relief = has(observer.actor, "blinded") ? blindedPenaltyRelief(dc?.modifiers, sensesFor(observer, subject)) : 0;
+  return Number.isFinite(dc?.value) ? dc.value + relief : dc?.value;
 }
 
 function encounterFor(subject) {
@@ -352,8 +359,9 @@ async function processStealth(message, calculateCover, {subject: selected, reche
       issues.push("Blinded: GM confirms whether the native Perception penalty applies with this other precise sense");
     }
     const result = resolveStealth({action, previous, total: adjusted.total, dc, natural, cover,
-      concealed: has(subject.actor, "concealed") || has(observer.actor, "blinded")
-        || (observer.actor?.perception?.hasVision ?? observer.actor?.system?.perception?.vision) === false
+      concealed: has(subject.actor, "concealed") || (has(observer.actor, "blinded")
+        || (observer.actor?.perception?.hasVision ?? observer.actor?.system?.perception?.vision) === false)
+          && !senses.some(sense => sense.acuity === "precise" && sense.inRange === true && sense.applicable === true && !sense.uncertain)
         || has(subject.actor, "invisible") && seesInvisible(observer, subject),
       invisible: (has(subject.actor, "invisible") || hasDisappearance(subject.actor)) && !seesInvisible(observer, subject),
       legendarySneak: abilities.has("legendary-sneak") || abilities.has("very-very-sneaky"), foilSenses: abilities.has("foil-senses"),
@@ -605,6 +613,8 @@ export function installStealth({calculateCover}) {
   for (const [id, mode] of Object.entries(CONFIG.Canvas.detectionModes)) {
     const original = mode.testVisibility;
     mode.testVisibility = function (source, modeConfig, test) {
+      if (get("stealthEnabled") && has(source?.object?.actor, "blinded")
+        && ["basicSight", "lightPerception", "seeInvisibility"].includes(id)) return false;
       if (get("stealthEnabled") && source?.object?.actor && test?.object?.actor) {
         const state = detectionState(test.object, source.object);
         if (["undetected", "unnoticed"].includes(state) || state === "hidden" && ["basicSight", "lightPerception", "seeInvisibility"].includes(id)) return false;

@@ -4,6 +4,16 @@
 
 Record subsequent changes here before the next release.
 
+## 0.11.0 — 2026-11-29
+
+- Simplify Mirror Image chance messages to Automations-style compact output: heading, creature-hit range, colored number and IMAGE HIT / CREATURE HIT. Keep crossed-out colored outcome changes and the original margin on the attack card. Compact older chance cards on display as well.
+- Add the GM world setting Apply targeting flat-check reductions for native targeted attacks, independent of Mirror Image. Apply qualifying Blind-Fight, Keen Eyes, Whisper Elf, Liminal Fetchling, Sure Strike, Cat's Eye, Archer's Aim, Starlit Eyes, Superior Sight, weapon-effect and confirmed conditional benefits. Use the best applicable fixed DC; honor effect expiry, range, weapon/action/stance requirements and the PF2e 7/8 Starlit Eyes difference.
+- Prevent duplicate visibility checks from the shipped Automations 1.3.11 pre-create listener using an isolated per-call view. Preserve its other work, real message domains, native conditions and secret Undetected/Unnoticed handling. Resolve a supported targeting check before Mirror Image and native publication; failure preserves the image counter.
+- Integrate Blinded with observer-relative stealth, native hearing range/path, precise versus imprecise nonvisual senses, and location-only corner checks. Visual truesight/infrared cannot restore sight while Blinded. Blinded alone does not authorize Hide against an available precise nonvisual sense.
+- Correct contextual module Perception results when a usable precise nonvisual sense makes the native Blinded penalty inapplicable. Preserve independent status penalties and actual native breakdowns, original dice and shared actor data.
+- Add FLAT-CHECK-AUDIT.md with reviewed rules, primary references, conditional/manual boundaries and acceptance checks. No blanket activation of reactions, fortune items, environmental exceptions or non-attack flat-check systems.
+- 250 automated tests pass. Live Foundry/card rendering and third-party workflows still need table testing.
+
 ## 0.10.1 — 2026-11-29
 
 - Show changed Mirror Image outcomes as a colored crossed-out original → colored replacement, retaining the original attack-versus-AC margin. Critical Hit is green, Hit blue, and Miss red. Repeat the result on the chance-roll card and display a clear image-hit/real-creature-hit banner under the die.

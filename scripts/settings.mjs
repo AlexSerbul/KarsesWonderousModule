@@ -47,6 +47,11 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
     hint: "Resolve targeted attack rolls against the native Mirror Image counter, roll its chance die and remove destroyed images. Requires an active GM. PF2e Automations 1.3.11 hidden/concealed flat checks resolve first: failure skips Mirror Image. Rerolls and other flat-check providers need manual resolution. Disable if another module handles Mirror Image.",
     type: Boolean, default: true
   });
+  register("flatCheckEnabled", {
+    name: "Apply targeting flat-check reductions",
+    hint: "Apply reviewed feat, heritage, spell and item benefits to targeted native PF2e attacks, with or without Mirror Image. Use the best applicable DC. Integrates PF2e Automations 1.3.11 without duplicate rolls. Conditional benefits need confirmed prerequisites; non-targeting flat checks remain native.",
+    type: Boolean, default: true
+  });
   register("applyCoverAC", {
     name: "Apply calculated cover to attack AC",
     hint: "GM control for the entire world. Apply the configured cover bonus without stacking existing circumstance bonuses. Disable for report-only mode.",
@@ -114,7 +119,7 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
   });
   register("stealthNativeConditions", {
     name: "Supply native stealth conditions to other automation",
-    hint: "Apply native Hidden/Undetected/Unnoticed conditions when every observer agrees. Otherwise supply this attack's relative target-condition options. PF2e Flat Check 3.2.0/4.0.0 can read these; this module never rolls flat checks itself. Linked copies must also agree before applying an actor-wide condition.",
+    hint: "Apply native Hidden/Undetected/Unnoticed conditions when every observer agrees. Otherwise supply observer-relative attack options. The targeting flat-check setting can apply reductions on native attacks; external PF2e Flat Check 3.2.0/4.0.0 can also read these options. Linked copies must agree before an actor-wide condition is applied.",
     type: Boolean, default: true, onChange: onStealthChange
   });
   register("stealthEffect", {

@@ -1,5 +1,6 @@
 import {MODULE_ID as ID} from "./settings.mjs";
 import {escapeHTML as escape} from "./stealth-ui.mjs";
+import {flatChecksEnabled, prepareTargetingFlat, postTargetingFlat} from "./flat-checks.mjs";
 
 const EFFECT_ID = "0PO5mFRhh9HxGAtv";
 const outcomes = ["criticalFailure", "failure", "success", "criticalSuccess"];
@@ -22,6 +23,14 @@ export function mirrorVerdictHTML(result) {
   const protectedTarget = result.imageHit;
   return `<div class="kwm-mirror-verdict ${protectedTarget ? "protected" : "real-hit"}">${protectedTarget
     ? result.blocked ? "IMAGE HIT — ATTACK NEGATED" : "IMAGE HIT — CRITICAL REDUCED TO HIT" : "REAL CREATURE HIT"}</div>`;
+}
+export function mirrorChanceCardHTML(result) {
+  const protection = result.imageHit, color = protection ? "green" : "red";
+  const range = result.realMaximum === 1 ? "1" : `1–${result.realMaximum}`;
+  return `<div><b>Mirror Image</b><br>Creature hit on ${range}.</div><div class="dice-roll"><div class="dice-result">
+    <h4 class="dice-total" style="color:black;background:${color}">${Number(result.die)}</h4>
+    <h4 class="dice-total" style="color:${color}">${protection ? "IMAGE HIT" : "CREATURE HIT"}</h4>
+    </div></div>`;
 }
 export function mirrorEffect(actor) {
   return (actor?.itemTypes?.effect ?? []).find(item => !item.isExpired && !item.system?.expired
@@ -98,7 +107,7 @@ export function mirrorCoordinator({resolve, user, users, fromUUID, emit, timeout
 
 export function wrapMirrorRoll(original) {
   return async function(check, context = {}, ...args) {
-    if (!enabled() || context.type !== "attack-roll" || context.isReroll || context.createMessage === false) return original.call(this, check, context, ...args);
+    if ((!enabled() && !flatChecksEnabled()) || context.type !== "attack-roll" || context.isReroll || context.createMessage === false) return original.call(this, check, context, ...args);
     const next = {...context, kwmMirrorAttempt: foundry.utils.randomID()};
     attempts.set(next.kwmMirrorAttempt, next);
     try {return await original.call(this, check, next, ...args);}
@@ -112,19 +121,46 @@ export function mirrorHTML(result) {
   const text = result.originalOutcome === "criticalFailure" ? "Critical miss: no image destroyed."
     : result.imageHit ? result.blocked ? "Image destroyed; attack has no effect on the creature."
       : "Image destroyed; critical hit becomes a normal hit." : "The attack hits the real creature.";
-  return `<p class="kwm-mirror-image"><strong>Mirror Image:</strong> ${text} ${result.imagesAfter}/3 images remain.${result.die == null ? "" : ` Chance: ${result.die} (${result.formula}; ${result.realMaximum === 1 ? "1" : `1–${result.realMaximum}`} hits the creature).`}</p>`;
+  return `<p class="kwm-mirror-image"><strong>Mirror Image:</strong> ${text} ${result.imagesAfter}/3 images remain.</p>`;
 }
 
 /** Runs before the native message is created, so callbacks see the resolved degree. */
 export function wrapMirrorMessage(original, {request, postChance, flatChecks = automationsFlatChecks}) {
   return async function(data = {}, options = {}) {
     const context = data.flags?.pf2e?.context, live = attempts.get(context?.kwmMirrorAttempt);
-    if (!enabled() || !live || options.create === false || context.type !== "attack-roll" || context.isReroll) return original.call(this, data, options);
+    if (!live || options.create === false || context.type !== "attack-roll" || context.isReroll) return original.call(this, data, options);
+    const targeting = await prepareTargetingFlat(data, live, this);
+    if (targeting) {
+      const originalOutcome = context.outcome;
+      data = targeting.data;
+      if (targeting.snapshot.failed) {
+        const result = {originalOutcome, outcome: live.outcome, margin: Number.isFinite(this.total) && Number.isFinite(context.dc?.value) ? this.total - context.dc.value : null};
+        if (globalThis.document) {
+          const fragment = document.createElement("div"); fragment.innerHTML = data.flavor ?? "";
+          const degree = fragment.querySelector(".target-dc-result .degree-of-success");
+          if (degree) degree.innerHTML = `Result: ${mirrorTransitionHTML(result)}`;
+          const notes = context.notes ?? [];
+          fragment.querySelectorAll(".roll-note").forEach((node, index) => {
+            if (notes[index]?.outcome?.length && !notes[index].outcome.includes(live.outcome)) node.remove();
+          });
+          data.flavor = fragment.innerHTML;
+        }
+        data.flags.pf2e.context.notes = (context.notes ?? []).filter(note => !note.outcome?.length || note.outcome.includes(live.outcome));
+        const message = await original.call(this, data, options);
+        await postTargetingFlat(targeting, message, data.speaker); return message;
+      }
+    }
+    const publish = async (value, opts) => {
+      const message = await original.call(this, value, opts);
+      if (targeting) await postTargetingFlat(targeting, message, value.speaker);
+      return message;
+    };
+    if (!enabled()) return publish(data, options);
     const target = live.target?.token, origin = live.origin?.token ?? live.token;
     const targetActor = target?.actor ?? live.target?.actor;
-    if (!mirrorEffect(targetActor) || !outcomes.includes(context.outcome)) return original.call(this, data, options);
+    if (!mirrorEffect(targetActor) || !outcomes.includes(context.outcome)) return publish(data, options);
     const attacker = origin?.actor ?? live.actor;
-    if (condition(attacker, "blinded") || (attacker?.perception?.hasVision ?? attacker?.system?.perception?.vision) === false) return original.call(this, data, options);
+    if (condition(attacker, "blinded") || (attacker?.perception?.hasVision ?? attacker?.system?.perception?.vision) === false) return publish(data, options);
     const rollOptions = new Set(context.options ?? []);
     const flatCheck = ["concealed", "hidden", "undetected", "unnoticed", "invisible"].some(slug => rollOptions.has(`target:condition:${slug}`));
     const nativeFlatCheck = ["concealed", "hidden", "undetected", "invisible"].some(slug => condition(targetActor, slug))
@@ -132,15 +168,15 @@ export function wrapMirrorMessage(original, {request, postChance, flatChecks = a
     const margin = Number.isFinite(this.total) && Number.isFinite(context.dc?.value) ? this.total - context.dc.value : null;
     const packet = {type: "mirror-request", requestId: live.kwmMirrorAttempt, requester: game.user.id,
       origin: origin?.uuid, target: target?.uuid, outcome: context.outcome};
-    if ((flatCheck || nativeFlatCheck) && flatChecks() && origin?.uuid && target?.uuid) {
+    if (!targeting && (flatCheck || nativeFlatCheck) && flatChecks() && origin?.uuid && target?.uuid) {
       return resolveAfterFlat.call(this, original, data, options, {live, context, packet, margin, request, postChance});
     }
     let result;
-    if (flatCheck || nativeFlatCheck) result = {review: "Automatic ordering needs PF2e Automations 1.3.11 with attack/all flat checks enabled. Resolve the target's flat check first, then Mirror Image manually. No image consumed."};
+    if (!targeting && (flatCheck || nativeFlatCheck)) result = {review: "Automatic ordering needs PF2e Automations 1.3.11 with attack/all flat checks enabled. Resolve the target's flat check first, then Mirror Image manually. No image consumed."};
     else if (!origin?.uuid || !target?.uuid) result = {review: "Attack needs scene tokens; resolve Mirror Image manually."};
     else result = await request({type: "mirror-request", requestId: live.kwmMirrorAttempt, requester: game.user.id,
       origin: origin.uuid, target: target.uuid, outcome: context.outcome});
-    if (!result) return original.call(this, data, options);
+    if (!result) return publish(data, options);
     result = {...result, margin};
     const next = {...data, flags: {...data.flags, [ID]: {...data.flags?.[ID], mirrorImage: result},
       pf2e: {...data.flags.pf2e, context: {...context}}}};
@@ -164,7 +200,7 @@ export function wrapMirrorMessage(original, {request, postChance, flatChecks = a
       }
     }
     next.flavor = `${next.flavor ?? data.flavor ?? ""}${mirrorHTML(result)}`;
-    const message = await original.call(this, next, options);
+    const message = await publish(next, options);
     if (result.chanceRoll) {
       try {await postChance(result.chanceRoll, message, data.speaker, result);}
       catch (error) {console.error(`${ID} | Mirror Image chance card`, error);}
@@ -236,17 +272,17 @@ export function installMirrorImage() {
     RollClass.prototype.toMessage = wrapMirrorMessage(RollClass.prototype.toMessage, {
       request: coordinator.request,
       postChance: (rollData, message, speaker, result) => ChatMessage.create({speaker,
-        flavor: `<strong>Mirror Image — chance roll</strong><p>${mirrorTransitionHTML(result)}</p>${mirrorVerdictHTML(result)}`,
+        content: mirrorChanceCardHTML(result), style: CONST.CHAT_MESSAGE_STYLES.OTHER,
         rolls: [Roll.fromData(rollData)], blind: !!message?.blind, whisper: message?.whisper ?? [],
-        flags: {[ID]: {mirrorChanceFor: message?.id, mirrorChanceResult: result}}})
+        flags: {[ID]: {mirrorChanceFor: message?.id, mirrorChanceResult: result, mirrorCompact: true}}})
     });
   });
   const render = (message, html) => {
     const root = html instanceof HTMLElement ? html : html?.[0];
     const chance = message.getFlag(ID, "mirrorChanceResult");
-    if (chance && root && !root.querySelector(".dice-result .kwm-mirror-verdict")) {
-      root.querySelectorAll(".kwm-mirror-verdict").forEach(node => node.remove());
-      root.querySelector(".dice-result")?.insertAdjacentHTML("beforeend", mirrorVerdictHTML(chance));
+    if (chance && !message.getFlag(ID, "mirrorCompact") && root) {
+      const content = root.querySelector(".message-content");
+      if (content) content.innerHTML = mirrorChanceCardHTML(chance);
     }
     const result = message.getFlag(ID, "mirrorImage");
     if (message.getFlag(ID, "mirrorPending")) {

@@ -16,6 +16,18 @@ export function senseDistance(observer, subject) {
     return Number.isFinite(distance) && distance >= 0 ? distance : null;
   } catch {return null;}
 }
+
+/** Remove only the inapplicable native Blinded status penalty, retaining other status penalties. */
+export function blindedPenaltyRelief(modifiers, senses) {
+  if (!senses.some(sense => sense.acuity === "precise" && sense.inRange === true && sense.applicable === true && !sense.uncertain)) return 0;
+  const eligible = (modifiers ?? []).filter(modifier => modifier.type === "status" && modifier.modifier < 0 && !modifier.ignored);
+  const blinded = modifier => modifier.slug === "blinded" || modifier.rule?.item?.slug === "blinded"
+    || String(modifier.source ?? "").endsWith(".XgEqL1kFApUbl5Z2");
+  if (!eligible.some(modifier => modifier.enabled !== false && blinded(modifier))) return 0;
+  const before = Math.min(0, ...eligible.filter(modifier => modifier.enabled !== false).map(modifier => modifier.modifier));
+  const after = Math.min(0, ...eligible.filter(modifier => !blinded(modifier)).map(modifier => modifier.modifier));
+  return Math.max(0, after - before);
+}
 function effect(actor, slug) {
   return (actor?.itemTypes?.effect ?? []).some(item => !item.isExpired && !item.system?.expired
     && [slug, "spell-effect-" + slug, "effect-" + slug].includes(item.slug ?? item.system?.slug));
@@ -44,7 +56,7 @@ export function auditSenses(observer, subject, {assumeEnvironment = false} = {})
     let applicable = true, environmental = false, alwaysReview = false;
     if (sense.type === "scent" && (trait(subject?.actor, "incorporeal") || effect(subject?.actor, "negate-aroma"))) applicable = false;
     else if (sense.type === "echolocation" && has(observer?.actor, "deafened")) applicable = false;
-    else if (sense.type === "infrared-vision" && has(observer?.actor, "blinded")) applicable = false;
+    else if (["infrared-vision", "truesight"].includes(sense.type) && has(observer?.actor, "blinded")) applicable = false;
     else if (sense.type === "lifesense") {
       const mode = subject?.actor?.modeOfBeing;
       if (mode === "construct") applicable = false;

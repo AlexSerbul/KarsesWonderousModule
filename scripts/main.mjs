@@ -1,4 +1,5 @@
 import {installTakeCover} from "./take-cover.mjs";
+import {installFlatChecks} from "./flat-checks.mjs";
 import {installMirrorImage, wrapMirrorRoll} from "./mirror-image.mjs";
 import {attackCoverHook, measureCover, preRollCover} from "./cover.mjs";
 import {installStealth, wrapStealthRoll, refreshStealth} from "./stealth.mjs";
@@ -323,6 +324,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   installStealth({calculateCover});
   installTakeCover();
   installMirrorImage();
+  installFlatChecks();
   Hooks.on("preCreateChatMessage", attackCoverHook({
     enabled: () => game.settings.get(ID, coverKey),
     report: error => console.warn(`${ID} | Cover calculation unavailable.`, error),
