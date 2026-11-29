@@ -19,11 +19,6 @@ export function mirrorTransitionHTML(result) {
   const margin = Number.isFinite(result.margin) ? ` by ${result.margin >= 0 ? "+" : ""}${result.margin}` : "";
   return `<span class="kwm-mirror-transition">${changed ? `<s>${label(result.originalOutcome)}</s> → ` : ""}${label(result.outcome)}${margin}</span>`;
 }
-export function mirrorVerdictHTML(result) {
-  const protectedTarget = result.imageHit;
-  return `<div class="kwm-mirror-verdict ${protectedTarget ? "protected" : "real-hit"}">${protectedTarget
-    ? result.blocked ? "IMAGE HIT — ATTACK NEGATED" : "IMAGE HIT — CRITICAL REDUCED TO HIT" : "REAL CREATURE HIT"}</div>`;
-}
 export function mirrorChanceCardHTML(result) {
   const protection = result.imageHit, color = protection ? "green" : "red";
   const range = result.realMaximum === 1 ? "1" : `1–${result.realMaximum}`;
@@ -45,6 +40,10 @@ export function mirrorChance(images) {
 export function mirrorResult(images, outcome, die = null) {
   const chance = mirrorChance(images);
   if (!outcomes.includes(outcome)) throw Error("Unknown attack outcome");
+  const faces = images === 3 ? 4 : 6;
+  if (["success", "criticalSuccess"].includes(outcome) && (!Number.isInteger(die) || die < 1 || die > faces)) {
+    throw Error("Invalid Mirror Image chance result");
+  }
   const imageHit = outcome === "failure" || ["success", "criticalSuccess"].includes(outcome) && die > chance.realMaximum;
   const blocked = imageHit && outcome !== "criticalSuccess";
   const resolved = imageHit ? outcome === "criticalSuccess" ? "success" : "failure" : outcome;
@@ -93,15 +92,20 @@ export function mirrorCoordinator({resolve, user, users, fromUUID, emit, timeout
     }
     emit({type: "mirror-result", requestId: packet.requestId, recipient: packet.requester, result: await promise});
   };
-  const request = packet => new Promise(resolve => {
+  const request = packet => {
+    if (requests.has(packet.requestId)) return requests.get(packet.requestId).promise;
+    if (!users().activeGM) return Promise.resolve({review: "No active GM; resolve Mirror Image manually."});
+    let resolve;
+    const promise = new Promise(done => {resolve = done;});
     const timer = setTimeout(() => {requests.delete(packet.requestId); resolve({review: "No GM response; resolve Mirror Image manually."});}, timeout);
-    requests.set(packet.requestId, {resolve, timer});
+    requests.set(packet.requestId, {resolve, timer, promise});
     if (authoritative()) {
       // Socket broadcasts exclude their sender on some Foundry transports.
       const localEmit = async () => {await handle(packet);};
       localEmit();
     } else emit(packet);
-  });
+    return promise;
+  };
   return {handle, request};
 }
 

@@ -44,4 +44,4 @@ For collaborative work, make changes on a branch and review them in a pull reque
 5. Run `npm run package` to create the ZIP and standalone module.json in `dist` (Node 22+, no extra packages).
 6. Upload both files to a GitHub release. The download URL in module.json must point to that release's versioned ZIP. Publish the release before pushing an updated installation manifest to main, then push the commit/tag when authorized.
 
-The stable install/update manifest is `https://raw.githubusercontent.com/AlexSerbul/KarsesWonderousModule/main/module.json`. Releases are experimental until live acceptance tests have been completed. Do not rewrite the existing v0.1.0 tag; it marks the original local snapshot.
+The stable install/update manifest is `https://raw.githubusercontent.com/AlexSerbul/KarsesWonderousModule/main/module.json`. Version 1.0.0 is published as a regular release at the user's request. The documented live acceptance matrix remains separate from the version number; automated fixtures and user-reported working cases do not certify every Foundry/module combination. Do not rewrite the existing v0.1.0 tag; it marks the original local snapshot.

@@ -79,6 +79,18 @@ test("provider gets an isolated no-duplicate view, while unrelated work and the 
   wrapped(message); assert.equal(calls, 1); assert.deepEqual(message.changed, {unrelated: "kept"});
   assert.deepEqual(message.flags.pf2e.context.domains, ["attack-roll"]);
 });
+test("rerolls clear inherited failure and never suppress the provider with a stale resolved flag", () => {
+  gameFixture(); let cleanup;
+  Hooks.on = (_hook, fn) => {cleanup = fn;}; installFlatChecks();
+  const changes = [];
+  const message = {flags: {pf2e: {context: {isReroll: true, domains: ["attack-roll"]}, flatCheck: {result: "fail"}}},
+    getFlag: () => ({resolved: true}), updateSource: value => changes.push(value)};
+  cleanup(message);
+  assert.equal(changes[0][`flags.${ID}.targetingFlat.resolved`], false);
+  assert.equal(changes[0]["flags.pf2e.flatCheck.result"], null);
+  const provider = wrapAutomationsFlatHook(view => assert.equal(view, message));
+  provider(message);
+});
 test("global flat check runs without Mirror Image, and failed flat check never requests an image roll", async () => {
   const a = actor(["blind-fight"]), target = actor([], [], ["hidden"]), created = [];
   target.itemTypes.effect.push({type: "effect", sourceId: "Compendium.pf2e.spell-effects.Item.0PO5mFRhh9HxGAtv", system: {badge: {type: "counter", value: 3}}});

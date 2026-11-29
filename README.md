@@ -1,10 +1,12 @@
-# Karses Wonderful Module 0.11.0
+# Karses Wonderful Module 1.0.0
 
 The GM token HUD's Stealth management control uses Foundry's `icons/svg/eye.svg` eye icon. Hover text: **Stealth Managment**. Click it to open the current-state override popup.
 
 Source history and future development: see [VERSION-CONTROL.md](VERSION-CONTROL.md).
 
-Targets: **Foundry VTT 13.351 / PF2e 7.12.2** and **Foundry VTT 14.370 / PF2e 8.7.1**. Experimental: both generations' API documentation and PF2e source reviewed, automated integration stubs tested; no live Foundry/browser rendering test has been performed. The manifest's `verified` field identifies the API target, not a claim of completed live certification.
+Version **1.0.0** keeps the same module ID and update URL, so existing worlds can update normally. The final review fixes stale reroll flags, validates Mirror Image chance results, handles missing/duplicate GM requests, removes unused banner code and verifies packaged runtime dependencies. Rerolls, conditional abilities and unreviewed provider versions retain the documented manual boundaries.
+
+Targets: **Foundry VTT 13.351 / PF2e 7.12.2** and **Foundry VTT 14.370 / PF2e 8.7.1**. Release 1.0: both generations' API documentation and PF2e source reviewed, automated integration fixtures tested, and the user has reported working core automation. This release review did not perform an independent live Foundry/browser acceptance test. The manifest's `verified` field identifies the API target, not a claim of completed live certification.
 
 ## Install
 
@@ -32,7 +34,7 @@ All controls are **world settings**, editable and displayed only to GMs. Every p
 - **Apply calculated cover to attack AC:** default on. Disable for world-wide report-only cover while keeping the point-count report enabled.
 - **Cover at 5, 4, 3, 2, 1 and 0 visible target points:** six independent dropdowns. Each offers No cover (+0), Lesser cover (+1), Standard cover (+2), Greater cover (+4) or Blocked line of sight. Defaults are 5/4 none, 3 lesser, 2 standard, 1 greater, 0 blocked. The count is the maximum seen from a single safe attacker corner; custom rules do not combine different origins.
 
-The eight Stealth settings control enabling the feature, automatically applying computed results with advisory warnings, observer-specific cover bonuses, the Stealth cover category for completely blocked sight, special-sense review, off-guard, native-condition integration, and the effect/GM result display. They default on, with completely blocked sight treated as greater cover. Stealth geometry uses the existing strict/relaxed mode and point table even if attack-cover automation is disabled. The earlier general flat-check roller remains removed. The separate targeting-reduction setting described below now handles supported native attacks.
+The Stealth settings control enabling the feature, automatically applying computed results with advisory warnings, observer-specific cover bonuses, the Stealth cover category for completely blocked sight, special-sense review, off-guard, native-condition integration, and the effect/GM result display. They default on, with completely blocked sight treated as greater cover. Stealth geometry uses the existing strict/relaxed mode and point table even if attack-cover automation is disabled. The earlier general flat-check roller remains removed. The separate targeting-reduction setting described below now handles supported native attacks.
 
 ## Take Cover and Mirror Image
 
@@ -58,7 +60,7 @@ For calculated attacks and Hide/Sneak, existing standard cover improves to great
 2. Apply PF2e's native Mirror Image effect to a target and attack with that target selected. Check the chance card, remaining counter and attack outcome for real hits/image hits, criticals, failures and critical failures. Verify deletion at zero images. Test a player attacking a GM-owned NPC with an active GM, and two simultaneous attacks. Test a blind attack's recipient privacy. With PF2e Automations 1.3.11 enabled in attack/all mode, test Hidden and Concealed attacks with both flat-check failure and success: failure must produce no Mirror Image roll/counter loss, and success must continue to Mirror Image. Check that the final attack shows the crossed-out original, colored result and unchanged by +n margin, while the chance card has only its compact result. Other flat-check providers/versions must show the manual-resolution warning and preserve the counter.
 3. Activate Search, then a second exploration activity such as Scout. Confirm no new roll or duplicate Scout bonus appears from this module. Explicitly roll Search, then use Update: it must reuse its die. Remove Search and confirm its saved session stops updating.
 
-250 automated tests pass, including ordered native hidden/concealed flat-check success/failure, colored result markup, activity isolation, native Take Cover flow/lifecycle, non-stacking contextual AC, Mirror Image probabilities, counter changes, concurrent requests and pre-publication degree changes. These are automated fixtures; live Foundry v13/v14 scenes and cross-module damage automation still need table testing.
+253 automated tests pass, including ordered native hidden/concealed flat-check success/failure, colored result markup, activity isolation, native Take Cover flow/lifecycle, non-stacking contextual AC, Mirror Image probabilities, counter changes, concurrent requests and pre-publication degree changes. These are automated fixtures; live Foundry v13/v14 scenes and cross-module damage automation still need table testing.
 
 References: native PF2e [Take Cover](https://github.com/foundryvtt/pf2e/blob/pf2e-8.7.1/packs/pf2e/actions/basic/take-cover.json), [Cover effect](https://github.com/foundryvtt/pf2e/blob/pf2e-8.7.1/packs/pf2e/other-effects/effect-cover.json), [Mirror Image](https://github.com/foundryvtt/pf2e/blob/pf2e-8.7.1/packs/pf2e/spells/spells/rank-2/mirror-image.json), [native Mirror Image counter](https://github.com/foundryvtt/pf2e/blob/pf2e-8.7.1/packs/pf2e/spell-effects/spell-effect-mirror-image.json), and Foundry's [module/socket manifest documentation](https://foundryvtt.com/article/module-development/). Corresponding 7.12.2 effect/spell sources and CheckRoll implementations were also reviewed.
 

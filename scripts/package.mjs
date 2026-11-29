@@ -1,5 +1,6 @@
 import {readFile, mkdir, writeFile, copyFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
+import {relative, sep} from "node:path";
 import {deflateRawSync} from "node:zlib";
 import {createHash} from "node:crypto";
 
@@ -21,7 +22,20 @@ function crc32(bytes) {
 }
 const local = [], central = [];
 let offset = 0;
-const files = ["module.json", "README.md", "CHANGELOG.md", "FLAT-CHECK-AUDIT.md", ...manifest.esmodules, ...(manifest.styles ?? []), "scripts/cover.mjs", "scripts/settings.mjs", "scripts/stealth.mjs", "scripts/stealth-rules.mjs", "scripts/stealth-ui.mjs", "scripts/stealth-conditions.mjs", "scripts/invisibility.mjs", "scripts/stealth-senses.mjs", "scripts/seek.mjs", "scripts/detection-tools.mjs", "scripts/take-cover.mjs", "scripts/mirror-image.mjs", "scripts/flat-checks.mjs"];
+// Follow static relative runtime imports so a new module cannot be omitted from the ZIP.
+const runtime = new Set();
+async function visit(path) {
+  if (runtime.has(path)) return;
+  if (path.includes("..") || path.startsWith("/")) throw Error("Invalid runtime path");
+  runtime.add(path);
+  const url = new URL(path, root), source = await readFile(url, "utf8");
+  for (const match of source.matchAll(/(?:from\s*|import\s*)["'](\.{1,2}\/[^"']+)["']/g)) {
+    const dependency = relative(fileURLToPath(root), fileURLToPath(new URL(match[1], url))).split(sep).join("/");
+    await visit(dependency);
+  }
+}
+for (const entry of manifest.esmodules) await visit(entry);
+const files = [...new Set(["module.json", "README.md", "CHANGELOG.md", "FLAT-CHECK-AUDIT.md", "VERSION-CONTROL.md", ...runtime, ...(manifest.styles ?? [])])];
 for (const path of files) {
   if (path.includes("..") || path.startsWith("/")) throw Error("Invalid package path");
   const bytes = await readFile(new URL(path, root));

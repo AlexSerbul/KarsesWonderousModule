@@ -1,4 +1,4 @@
-# Targeting flat-check audit — 0.11.0
+# Targeting flat-check audit — 1.0.0
 
 Reviewed the official PF2e 8.7.1 feat, heritage, ancestry-feature, equipment, spell and spell-effect data for references to targeting flat checks and Concealed/Hidden/Undetected. Compared the implemented core benefits with PF2e 7.12.2. Reviewed the shipped PF2e Automations 1.3.11 code as well as its source. This is a source/data audit with automated fixtures, not a live cross-module certification or an exhaustive implementation of every conditional ability.
 
@@ -47,6 +47,8 @@ With PF2e Automations **1.3.11**, a reviewed hook adapter gives only that provid
 If no external flat-check provider is active, this module can handle the native targeted attack by itself. PF2e Flat Check, unreviewed Automations versions and unrecognized providers are not disabled/reconfigured. Supported ownership is deliberately narrow; do not enable a second independent targeting flat-check roller. The GM can disable this module's setting to retain the provider's original checks.
 
 The targeting flat check resolves before Mirror Image and before native attack publication/callbacks. Failure leaves the image counter untouched. Success or a waived check proceeds to Mirror Image. Undetected/Unnoticed attack and result messages stay blind GM. First-creation-only third-party workflows and rerolls still need live testing/manual care.
+
+On a reroll, inherited completed-state and failure flags are cleared before the provider runs. This prevents reusing a previous failed check or accidentally suppressing the provider's fresh check. Qualified reduction handling on rerolls and Mirror Image counter correction remain manual; the previous success/failure note is not presented as the new result.
 
 ## Acceptance checks
 

@@ -4,6 +4,16 @@
 
 Record subsequent changes here before the next release.
 
+## 1.0.0 — 2026-11-29
+
+- Publish the first regular 1.0 release, retaining the existing module ID, installation manifest, world settings and compatibility targets.
+- Clear inherited targeting-flat-check failures and completed-state flags on rerolls. Do not suppress the external provider using an old resolved flag; remove stale card notes and retain secret GM handling. Mirror Image rerolls still require manual counter/outcome review.
+- Validate Mirror Image chance dice before changing a counter. Invalid/out-of-range results cannot silently become a real hit. Return immediately with a manual-resolution note when no GM is active, and share duplicate in-flight requests instead of leaving one waiting for timeout.
+- Remove the unused verbose image-banner code/styles. Preserve the compact dice cards and attack outcome transitions.
+- Package the full static runtime import graph automatically; reject missing/escaping dependencies and include the linked version-control guide. No research downloads, generated archives, credentials or world data are included.
+- Update release documentation and GM-only compatibility notices. Known manual cases and the outstanding independent live acceptance matrix remain explicit.
+- 253 automated tests pass; syntax, packaging and archive contents are checked. No claim of independent live certification is made.
+
 ## 0.11.0 — 2026-11-29
 
 - Simplify Mirror Image chance messages to Automations-style compact output: heading, creature-hit range, colored number and IMAGE HIT / CREATURE HIT. Keep crossed-out colored outcome changes and the original margin on the attack card. Compact older chance cards on display as well.

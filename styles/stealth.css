@@ -21,6 +21,3 @@
 .kwm-mirror-outcome.success { color: #185abd; }
 .kwm-mirror-outcome.failure, .kwm-mirror-outcome.criticalFailure { color: #b00000; }
 .kwm-mirror-transition s { text-decoration: line-through; }
-.kwm-mirror-verdict { margin-top: 5px; padding: 5px; font-weight: bold; text-align: center; border: 1px solid currentColor; }
-.kwm-mirror-verdict.protected { color: #008000; background: rgba(0, 128, 0, .1); }
-.kwm-mirror-verdict.real-hit { color: #b00000; background: rgba(176, 0, 0, .08); }

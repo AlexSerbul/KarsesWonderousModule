@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {mirrorChance, mirrorResult, mirrorEffect, resolveMirror, mirrorCoordinator, wrapMirrorRoll, wrapMirrorMessage,
-  mirrorTransitionHTML, mirrorVerdictHTML, automationsFlatChecks} from "../scripts/mirror-image.mjs";
+  mirrorTransitionHTML, mirrorChanceCardHTML, automationsFlatChecks} from "../scripts/mirror-image.mjs";
 const ID = "multi-point-token-vision";
 function fixture(images = 3) {
   const effect = {type: "effect", sourceId: "Compendium.pf2e.spell-effects.Item.0PO5mFRhh9HxGAtv",
@@ -37,11 +37,28 @@ test("Mirror Image consumes existing native badge once, deletes final image and 
   assert.equal(calls, 1); assert.equal(result.outcome, "success"); assert.equal(effect.deleted, true);
   assert.equal(mirrorEffect(actor), undefined);
 });
+test("invalid Mirror Image die results cannot consume an image or silently count as a real hit", async () => {
+  for (const die of [null, undefined, NaN, Infinity, 0, 5]) assert.throws(() => mirrorResult(3, "success", die), /Invalid/);
+  const {actor, effect} = fixture();
+  await assert.rejects(resolveMirror(actor, "success", async () => ({total: 0})), /Invalid/);
+  assert.equal(effect.system.badge.value, 3); assert.equal(effect.deleted, undefined);
+});
+test("missing GM returns immediately and duplicate in-flight requests share one resolution", async () => {
+  fixture(); const gm = {id: "gm"}, users = new Map([[gm.id, gm]]); let coordinator, calls = 0, emitted = 0;
+  const origin = {actor: {testUserPermission: () => true}, parent: {id: "scene"}}, target = {actor: {}, parent: {id: "scene"}};
+  coordinator = mirrorCoordinator({resolve: async () => {calls++; return {outcome: "success"};}, user: () => gm, users: () => users,
+    fromUUID: async id => id === "origin" ? origin : target, emit: packet => {emitted++; coordinator.handle(packet);}});
+  const packet = {type: "mirror-request", requestId: "same", requester: "gm", origin: "origin", target: "target", outcome: "success"};
+  assert.match((await coordinator.request(packet)).review, /No active GM/); assert.equal(emitted, 0);
+  users.activeGM = gm;
+  const first = coordinator.request(packet), second = coordinator.request(packet);
+  assert.equal(first, second); assert.deepEqual(await first, {outcome: "success"}); assert.equal(calls, 1);
+});
 test("GM coordinator serializes competing attacks and de-duplicates requests", async () => {
   const {actor, effect} = fixture(3), gm = {id: "gm"}, users = new Map([["gm", gm]]); users.activeGM = gm;
   const origin = {uuid: "origin", parent: {id: "scene"}, actor: {testUserPermission: () => true}};
   const target = {uuid: "target", parent: {id: "scene"}, actor}; let coordinator;
-  coordinator = mirrorCoordinator({resolve: (actor, outcome) => resolveMirror(actor, outcome, async formula => ({total: 6, toJSON: () => ({formula})})),
+  coordinator = mirrorCoordinator({resolve: (actor, outcome) => resolveMirror(actor, outcome, async formula => ({total: formula === "1d4" ? 4 : 6, toJSON: () => ({formula})})),
     user: () => gm, users: () => users, fromUUID: async id => id === "origin" ? origin : target,
     emit: packet => coordinator.handle(packet)});
   const packet = {type: "mirror-request", requestId: "one", requester: "gm", origin: "origin", target: "target", outcome: "success"};
@@ -98,9 +115,9 @@ test("result display crosses out the colored original, shows colored replacement
   assert.match(hit, /<s>.*success.*Hit.*<\/s> → .*failure.*Miss.*by \+3/);
   const real = mirrorTransitionHTML({...mirrorResult(3, "success", 1), margin: -2});
   assert.equal(real.includes("<s>"), false); assert.match(real, /Hit.*by -2/);
-  assert.match(mirrorVerdictHTML(mirrorResult(3, "success", 4)), /protected.*IMAGE HIT — ATTACK NEGATED/);
-  assert.match(mirrorVerdictHTML(mirrorResult(3, "criticalSuccess", 4)), /CRITICAL REDUCED TO HIT/);
-  assert.match(mirrorVerdictHTML(mirrorResult(3, "success", 1)), /real-hit.*REAL CREATURE HIT/);
+  assert.match(mirrorChanceCardHTML(mirrorResult(3, "success", 4)), /background:green.*IMAGE HIT/s);
+  assert.match(mirrorChanceCardHTML(mirrorResult(3, "criticalSuccess", 4)), /IMAGE HIT/);
+  assert.match(mirrorChanceCardHTML(mirrorResult(3, "success", 1)), /background:red.*CREATURE HIT/s);
 });
 
 test("native flat-check adapter accepts only the reviewed Automations version and enabled modes", () => {

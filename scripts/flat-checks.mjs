@@ -88,7 +88,7 @@ export function targetingFlatDC({actor, target, context = {}, distance = null, s
  */
 export function wrapAutomationsFlatHook(original) {
   return function(message, ...args) {
-    if (!message.getFlag?.(ID, "targetingFlat")?.resolved) return original.call(this, message, ...args);
+    if (message.flags?.pf2e?.context?.isReroll || !message.getFlag?.(ID, "targetingFlat")?.resolved) return original.call(this, message, ...args);
     const flags = {...message.flags, pf2e: {...message.flags.pf2e, context: {...message.flags.pf2e.context, domains: null}}};
     const view = new Proxy(message, {get(target, key) {
       if (key === "flags") return flags;
@@ -100,16 +100,32 @@ export function wrapAutomationsFlatHook(original) {
 export function installFlatChecks() {
   Hooks.on("preCreateChatMessage", message => {
     const result = message.getFlag?.(ID, "targetingFlat");
+    if (result && message.flags?.pf2e?.context?.isReroll) {
+      const change = {[`flags.${ID}.targetingFlat.resolved`]: false,
+        [`flags.${ID}.mirrorPending`]: false, "flags.pf2e.flatCheck.result": null};
+      if (globalThis.document) {
+        const fragment = document.createElement("div"); fragment.innerHTML = message.flavor ?? "";
+        fragment.querySelectorAll(".kwm-targeting-flat").forEach(node => node.remove());
+        change.flavor = `${fragment.innerHTML}<p class="kwm-targeting-flat">Rerolled attack: resolve the targeting flat check again; previous result cleared.</p>`;
+      }
+      message.updateSource(change);
+    }
     if (result?.secret) message.updateSource({blind: true, whisper: game.users.filter(user => user.isGM).map(user => user.id)});
   });
   Hooks.once("ready", () => {
     providerReady = false;
     const provider = game.modules.get("pf2e-automations");
     if (!provider?.active) {providerReady = !game.modules.get("pf2-flat-check")?.active; return;}
-    if (provider.version !== "1.3.11") return;
+    if (provider.version !== "1.3.11") {
+      if (flatChecksEnabled() && game.user.isGM) ui.notifications.warn(`Targeting flat-check reductions: Automations ${provider.version} has not been adapted; its original checks remain enabled.`);
+      return;
+    }
     const listeners = Hooks.events?.preCreateChatMessage ?? [];
     const candidates = listeners.filter(entry => /preCreateChatMessage/.test(String(entry.fn)) && /\.listen\(/.test(String(entry.fn)));
-    if (candidates.length !== 1) {ui.notifications.warn("Flat-check reductions: Automations compatibility listener unavailable; original flat checks retained."); return;}
+    if (candidates.length !== 1) {
+      if (flatChecksEnabled() && game.user.isGM) ui.notifications.warn("Flat-check reductions: Automations compatibility listener unavailable; original flat checks retained.");
+      return;
+    }
     const entry = candidates[0]; Hooks.off("preCreateChatMessage", entry.id);
     Hooks.on("preCreateChatMessage", wrapAutomationsFlatHook(entry.fn)); providerReady = true;
   });
