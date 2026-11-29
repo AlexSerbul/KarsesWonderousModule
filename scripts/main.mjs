@@ -156,9 +156,11 @@ export function install({Base, enabled, backend, clone, report, generation = 14}
   };
 }
 
+const expandedVisibilityConfigs = new WeakSet();
+
 /** Preserve native height/level samples and add the target's full inset footprint. */
 export function targetVisionTests(config, target) {
-  if (!config.tests?.length) return config;
+  if (!config.tests?.length || expandedVisibilityConfigs.has(config)) return config;
   const center = target.center;
   const footprint = [center, ...corners({x: center.x, y: center.y}, target)];
   const tests = [...config.tests];
@@ -175,7 +177,19 @@ export function targetVisionTests(config, target) {
       tests.push(test);
     }
   }
-  return {...config, tests};
+  const expanded = {...config, tests};
+  expandedVisibilityConfigs.add(expanded);
+  return expanded;
+}
+
+/** Apply the same target footprint to the native fallback (hearing/outline/etc.), retaining its own evaluator/filter. */
+export function footprintVisibilityConfig({original, enabled, isToken, report}) {
+  return function (...args) {
+    const config = original.apply(this, args), target = args[1]?.object;
+    if (!enabled() || !isToken(target)) return config;
+    try {return targetVisionTests(config, target);}
+    catch (error) {report(error); return config;}
+  };
 }
 
 /** Give native visual detection across both footprints priority over imprecise senses. */
@@ -283,6 +297,9 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     return result;
   };
   const visibility = CONFIG.Canvas.groups.visibility.groupClass.prototype;
+  if (typeof visibility._createVisibilityTestConfig === "function") visibility._createVisibilityTestConfig = footprintVisibilityConfig({
+    original: visibility._createVisibilityTestConfig, enabled: () => game.settings.get(ID, key),
+    isToken: target => target instanceof CONFIG.Token.objectClass, report});
   visibility.testVisibility = sightFirst({original: visibility.testVisibility,
     enabled: () => game.settings.get(ID, key),
     parents: () => Array.from(canvas.effects.visionSources.values()).filter(source => source instanceof MultiPoint),

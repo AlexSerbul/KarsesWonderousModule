@@ -806,3 +806,26 @@ test("Roll Search delegates to native Perception with explicit token, secret mod
   f.subject.actor.isOwner = true; assert.equal(await game.modules.get(ID).api.rollSearch(f.subject), "native");
   assert.equal(calls, 2);
 });
+
+
+test("Seek includes an exposed-corner Undetected creature and has no extra Search/Seek token-menu button", async () => {
+  const f = detectionFixture();
+  f.first.object.w = f.first.object.h = 100;
+  f.first.object.mechanicalBounds = {x: 50, y: -50, width: 100, height: 100};
+  await f.first.setFlag(ID, "stealth", {active: true, observers: {[f.subject.id]: {state: "undetected"}}});
+  installStealth({calculateCover: () => {throw Error("No attack-cover check for Seek");}});
+  CONFIG.Canvas.detectionModes.basicSight.testVisibility = (_source, _mode, config) => config.tests.some(test => test.point.x > 140 && test.point.y < -40);
+  const message = f.roll("seek", 25);
+  await f.hooks.get("createChatMessage")[2](message);
+  const row = message.getFlag(ID, "seekReport").rows.find(row => row.observer === f.first.id);
+  assert.ok(row, "The target must not disappear from the Seek card"); assert.equal(row.state, "hidden");
+  assert.equal(detectionState(f.first, f.subject), "hidden");
+  assert.equal(f.hooks.get("renderTokenHUD").length, 1, "Only the GM Stealth Managment HUD hook remains");
+});
+
+test("Seek reports reachable Observed creatures too, instead of leaving an unexplained empty card", async () => {
+  const f = detectionFixture(); installStealth({calculateCover: () => ({})});
+  const message = f.roll("seek", 25); await f.hooks.get("createChatMessage")[2](message);
+  assert.ok(message.getFlag(ID, "seekReport").rows.some(row => row.observer === f.first.id));
+  assert.equal(detectionState(f.first, f.subject), "observed");
+});

@@ -9,7 +9,7 @@ export function seekAction(context) {
   const options = new Set(context.options ?? []);
   return context.kwmSearch || options.has("action:search") ? "search" : options.has("action:seek") || context.action === "seek" ? "seek" : null;
 }
-export function targetPoints(target) {
+function areaPoints(target) {
   const object = target?.object ?? target, bounds = object?.mechanicalBounds;
   const center = object?.center;
   if (!center || !Number.isFinite(center.x) || !Number.isFinite(center.y)) return [];
@@ -20,12 +20,22 @@ export function targetPoints(target) {
   }
   return points;
 }
+/** Sensory reach uses actual inset footprint corners, including for one-square tokens. */
+export function targetPoints(target) {
+  const object = target?.object ?? target, center = object?.center;
+  if (!center || ![center.x, center.y].every(Number.isFinite)) return [];
+  const w = object.w ?? object.mechanicalBounds?.width, h = object.h ?? object.mechanicalBounds?.height;
+  if (![w, h].every(Number.isFinite) || Math.min(w, h) < 8) return [center];
+  const inset = Math.min(Math.min(w, h) / 4, Math.max(2, Math.min(w, h) * 0.04));
+  return [center, ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => ({
+    x: center.x + sx * (w / 2 - inset), y: center.y + sy * (h / 2 - inset)}))];
+}
 export function inSeekArea(target, area) {
   if (!area) return true;
   if (area.scene !== doc(target)?.parent?.id) return false;
   const level = typeof doc(target)?.level === "string" ? doc(target).level : doc(target)?.level?.id;
   if (area.level && level && level !== area.level) return false;
-  const points = targetPoints(target);
+  const points = areaPoints(target);
   if (!points.length || !Number.isFinite(area.x) || !Number.isFinite(area.y) || !(area.radius > 0)) return null;
   for (const point of points) {
     const distance = canvas.grid?.measurePath?.([{x: area.x, y: area.y}, point])?.distance;

@@ -4,6 +4,14 @@
 
 Record subsequent changes here before the next release.
 
+## 0.9.1 — 2026-11-29
+
+- Fix Seek's sensory target samples: Medium tokens now use their true inset footprint corners rather than five copies of the center. Keep grid-cell sampling separately for burst membership.
+- Extend the native visibility-config factory's target footprint for fallback detection as well as sight-first checks. Hidden creatures can use their native imprecise outline when a corner is detectable; retain native wall/range/sense checks and filters. Undetected/Unnoticed gating remains intact. Expand each native config once and preserve height/level samples, Levels metadata, and independent LOS/hearing caches.
+- Include reachable Observed/Concealed creatures in Seek reports so an existing stored state cannot silently omit a physically reachable target. Seek still never downgrades existing awareness.
+- Remove the Search/Seek magnifying-glass token-HUD button. Roll Search remains available from a posted owned Search activity card; GM management and scene-update controls remain.
+- All 188 automated checks pass, including v13/v14 Hidden native-fallback outlines, solid-wall rejection, Undetected/Unnoticed gating, Medium corner-only Seek reach, retained native caches/filters, and token-menu removal. Live scene rendering remains to be verified.
+
 ## 0.9.0 — 2026-11-29
 
 - Audit native prepared senses in PF2e 7.12.2 and 8.7.1. Preserve explicit precision/range fields, use native token distance including footprint/elevation, and exclude out-of-range or inapplicable senses. Recognize scent, echolocation, lifesense, sensory conditions, active Negate Aroma, and all other native sense categories with explicit review for unknown physical prerequisites.

@@ -96,3 +96,16 @@ test("Strict v13 waits for confirmed native placement and cleans up after cancel
   canvas.templates.createPreview = async () => {queueMicrotask(() => events.get("canvasTearDown")());};
   assert.equal(await prepareSeekRoll(context), null); assert.equal(cleanup, 1); assert.equal(listeners.size, 0);
 });
+
+
+test("Seek tests inset corners for a Medium creature when its center and all native center-tolerance points are occluded", () => {
+  const {seeker, target} = setup();
+  target.object.w = 100; target.object.h = 100; target.object.mechanicalBounds = {x: 150, y: -50, width: 100, height: 100};
+  target.actor.statuses.add("hidden");
+  CONFIG.Canvas.detectionModes.basicSight.testVisibility = (_source, _mode, config) => {
+    assert.equal(config.object, null, "Seek queries geometry independently of the target's Hidden status");
+    return config.tests.some(test => test.point.x > 240 && test.point.y < -40);
+  };
+  const reached = seekReach(seeker, target);
+  assert.equal(reached.reachable, true); assert.equal(reached.ceiling, "observed"); assert.equal(reached.review, false);
+});

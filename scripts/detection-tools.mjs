@@ -27,7 +27,6 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
       if (membership === false) continue;
       const prior = previousReport?.scene === seeker.parent.id ? previousReport.rows?.find(row => row.observer === target.id) : null;
       const previous = recheck && prior ? prior.previous : creature ? stateOf(target, seeker) : "undetected";
-      if (creature && ["observed", "concealed"].includes(previous)) continue;
       const reach = !recheck && context.kwmSeekReach?.[target.id] ? context.kwmSeekReach[target.id] : seekReach(seeker, target);
       if (reach.reachable === false) continue;
       const issues = membership === null ? ["Search-area membership unavailable"] : [];
@@ -151,15 +150,6 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
       button: true, order: 99, onChange: () => enqueue(updateScene)};
     if (Array.isArray(token.tools)) {tool.onClick = tool.onChange; if (!token.tools.some(item => item.name === tool.name)) token.tools.push(tool);}
     else {(token.tools ??= {})[tool.name] = tool;}
-  });
-  Hooks.on("renderTokenHUD", (hud, html) => {
-    const subject = hud.document ?? hud.object?.document, root = html instanceof HTMLElement ? html : html?.[0];
-    if (!get("stealthEnabled") || get("searchEnabled") === false || !subject?.actor || !(subject.actor.isOwner || game.user.isGM) || !root || root.querySelector(".kwm-roll-search")) return;
-    const button = document.createElement("button"); button.type = "button"; button.className = "control-icon kwm-roll-search";
-    button.title = "Roll Search"; button.setAttribute("aria-label", "Roll Search");
-    const icon = document.createElement("i"); icon.className = "fa-solid fa-magnifying-glass"; button.append(icon);
-    button.addEventListener("click", event => {event.preventDefault(); event.stopPropagation(); rollSearch(subject);});
-    (root.querySelector(".col.right") ?? root).append(button);
   });
   Hooks.on("updateActor", (actor, change) => {
     if (!authority() || !Object.hasOwn(change, "system.exploration") && !Object.hasOwn(change.system ?? {}, "exploration")) return;

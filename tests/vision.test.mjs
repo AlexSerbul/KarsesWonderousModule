@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {corners, safeOrigin, install, supportFor, sightFirst, levelsCornerLOS, inLevelsContext, targetVisionTests} from "../scripts/main.mjs";
+import {corners, safeOrigin, install, supportFor, sightFirst, levelsCornerLOS, inLevelsContext, targetVisionTests, footprintVisibilityConfig} from "../scripts/main.mjs";
 
 const level = {id: "ground"};
 const open = {testCollision: () => false};
@@ -380,3 +380,43 @@ for (const generation of [13, 14]) {
     assert.equal(nativeConfig.tests.length, 1);
   });
 }
+
+
+for (const generation of [13, 14]) test("v" + generation + ": Hidden native fallback sees an exposed footprint corner and retains its outline filter", () => {
+  const target = {center: {x: 0, y: 0}, w: 100, h: 100, state: "hidden", detectionFilter: null};
+  const nativeOutline = {native: "imprecise"}; let enabled = true, wallClosed = false;
+  const visibility = {_createVisibilityTestConfig(points, options) {
+    const point = Array.isArray(points) ? points[0] : points;
+    return {object: options.object, tests: [{point: {...point, z: 8}, elevation: 8, level: {id: "ground"}, los: new Map(), loh: new Map()}]};
+  }};
+  visibility._createVisibilityTestConfig = footprintVisibilityConfig({original: visibility._createVisibilityTestConfig,
+    enabled: () => enabled, isToken: token => token === target, report: error => {throw error;}});
+  const native = function(points, options) {
+    if (["undetected", "unnoticed"].includes(options.object.state)) return false;
+    const config = this._createVisibilityTestConfig(points, options);
+    const heard = !wallClosed && config.tests.some(test => test.point.x > 40 && test.point.y < -40);
+    if (heard) options.object.detectionFilter = nativeOutline;
+    return heard;
+  };
+  visibility.testVisibility = sightFirst({original: native, enabled: () => enabled, parents: () => [], modes: () => ({}),
+    isToken: token => token === target, generation, report: error => {throw error;}});
+  const points = generation === 14 ? [target.center] : target.center;
+  assert.equal(visibility.testVisibility(points, {object: target}), true);
+  assert.equal(target.detectionFilter, nativeOutline, "No normal/Observed sprite promotion");
+  for (const state of ["undetected", "unnoticed"]) {target.state = state; assert.equal(visibility.testVisibility(points, {object: target}), false);}
+  target.state = "hidden"; wallClosed = true; assert.equal(visibility.testVisibility(points, {object: target}), false);
+  wallClosed = false; enabled = false; assert.equal(visibility.testVisibility(points, {object: target}), false);
+});
+
+test("native fallback footprint configs expand once and preserve native object, height/level and cache isolation", () => {
+  const target = {center: {x: 50, y: 50}, w: 100, h: 100};
+  const original = {object: target, tests: [{point: {x: 50, y: 50, z: 10}, elevation: 10, level: {id: "top"}, los: new Map(), loh: new Map()}]};
+  original.tests._levels = target;
+  const wrapped = footprintVisibilityConfig({original: () => original, enabled: () => true, isToken: token => token === target, report() {}});
+  const config = wrapped([], {object: target});
+  assert.equal(config.object, target); assert.equal(config.tests._levels, target);
+  assert.equal(targetVisionTests(config, target), config, "sight-first must not add duplicate corners");
+  assert.ok(config.tests.some(test => test.point.x === 4 && test.point.y === 4));
+  for (const test of config.tests.slice(1)) {assert.equal(test.point.z, 10); assert.equal(test.level.id, "top"); assert.notEqual(test.loh, original.tests[0].loh);}
+  assert.equal(wrapped([], {object: null}), original);
+});
