@@ -4,6 +4,13 @@
 
 Record subsequent changes here before the next release.
 
+## 0.10.1 — 2026-11-29
+
+- Show changed Mirror Image outcomes as a colored crossed-out original → colored replacement, retaining the original attack-versus-AC margin. Critical Hit is green, Hit blue, and Miss red. Repeat the result on the chance-roll card and display a clear image-hit/real-creature-hit banner under the die.
+- Integrate the installed PF2e Automations 1.3.11 attack/all flat-check modes: wait for its synchronous pre-create check on the same attack. Failure skips Mirror Image and preserves every image; success/exemptions proceed to Mirror Image. Do not roll an extra flat check or infer outcomes from adjacent chat messages.
+- Publish no success degree/damage cue while this sequence is pending, and keep the native Check callback waiting for the final result. Preserve native cover notes, tags, total, AC, blind/whisper recipients, and the original numeric margin. Other providers/versions and rerolls retain manual-resolution warnings.
+- 220 automated tests pass. Native rendering and third-party first-creation-only damage/action automation still require live table testing.
+
 ## 0.10.0 — 2026-11-29
 
 - Add GM world toggles for Take Cover and Mirror Image automation.

@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {mirrorChance, mirrorResult, mirrorEffect, resolveMirror, mirrorCoordinator, wrapMirrorRoll, wrapMirrorMessage} from "../scripts/mirror-image.mjs";
+import {mirrorChance, mirrorResult, mirrorEffect, resolveMirror, mirrorCoordinator, wrapMirrorRoll, wrapMirrorMessage,
+  mirrorTransitionHTML, mirrorVerdictHTML, automationsFlatChecks} from "../scripts/mirror-image.mjs";
 const ID = "multi-point-token-vision";
 function fixture(images = 3) {
   const effect = {type: "effect", sourceId: "Compendium.pf2e.spell-effects.Item.0PO5mFRhh9HxGAtv",
@@ -89,3 +90,73 @@ test("hidden flat checks defer Mirror Image, while blinded attackers and rerolls
   await native({}, context); assert.equal(requests, 0); assert.equal(data.flags[ID], undefined);
   await native({}, {...context, isReroll: true}); assert.equal(requests, 0);
 });
+
+test("result display crosses out the colored original, shows colored replacement and keeps numeric margin", () => {
+  const crit = mirrorTransitionHTML({...mirrorResult(3, "criticalSuccess", 4), margin: 18});
+  assert.match(crit, /<s><span class="kwm-mirror-outcome criticalSuccess">Critical Hit<\/span><\/s> → <span class="kwm-mirror-outcome success">Hit<\/span> by \+18/);
+  const hit = mirrorTransitionHTML({...mirrorResult(3, "success", 4), margin: 3});
+  assert.match(hit, /<s>.*success.*Hit.*<\/s> → .*failure.*Miss.*by \+3/);
+  const real = mirrorTransitionHTML({...mirrorResult(3, "success", 1), margin: -2});
+  assert.equal(real.includes("<s>"), false); assert.match(real, /Hit.*by -2/);
+  assert.match(mirrorVerdictHTML(mirrorResult(3, "success", 4)), /protected.*IMAGE HIT — ATTACK NEGATED/);
+  assert.match(mirrorVerdictHTML(mirrorResult(3, "criticalSuccess", 4)), /CRITICAL REDUCED TO HIT/);
+  assert.match(mirrorVerdictHTML(mirrorResult(3, "success", 1)), /real-hit.*REAL CREATURE HIT/);
+});
+
+test("native flat-check adapter accepts only the reviewed Automations version and enabled modes", () => {
+  fixture(); const module = {active: true, version: "1.3.11"};
+  game.modules = new Map([["pf2e-automations", module]]);
+  for (const mode of ["attack", "all", "no"]) {
+    game.settings.get = () => mode;
+    assert.equal(automationsFlatChecks(), mode !== "no");
+  }
+  game.settings.get = () => "all"; module.version = "1.4.12";
+  assert.equal(automationsFlatChecks(), false); module.version = "1.3.11"; module.active = false;
+  assert.equal(automationsFlatChecks(), false);
+});
+
+for (const state of ["hidden", "concealed"]) for (const failed of [true, false]) {
+  test(`${state} native flat check ${failed ? "failure" : "success"} resolves before Mirror Image and final callback`, async () => {
+    const {actor, effect} = fixture(); let requests = 0, chanceCards = 0, callback, finalMessage;
+    const order = [];
+    globalThis.document = {createElement: () => ({innerHTML: "", querySelector: () => null, querySelectorAll: () => []})};
+    const instance = {total: 35, options: {degreeOfSuccess: 3, damaging: true}, toJSON() {return {total: this.total, options: {...this.options}};}};
+    const original = async data => {
+      order.push("native-flat-check");
+      assert.equal(data.flags.pf2e.context.outcome, null, "pending attack cannot count as a hit to other create handlers");
+      assert.equal(instance.options.degreeOfSuccess, null); assert.equal(instance.options.damaging, false);
+      // Model the reviewed synchronous preCreate handler: failure writes a flag on THIS attack;
+      // success/exemptions leave it unset. A failed unrelated message must never affect this one.
+      if (failed) data.flags.pf2e.flatCheck = {result: "fail"};
+      finalMessage = {flags: data.flags, flavor: `${data.flavor}<p>Cover report added by preCreate</p>`, blind: true, whisper: ["gm"],
+        async update(change) {order.push("final-update"); this.change = change;}};
+      return finalMessage;
+    };
+    const toMessage = wrapMirrorMessage(original, {flatChecks: () => true,
+      request: async packet => {order.push("mirror-chance"); requests++; return resolveMirror(actor, packet.outcome,
+        async formula => ({total: 4, toJSON: () => ({formula, total: 4})}));},
+      postChance: async (_roll, message, _speaker, result) => {
+        order.push("mirror-card"); chanceCards++; assert.equal(message, finalMessage);
+        assert.equal(result.outcome, "success"); assert.equal(result.margin, 18);
+      }});
+    const native = wrapMirrorRoll(async (_check, next) => {
+      next.outcome = "criticalSuccess";
+      const message = await toMessage.call(instance, {flavor: "Native attack tags and description", flags: {pf2e: {context: {...next}}}}, {});
+      callback = next.outcome; order.push("callback"); return message;
+    });
+    try {
+      await native({}, {type: "attack-roll", options: [`target:condition:${state}`], dc: {value: 17},
+        origin: {token: {uuid: "origin", actor: {}}}, target: {token: {uuid: "target", actor}}});
+      assert.equal(requests, failed ? 0 : 1); assert.equal(chanceCards, failed ? 0 : 1);
+      assert.equal(effect.system.badge.value, failed ? 3 : 2);
+      assert.equal(callback, failed ? "failure" : "success");
+      assert.equal(instance.options.degreeOfSuccess, failed ? 1 : 2);
+      assert.equal(instance.options.damaging, !failed);
+      assert.equal(finalMessage.change[`flags.${ID}.mirrorPending`], false);
+      assert.equal(finalMessage.change["flags.pf2e.context.outcome"], failed ? "failure" : "success");
+      assert.match(finalMessage.change.flavor, /Cover report added by preCreate/);
+      assert.deepEqual(order, failed ? ["native-flat-check", "final-update", "callback"]
+        : ["native-flat-check", "mirror-chance", "final-update", "mirror-card", "callback"]);
+    } finally {delete globalThis.document;}
+  });
+}

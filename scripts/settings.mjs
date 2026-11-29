@@ -44,7 +44,7 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
   });
   register("mirrorImageEnabled", {
     name: "Automate Mirror Image attacks",
-    hint: "Resolve targeted attack rolls against the native Mirror Image counter, roll its chance die and remove destroyed images. Requires an active GM. Rerolls and attacks requiring a separate concealment/hidden flat check need manual Mirror Image resolution. Disable if another module handles it.",
+    hint: "Resolve targeted attack rolls against the native Mirror Image counter, roll its chance die and remove destroyed images. Requires an active GM. PF2e Automations 1.3.11 hidden/concealed flat checks resolve first: failure skips Mirror Image. Rerolls and other flat-check providers need manual resolution. Disable if another module handles Mirror Image.",
     type: Boolean, default: true
   });
   register("applyCoverAC", {

@@ -6,6 +6,23 @@ const outcomes = ["criticalFailure", "failure", "success", "criticalSuccess"];
 const attempts = new Map();
 const enabled = () => game.settings.get(ID, "mirrorImageEnabled") !== false;
 const condition = (actor, slug) => actor?.hasCondition?.(slug) || actor?.statuses?.has?.(slug);
+export function automationsFlatChecks() {
+  const module = game.modules?.get("pf2e-automations");
+  if (!module?.active || module.version !== "1.3.11") return false;
+  return ["all", "attack"].includes(game.settings.get("pf2e-automations", "flatCheck"));
+}
+const labels = {criticalFailure: "Critical Miss", failure: "Miss", success: "Hit", criticalSuccess: "Critical Hit"};
+export function mirrorTransitionHTML(result) {
+  const label = outcome => `<span class="kwm-mirror-outcome ${outcome}">${labels[outcome] ?? "Pending"}</span>`;
+  const changed = result.originalOutcome !== result.outcome;
+  const margin = Number.isFinite(result.margin) ? ` by ${result.margin >= 0 ? "+" : ""}${result.margin}` : "";
+  return `<span class="kwm-mirror-transition">${changed ? `<s>${label(result.originalOutcome)}</s> → ` : ""}${label(result.outcome)}${margin}</span>`;
+}
+export function mirrorVerdictHTML(result) {
+  const protectedTarget = result.imageHit;
+  return `<div class="kwm-mirror-verdict ${protectedTarget ? "protected" : "real-hit"}">${protectedTarget
+    ? result.blocked ? "IMAGE HIT — ATTACK NEGATED" : "IMAGE HIT — CRITICAL REDUCED TO HIT" : "REAL CREATURE HIT"}</div>`;
+}
 export function mirrorEffect(actor) {
   return (actor?.itemTypes?.effect ?? []).find(item => !item.isExpired && !item.system?.expired
     && (String(item.sourceId ?? item._stats?.compendiumSource ?? item.flags?.core?.sourceId ?? "").includes(EFFECT_ID)
@@ -91,6 +108,7 @@ export function wrapMirrorRoll(original) {
 
 export function mirrorHTML(result) {
   if (result.review) return `<p class="kwm-mirror-image"><strong>Mirror Image:</strong> ${escape(result.review)}</p>`;
+  if (result.flatFailed) return `<p class="kwm-mirror-image"><strong>Mirror Image:</strong> Hidden/concealed flat check failed. No Mirror Image roll; no image destroyed.</p>`;
   const text = result.originalOutcome === "criticalFailure" ? "Critical miss: no image destroyed."
     : result.imageHit ? result.blocked ? "Image destroyed; attack has no effect on the creature."
       : "Image destroyed; critical hit becomes a normal hit." : "The attack hits the real creature.";
@@ -98,7 +116,7 @@ export function mirrorHTML(result) {
 }
 
 /** Runs before the native message is created, so callbacks see the resolved degree. */
-export function wrapMirrorMessage(original, {request, postChance}) {
+export function wrapMirrorMessage(original, {request, postChance, flatChecks = automationsFlatChecks}) {
   return async function(data = {}, options = {}) {
     const context = data.flags?.pf2e?.context, live = attempts.get(context?.kwmMirrorAttempt);
     if (!enabled() || !live || options.create === false || context.type !== "attack-roll" || context.isReroll) return original.call(this, data, options);
@@ -109,12 +127,21 @@ export function wrapMirrorMessage(original, {request, postChance}) {
     if (condition(attacker, "blinded") || (attacker?.perception?.hasVision ?? attacker?.system?.perception?.vision) === false) return original.call(this, data, options);
     const rollOptions = new Set(context.options ?? []);
     const flatCheck = ["concealed", "hidden", "undetected", "unnoticed", "invisible"].some(slug => rollOptions.has(`target:condition:${slug}`));
+    const nativeFlatCheck = ["concealed", "hidden", "undetected", "invisible"].some(slug => condition(targetActor, slug))
+      || condition(attacker, "dazzled");
+    const margin = Number.isFinite(this.total) && Number.isFinite(context.dc?.value) ? this.total - context.dc.value : null;
+    const packet = {type: "mirror-request", requestId: live.kwmMirrorAttempt, requester: game.user.id,
+      origin: origin?.uuid, target: target?.uuid, outcome: context.outcome};
+    if ((flatCheck || nativeFlatCheck) && flatChecks() && origin?.uuid && target?.uuid) {
+      return resolveAfterFlat.call(this, original, data, options, {live, context, packet, margin, request, postChance});
+    }
     let result;
-    if (flatCheck) result = {review: "Resolve the target's flat check first, then Mirror Image manually. No image consumed."};
+    if (flatCheck || nativeFlatCheck) result = {review: "Automatic ordering needs PF2e Automations 1.3.11 with attack/all flat checks enabled. Resolve the target's flat check first, then Mirror Image manually. No image consumed."};
     else if (!origin?.uuid || !target?.uuid) result = {review: "Attack needs scene tokens; resolve Mirror Image manually."};
     else result = await request({type: "mirror-request", requestId: live.kwmMirrorAttempt, requester: game.user.id,
       origin: origin.uuid, target: target.uuid, outcome: context.outcome});
     if (!result) return original.call(this, data, options);
+    result = {...result, margin};
     const next = {...data, flags: {...data.flags, [ID]: {...data.flags?.[ID], mirrorImage: result},
       pf2e: {...data.flags.pf2e, context: {...context}}}};
     if (!result.review) {
@@ -126,7 +153,7 @@ export function wrapMirrorMessage(original, {request, postChance}) {
       if (result.outcome !== context.outcome && globalThis.document) {
         const fragment = document.createElement("div"); fragment.innerHTML = data.flavor ?? "";
         const degree = fragment.querySelector(".target-dc-result .degree-of-success");
-        if (degree) {degree.textContent = result.blocked ? "Image hit — creature unaffected" : "Hit (Mirror Image)"; degree.className = `result degree-of-success ${result.outcome}`;}
+        if (degree) {degree.innerHTML = `Result: ${mirrorTransitionHTML(result)}`;}
         // Retain native unconditional notes; discard notes specific to the superseded degree.
         const notes = context.notes ?? [];
         fragment.querySelectorAll(".roll-note").forEach((note, index) => {
@@ -139,11 +166,52 @@ export function wrapMirrorMessage(original, {request, postChance}) {
     next.flavor = `${next.flavor ?? data.flavor ?? ""}${mirrorHTML(result)}`;
     const message = await original.call(this, next, options);
     if (result.chanceRoll) {
-      try {await postChance(result.chanceRoll, message, data.speaker);}
+      try {await postChance(result.chanceRoll, message, data.speaker, result);}
       catch (error) {console.error(`${ID} | Mirror Image chance card`, error);}
     }
     return message;
   };
+}
+
+/** PF2e Automations resolves its flat check synchronously during preCreateChatMessage.
+ * Publish a pending result without hit/damage cues, then use that exact message's flags.
+ * Keep native Check.roll waiting so its callback/afterRoll rules see the final outcome.
+ */
+async function resolveAfterFlat(original, data, options, {live, context, packet, margin, request, postChance}) {
+  const originalDegree = this.options.degreeOfSuccess, originalDamaging = this.options.damaging;
+  this.options.degreeOfSuccess = null; this.options.damaging = false;
+  const pending = {...data, flags: {...data.flags, [ID]: {...data.flags?.[ID], mirrorPending: true},
+    pf2e: {...data.flags.pf2e, context: {...context, outcome: null}}}};
+  let message;
+  try {message = await original.call(this, pending, options);}
+  catch (error) {this.options.degreeOfSuccess = originalDegree; this.options.damaging = originalDamaging; throw error;}
+  if (!message?.update) {this.options.degreeOfSuccess = originalDegree; this.options.damaging = originalDamaging; return message;}
+  const failed = message.flags?.pf2e?.flatCheck?.result === "fail";
+  let result = failed ? {flatFailed: true, blocked: true, originalOutcome: context.outcome,
+    outcome: context.outcome === "criticalFailure" ? "criticalFailure" : "failure"}
+    : await request(packet);
+  result = {...(result ?? {review: "Mirror Image effect no longer present; original attack retained."}), margin};
+  const outcome = result.review ? context.outcome : result.outcome;
+  live.outcome = outcome;
+  this.options.degreeOfSuccess = outcomes.indexOf(outcome);
+  this.options.damaging = result.blocked ? false : originalDamaging;
+  // Rebuild from the original native card, preserving tags, AC, totals and visibility attributes.
+  const fragment = document.createElement("div"); fragment.innerHTML = message.flavor ?? data.flavor ?? "";
+  const degree = fragment.querySelector(".target-dc-result .degree-of-success");
+  if (degree && outcome !== context.outcome) degree.innerHTML = `Result: ${mirrorTransitionHTML(result)}`;
+  const notes = context.notes ?? [];
+  fragment.querySelectorAll(".roll-note").forEach((node, index) => {
+    if (notes[index]?.outcome?.length && !notes[index].outcome.includes(outcome)) node.remove();
+  });
+  await message.update({flavor: `${fragment.innerHTML}${mirrorHTML(result)}`, rolls: [this.toJSON()],
+    [`flags.${ID}.mirrorPending`]: false, [`flags.${ID}.mirrorImage`]: result,
+    "flags.pf2e.context.outcome": outcome,
+    "flags.pf2e.context.notes": notes.filter(note => !note.outcome?.length || note.outcome.includes(outcome))});
+  if (result.chanceRoll) {
+    try {await postChance(result.chanceRoll, message, data.speaker, result);}
+    catch (error) {console.error(`${ID} | Mirror Image chance card`, error);}
+  }
+  return message;
 }
 
 export function installMirrorImage() {
@@ -167,15 +235,25 @@ export function installMirrorImage() {
     if (!RollClass) {ui.notifications.warn("Mirror Image attack integration unavailable; use native effect manually."); return;}
     RollClass.prototype.toMessage = wrapMirrorMessage(RollClass.prototype.toMessage, {
       request: coordinator.request,
-      postChance: (rollData, message, speaker) => ChatMessage.create({speaker, flavor: "<strong>Mirror Image — chance roll</strong>",
+      postChance: (rollData, message, speaker, result) => ChatMessage.create({speaker,
+        flavor: `<strong>Mirror Image — chance roll</strong><p>${mirrorTransitionHTML(result)}</p>${mirrorVerdictHTML(result)}`,
         rolls: [Roll.fromData(rollData)], blind: !!message?.blind, whisper: message?.whisper ?? [],
-        flags: {[ID]: {mirrorChanceFor: message?.id}}})
+        flags: {[ID]: {mirrorChanceFor: message?.id, mirrorChanceResult: result}}})
     });
   });
   const render = (message, html) => {
-    const result = message.getFlag(ID, "mirrorImage");
-    if (!result?.blocked || message.flags?.pf2e?.context?.isReroll) return;
     const root = html instanceof HTMLElement ? html : html?.[0];
+    const chance = message.getFlag(ID, "mirrorChanceResult");
+    if (chance && root && !root.querySelector(".dice-result .kwm-mirror-verdict")) {
+      root.querySelectorAll(".kwm-mirror-verdict").forEach(node => node.remove());
+      root.querySelector(".dice-result")?.insertAdjacentHTML("beforeend", mirrorVerdictHTML(chance));
+    }
+    const result = message.getFlag(ID, "mirrorImage");
+    if (message.getFlag(ID, "mirrorPending")) {
+      const degree = root?.querySelector(".target-dc-result .degree-of-success");
+      if (degree) degree.textContent = "Result: resolving flat check and Mirror Image…";
+    }
+    if ((!result?.blocked && !message.getFlag(ID, "mirrorPending")) || message.flags?.pf2e?.context?.isReroll) return;
     // A redirected hit/ordinary miss has no failure damage or other effect on the creature.
     root?.querySelectorAll('[data-action="strike-damage"], [data-action="strike-critical"], [data-action="spell-damage"]')
       .forEach(button => {button.disabled = true; button.title = "Mirror Image: creature unaffected";});
