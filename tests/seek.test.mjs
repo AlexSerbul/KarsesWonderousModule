@@ -109,3 +109,26 @@ test("Seek tests inset corners for a Medium creature when its center and all nat
   const reached = seekReach(seeker, target);
   assert.equal(reached.reachable, true); assert.equal(reached.ceiling, "observed"); assert.equal(reached.review, false);
 });
+
+for (const generation of [13, 14]) test(`v${generation}: hearing and echolocation use the native direction option`, () => {
+  const {seeker, target} = setup(); game.release.generation = generation;
+  const oldFoundry = globalThis.foundry, oldConst = globalThis.CONST;
+  try {
+    globalThis.CONST = {EDGE_DIRECTION_MODES: {REVERSED: 7}};
+    const polygon = {};
+    Object.defineProperty(polygon, "WALL_DIRECTION_MODES", {get() {
+      assert.equal(generation, 13, "v14 must never read the deprecated constant"); return {REVERSED: 8};
+    }});
+    globalThis.foundry = {canvas: {geometry: {PointSourcePolygon: polygon}}};
+    seeker.detectionModes = [{id: "hearing", enabled: true, range: 30}];
+    seeker.actor.system.perception.senses = [{type: "echolocation", acuity: "precise", range: 30}];
+    let calls = 0;
+    CONFIG.Canvas.polygonBackends.sound.testCollision = (_a, _b, options) => {
+      calls++;
+      assert.equal(options[generation >= 14 ? "edgeDirectionMode" : "wallDirectionMode"], generation >= 14 ? 7 : 8);
+      assert.equal(Object.hasOwn(options, generation >= 14 ? "wallDirectionMode" : "edgeDirectionMode"), false);
+      return false;
+    };
+    seekReach(seeker, target); assert.ok(calls >= 2);
+  } finally {globalThis.foundry = oldFoundry; globalThis.CONST = oldConst;}
+});

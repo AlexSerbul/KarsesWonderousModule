@@ -1,3 +1,8 @@
+# 1.1.2 — 2026-11-30
+
+- Fixed v14 deprecated wall-direction constant/configuration in Seek hearing and special-sense echolocation. Uses CONST.EDGE_DIRECTION_MODES and edgeDirectionMode on v14, retaining v13 options.
+- Added regression tests for both native API generations.
+
 # 1.1.1 — 2026-11-30
 
 - Fixed deprecated CanvasVisibilityTest elevation getter access in global refresh footprint sampling and native test copies. Retains point elevation, Levels heights and independent caches.

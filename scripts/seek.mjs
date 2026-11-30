@@ -1,5 +1,5 @@
 import {MODULE_ID as ID} from "./settings.mjs";
-import {auditSenses, senseDistance, hasDisappearance} from "./stealth-senses.mjs";
+import {reversedSoundDirection, auditSenses, senseDistance, hasDisappearance} from "./stealth-senses.mjs";
 import {degreeOfSuccess} from "./stealth-rules.mjs";
 import {prepareScentObserver} from "./scent.mjs";
 const get = key => game.settings.get(ID, key);
@@ -93,7 +93,7 @@ function soundReach(seeker, target, distance) {
   if (!source?.origin || !backend?.testCollision || !targetPoints(target).length) return null;
   try {return targetPoints(target).some(point => backend.testCollision(source.origin, point,
     {type: "sound", mode: "any", source, useThreshold: true,
-      wallDirectionMode: globalThis.foundry?.canvas?.geometry?.PointSourcePolygon?.WALL_DIRECTION_MODES?.REVERSED}) === false);
+      ...reversedSoundDirection()}) === false);
   } catch {return null;}
 }
 /** Query native visual modes against locations, so a target's Hidden condition cannot veto the Seek itself. */

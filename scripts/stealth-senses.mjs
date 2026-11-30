@@ -1,6 +1,14 @@
 import {MODULE_ID as ID} from "./settings.mjs";
 import {lookupScent} from "./scent.mjs";
 
+/** Use the native generation's direction option without touching deprecated v14 getters. */
+export function reversedSoundDirection() {
+  if (Number(globalThis.game?.release?.generation) >= 14) {
+    return {edgeDirectionMode: globalThis.CONST?.EDGE_DIRECTION_MODES?.REVERSED};
+  }
+  return {wallDirectionMode: globalThis.foundry?.canvas?.geometry?.PointSourcePolygon?.WALL_DIRECTION_MODES?.REVERSED};
+}
+
 /** Prepared PF2e senses, measured in native token/grid distance (including token size/elevation). */
 const VISUAL = new Set(["darkvision", "greater-darkvision", "low-light-vision", "see-invisibility"]);
 const PRECISE = new Set([...VISUAL, "echolocation", "infrared-vision", "truesight"]);
@@ -80,7 +88,7 @@ export function auditSenses(observer, subject, {assumeEnvironment = false} = {})
       if (source?.origin && point && typeof backend?.testCollision === "function") {
         try {
           const blocked = backend.testCollision(source.origin, point, {type: "sound", mode: "any", source, useThreshold: true,
-            wallDirectionMode: globalThis.foundry?.canvas?.geometry?.PointSourcePolygon?.WALL_DIRECTION_MODES?.REVERSED});
+            ...reversedSoundDirection()});
           if (blocked === true) applicable = false;
           else if (blocked !== false) {environmental = true; reasons.push("Native sound path unavailable");}
         } catch {environmental = true; reasons.push("Native sound path unavailable");}
