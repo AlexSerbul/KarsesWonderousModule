@@ -54,3 +54,23 @@ test("Scout duplicates from the same origin are rejected; other origins and unre
   const homebrew = f.effect("action-effect-avoid-notice"); homebrew._stats.compendiumSource = "Compendium.custom.effects.Item.homebrew";
   f.hooks.get("preCreateItem")(homebrew); assert.equal(homebrew.system.slug, "action-effect-avoid-notice");
 });
+
+test("deleting an activity effect deactivates only that activity and reveals Avoid Notice without rerolling", async () => {
+  const f = fixture(), effect = f.effect("action-effect-avoid-notice");
+  f.hooks.get("preCreateItem")(effect);
+  f.actor.items.set("avoid", {slug: "avoid-notice"}); f.actor.items.set("scout", {slug: "scout"});
+  f.actor.items.set("search", {slug: "search"}); f.actor.system.exploration = ["avoid", "scout", "search"];
+  f.actor.update = async change => {f.actor.system.exploration = change["system.exploration"];};
+  f.token.getFlag = () => ({activity: "avoid-notice", phase: "exploration"});
+  const revealed = []; game.modules.get(ID).api.reveal = async token => revealed.push(token);
+  await f.hooks.get("deleteItem")(effect, {}, "gm");
+  assert.deepEqual(f.actor.system.exploration, ["scout", "search"]); assert.deepEqual(revealed, [f.token]);
+  assert.equal(f.rolls.length, 0); assert.equal(f.searches.length, 0);
+});
+test("bookkeeping removal does not deactivate an active exploration activity", async () => {
+  const f = fixture(), effect = f.effect("action-effect-avoid-notice"); f.hooks.get("preCreateItem")(effect);
+  f.actor.system.exploration = ["avoid"]; f.actor.items.set("avoid", {slug: "avoid-notice"});
+  f.actor.update = () => {throw Error("bookkeeping must not stop the activity");};
+  await f.hooks.get("deleteItem")(effect, {kwmExplorationPreserve: true}, "gm");
+  assert.deepEqual(f.actor.system.exploration, ["avoid"]);
+});

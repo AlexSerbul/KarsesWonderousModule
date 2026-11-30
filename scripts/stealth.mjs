@@ -162,7 +162,7 @@ async function syncEffect(subject, report) {
   if (!actor) return;
   await syncNativeConditions(subject, detectionState, {enabled: get("stealthEnabled") && get("stealthNativeConditions"),
     scenes: game.scenes, manager: game.pf2e.ConditionManager});
-  const effects = (actor.itemTypes.effect ?? []).filter(item => item.getFlag(ID, "stealthToken") === subject.uuid);
+  let effects = (actor.itemTypes.effect ?? []).filter(item => item.getFlag(ID, "stealthToken") === subject.uuid);
   const session = stateData(subject);
   const tracking = session.active === true || session.active !== false
     && Object.values(session.observers ?? {}).some(entry => isUnseen(entry.state));
@@ -170,14 +170,26 @@ async function syncEffect(subject, report) {
     if (effects.length) await actor.deleteEmbeddedDocuments("Item", effects.map(item => item.id), {[INTERNAL_CHANGE]: true});
     return;
   }
+  if (session.activity === "avoid-notice" && session.phase === "exploration") {
+    const activity = (actor.itemTypes.effect ?? []).find(item => item.getFlag(ID, "explorationActivity") === "avoid-notice"
+      && (!item.getFlag(ID, "stealthToken") || item.getFlag(ID, "stealthToken") === subject.uuid));
+    if (activity) {
+      const old = effects.filter(item => item !== activity);
+      if (old.length) await actor.deleteEmbeddedDocuments("Item", old.map(item => item.id), {[INTERNAL_CHANGE]: true, kwmExplorationPreserve: true});
+      effects = [activity];
+    }
+  }
+  if (session.phase === "combat") for (const effect of effects) if (effect.getFlag(ID, "explorationActivity") === "avoid-notice") {
+    await effect.update({[`flags.${ID}.-=explorationActivity`]: null, "system.rules": []}, {[INTERNAL_CHANGE]: true});
+  }
   const name = session.activity === "avoid-notice" && session.phase === "exploration" ? "Avoid Notice" : "Stealth";
-  if (effects.length > 1) await actor.deleteEmbeddedDocuments("Item", effects.slice(1).map(effect => effect.id), {[INTERNAL_CHANGE]: true});
+  if (effects.length > 1) await actor.deleteEmbeddedDocuments("Item", effects.slice(1).map(effect => effect.id), {[INTERNAL_CHANGE]: true, kwmExplorationPreserve: true});
   const data = {name, type: "effect", img: "systems/pf2e/icons/conditions/hidden.webp",
     system: {description: {value: "<p>Detection is tracked separately for each scene creature. The GM sees the roll result on this effect. Removing this effect ends Stealth and reveals the character.</p>"},
       duration: {value: -1, unit: "unlimited", expiry: null, sustained: false}, start: {value: game.time.worldTime, initiative: null},
       tokenIcon: {show: true}, rules: []},
     flags: {[ID]: {stealthToken: subject.uuid, report: report ?? stateData(subject).report}}};
-  if (effects.length) await effects[0].update({[`flags.${ID}.report`]: data.flags[ID].report,
+  if (effects.length) await effects[0].update({[`flags.${ID}.stealthToken`]: subject.uuid, [`flags.${ID}.report`]: data.flags[ID].report,
     name: data.name, "system.description.value": data.system.description.value}, {[INTERNAL_CHANGE]: true});
   else await actor.createEmbeddedDocuments("Item", [data], {[INTERNAL_CHANGE]: true});
 }
@@ -640,7 +652,7 @@ export function installStealth({calculateCover}) {
     }
   });
   const api = game.modules.get(ID);
-  api.api = {...api.api, detectionState, setDetection, reveal, manageDetection,
+  api.api = {...api.api, detectionState, setDetection, reveal, manageDetection, refreshStealth,
     clearDetectionOverrides: (subject, observerId = null) => clearDetectionOverrides(subject, observerId, calculateCover),
     updateDetection: subject => updateDetection(subject, calculateCover)};
   // Restrict native detection by observer without ever adding global actor conditions.

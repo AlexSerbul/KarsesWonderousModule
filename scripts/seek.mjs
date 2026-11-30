@@ -124,10 +124,10 @@ export function prepareVisualSeek(seeker) {
         const {boundingBox, radius: _radius, ...config} = native;
         if (config.boundaryShapes) config.boundaryShapes = config.boundaryShapes.filter(shape => shape.radius !== _radius || !Number.isFinite(_radius));
         const polygon = backend.create(origin, {...config, type: "sight", source: vision ?? source,
-          radius, useThreshold: true, level: seeker.level, angle: vision?.data?.angle ?? config.angle ?? 360,
+          radius, useThreshold: true, ...(native.level || vision?.level ? {level: native.level ?? vision.level} : {}), angle: vision?.data?.angle ?? config.angle ?? 360,
           rotation: vision?.data?.rotation ?? config.rotation ?? 0});
         if (typeof polygon?.contains === "function") polygons.push(polygon);
-      } catch { /* Failed geometry never creates a positive observation. */ }
+      } catch (error) { console.warn(ID + " | Seek visual polygon unavailable", error.message); }
     } else if (typeof vision?.los?.contains === "function") polygons.push(vision.los);
   }
   seekVisualAreas.set(seeker, {signature: visualSignature(seeker), polygons});
@@ -142,12 +142,24 @@ export function visualSeekReach(seeker, target) {
   const polygons = cached?.signature === visualSignature(seeker) ? cached.polygons : prepareVisualSeek(seeker);
   return polygons.some(shape => targetPoints(target).some(point => shape.contains(point.x, point.y)));
 }
+export function visionObserves(seeker, target) {
+  seeker = doc(seeker); target = doc(target);
+  return visualSeekReach(seeker, target) && !has(target.actor, "invisible") && !hasDisappearance(target.actor)
+    && !has(target.actor, "concealed") && !has(seeker.actor, "dazzled");
+}
 /** Seek geometry is independent of native target-condition/detection-mode vetoes. */
 export function seekReach(seeker, target, {nativeHearing = false} = {}) {
   seeker = doc(seeker); target = doc(target);
+  const sight = visualSeekReach(seeker, target);
+  const invisible = has(target.actor, "invisible") || hasDisappearance(target.actor);
+  const concealed = has(target.actor, "concealed") || has(seeker.actor, "dazzled");
+  const seesInvisible = invisible && (seeker.actor?.perception?.senses?.has?.("see-invisibility")
+    || seeker.actor?.system?.perception?.senses?.some(s => s.type === "see-invisibility")) && !has(seeker.actor, "blinded");
+  // Observed through vision ends evaluation. Concealment still permits a precise-sense improvement.
+  if (sight && !invisible && !concealed) return {reachable: true, ceiling: "observed", nativeVisualState: "observed",
+    senses: [], reasons: [], scentOnly: false, review: false};
   const reasons = [], senses = auditSenses(seeker, target, {assumeEnvironment: get("stealthSenseEnvironment") === "assume"})
     .filter(sense => sense.type === "scent" || get("stealthSenseReview") !== false);
-  const sight = visualSeekReach(seeker, target);
   const available = senses.filter(s => s.inRange === true && s.applicable === true && !s.uncertain);
   const uncertain = senses.filter(s => s.inRange !== false && (s.applicable !== false || s.suppressedBy) && s.uncertain);
   const hearing = nativeHearing ? nativeHearingReach(seeker, target, senseDistance(seeker.object, target.object)) : soundReach(seeker, target);
@@ -155,16 +167,13 @@ export function seekReach(seeker, target, {nativeHearing = false} = {}) {
   const imprecise = available.some(s => s.acuity === "imprecise" || s.type === "scent" && s.acuity === "precise") || senses.some(s => s.seekPossible) || hearing === true;
   const vague = available.some(s => s.acuity === "vague");
   for (const sense of uncertain) reasons.push(...sense.reasons.map(reason => sense.label + ": " + reason));
-  const invisible = has(target.actor, "invisible") || hasDisappearance(target.actor);
-  const seesInvisible = (seeker.actor?.perception?.senses?.has?.("see-invisibility")
-    || seeker.actor?.system?.perception?.senses?.some(s => s.type === "see-invisibility")) && !has(seeker.actor, "blinded");
   const canObserve = precise || sight && !invisible;
-  const ceiling = canObserve ? has(target.actor, "concealed") && !precise ? "concealed" : "observed" : sight && invisible && seesInvisible ? "concealed"
+  const ceiling = canObserve ? concealed && !precise ? "concealed" : "observed" : sight && invisible && seesInvisible ? "concealed"
     : sight || imprecise ? "hidden" : vague ? "undetected" : null;
   // A confirmed sense is sufficient to attempt Seek; unknown stronger senses matter only for the resulting ceiling.
   const scentOnly = available.some(s => s.type === "scent") && !sight && hearing !== true && !available.some(s => s.type !== "scent" && s.acuity !== "vague");
   return {reachable: ceiling !== null ? true : reasons.length ? null : false, ceiling, senses, reasons, scentOnly,
-    nativeVisualState: sight && !invisible ? has(target.actor, "concealed") ? "concealed" : "observed" : sight && seesInvisible ? "concealed" : null,
+    nativeVisualState: sight && !invisible ? concealed ? "concealed" : "observed" : sight && seesInvisible ? "concealed" : null,
     review: !canObserve && uncertain.some(s => !s.acuity || s.acuity === "precise") || ceiling === null && reasons.length > 0};
 }
 export function resolveSeek({previous, current = previous, total, dc, natural, ceiling, issues = []}) {
@@ -197,7 +206,9 @@ export async function prepareSeekRoll(context) {
   }
   const reach = {};
   prepareVisualSeek(seeker);
-  await prepareScentObserver(seeker, Array.from(seeker.parent.tokens), {includeHearing: true});
+  const sensoryTargets = Array.from(seeker.parent.tokens).filter(target => target.id !== seeker.id && target.actor
+    && inSeekArea(target, area) !== false && !visionObserves(seeker, target));
+  if (sensoryTargets.length) await prepareScentObserver(seeker, sensoryTargets, {includeHearing: true});
   for (const target of seeker.parent.tokens) if (target.id !== seeker.id && target.actor && inSeekArea(target, area) !== false) reach[target.id] = seekReach(seeker, target);
   return {...context, kwmSeekArea: area, kwmSeekReach: reach, kwmSeekSubject: seeker.uuid, kwmDetectionAction: action,
     rollMode: "blindroll", messageMode: "blind"};

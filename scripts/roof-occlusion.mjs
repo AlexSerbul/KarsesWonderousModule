@@ -1,9 +1,10 @@
+import {roofUnion} from "./roof-union.mjs";
 /** Extend only native vision-occlusion polygon draws, retaining its color, elevation and tile rules. */
 export function cornerOcclusion(original, {enabled, parents, stats = {matches: 0, additionalShapes: 0}}) {
   return function (...args) {
     const graphics = this.tokens;
     if (!enabled() || !graphics) return original.apply(this, args);
-    const shapes = new Map();
+    const shapes = new Map(), unions = new Map();
     for (const parent of parents()) {
       if (!parent?.active || parent.object?.vision !== parent || parent.object?.isPreview) continue;
       for (const key of ["los", "shape", "fov"]) {
@@ -13,6 +14,8 @@ export function cornerOcclusion(original, {enabled, parents, stats = {matches: 0
           .map(child => child[key]).filter(Boolean);
         if (!children.length) continue;
         shapes.set(shape, children);
+        const union = roofUnion(parent, key);
+        if (union) {unions.set(shape, union); if (shape.points) unions.set(shape.points, union);}
         if (shape.points) shapes.set(shape.points, children.map(child => child.points).filter(Boolean));
       }
     }
@@ -29,6 +32,10 @@ export function cornerOcclusion(original, {enabled, parents, stats = {matches: 0
           if (nested || !shapes.has(shape)) return draw.call(this, shape, ...rest);
           nested = true;
           try {
+            if (unions.has(shape)) {
+              unions.get(shape).drawShape(this); stats.matches++; stats.mergedGroups = (stats.mergedGroups ?? 0) + 1;
+              return this;
+            }
             const result = draw.call(this, shape, ...rest);
             stats.matches++;
             for (const child of shapes.get(shape)) {draw.call(this, child, ...rest); stats.additionalShapes++;}

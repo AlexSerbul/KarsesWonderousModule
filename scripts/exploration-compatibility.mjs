@@ -18,6 +18,7 @@ export function installExplorationCompatibility() {
       if (action && (action !== "search" || game.settings.get(ID, "searchEnabled") !== false && game.settings.get(ID, "seekEnabled") !== false)
         && source.startsWith("Compendium.pf2e-automations.effects.")) await effect.update(adoption(source, action));
     }
+    await game.modules.get(ID).api.refreshStealth?.();
   });
   Hooks.on("preCreateItem", item => {
     if (!enabled() || !supported() || item.type !== "effect" || !item.parent) return;
@@ -42,6 +43,31 @@ export function installExplorationCompatibility() {
       return activity && !active.has(activity);
     });
     if (removed.length) return actor.deleteEmbeddedDocuments("Item", removed.map(effect => effect.id));
+  });
+  const stopping = new WeakSet();
+  Hooks.on("deleteItem", async (item, options = {}, userId) => {
+    if (!enabled() || !supported() || userId !== game.user.id || options.kwmExplorationPreserve) return;
+    const actor = item.actor ?? item.parent;
+    if (!actor || stopping.has(actor)) return;
+    const subjectId = item.getFlag?.(ID, "stealthToken");
+    const subject = subjectId && (globalThis.fromUuidSync?.(subjectId) ?? Array.from(canvas.scene?.tokens ?? []).find(token => token.uuid === subjectId));
+    const session = subject?.getFlag?.(ID, "stealth");
+    const activity = item.getFlag?.(ID, "explorationActivity") ?? managed.get(slugOf(item))
+      ?? (session?.activity === "avoid-notice" && session.phase === "exploration" ? "avoid-notice" : null);
+    if (!activity) return;
+    stopping.add(actor);
+    try {
+      const active = actor.system?.exploration ?? [];
+      const next = active.filter(id => slugOf(actor.items.get(id)) !== activity);
+      if (next.length !== active.length) await actor.update({"system.exploration": next}, {kwmStealthInternal: true});
+      const partners = (actor.itemTypes?.effect ?? []).filter(effect => effect.id !== item.id
+        && effect.getFlag?.(ID, "explorationActivity") === activity);
+      if (partners.length) await actor.deleteEmbeddedDocuments("Item", partners.map(effect => effect.id), {kwmExplorationPreserve: true});
+      if (activity === "avoid-notice" && game.user.isGM) for (const token of canvas.scene?.tokens ?? []) {
+        if (token.actor?.uuid === actor.uuid && token.getFlag?.(ID, "stealth")?.activity === "avoid-notice")
+          await game.modules.get(ID).api.reveal(token);
+      }
+    } finally {stopping.delete(actor);}
   });
   Hooks.on("createItem", (item, _options, userId) => {
     if (!enabled() || !supported() || userId !== game.user.id) return;

@@ -111,7 +111,7 @@ test("Seek tests inset corners for a Medium creature when its center and all nat
 });
 
 for (const generation of [13, 14]) test(`v${generation}: hearing and echolocation use the native direction option`, () => {
-  const {seeker, target} = setup(); game.release.generation = generation;
+  const {seeker, target} = setup(); game.release.generation = generation; seeker.actor.statuses.add("blinded");
   const oldFoundry = globalThis.foundry, oldConst = globalThis.CONST;
   try {
     globalThis.CONST = {EDGE_DIRECTION_MODES: {REVERSED: 7}};
@@ -155,4 +155,14 @@ test("Seek honors native window polygon boundaries and does not call native targ
   seeker.object.vision._mpvChildren = [{los: {contains: () => true}}];
   assert.equal(seekReach(seeker, target).ceiling, "observed");
   seeker.actor.statuses.add("blinded"); assert.equal(seekReach(seeker, target).reachable, false);
+});
+
+test("Observed visual reach never evaluates special senses; visual concealment can be improved by precise scent", () => {
+  const {seeker, target} = setup();
+  let reads = 0;
+  Object.defineProperty(seeker.actor.system.perception, "senses", {configurable: true, get() {reads++; throw Error("senses must not run");}});
+  assert.equal(seekReach(seeker, target).ceiling, "observed"); assert.equal(reads, 0);
+  Object.defineProperty(seeker.actor.system.perception, "senses", {value: [{type: "scent", acuity: "precise", range: 30}], configurable: true});
+  target.actor.statuses.add("concealed");
+  assert.equal(seekReach(seeker, target).ceiling, "observed", "precise scent can improve a visually Concealed target");
 });

@@ -1,10 +1,19 @@
-# Karses Wonderful Module 1.1.6
+# Karses Wonderful Module 1.1.7
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.1.6](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.1.6)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.1.6/multi-point-token-vision-1.1.6.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.1.7](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.1.7)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.1.7/multi-point-token-vision-1.1.7.zip) · [Changelog](CHANGELOG.md)
 
-## Update 1.1.6
+## Update 1.1.7
+
+- **Actual v14 Seek/Search fix:** preserve the native polygon's Level object. The previous version overwrote it with a token level ID, causing native polygon construction to fail silently and leaving only 30-foot hearing. The polygon initializer on the user's server was inspected to confirm this API requirement. Geometry errors now log a diagnostic instead of being silently swallowed. New integration fixtures require the native Level object and verify that a 45-foot Hidden target becomes Observed on a successful visually capable check.
+- **Vision first, senses only when useful:** if vision permits Observed, return immediately without auditing senses or preparing scent/hearing target areas for that creature. If vision is Concealed or cannot observe it, try other senses; a valid precise sense can improve visual concealment. This is a sensory capability decision; the one Seek roll still determines whether awareness improves.
+- **One Avoid Notice effect:** reuse the adopted exploration marker as the tracking effect, preserving its speed rules and GM-only result display. Existing parallel markers are consolidated during the startup refresh without rolling. Removing an Avoid Notice effect deactivates that activity, removes its paired marker if present, and reveals the character. Search-effect deletion stops Search. Other selected activities stay unchanged. Encounter conversion retains the combat detection marker and removes the exploration speed rule.
+- **Merged roof cutouts:** on builds exposing the native PolygonTree API, union the center and accepted corner polygons before drawing the roof mask. Use native hole-aware drawing, preserving blocked regions and the mask's color/elevation. Cached unions rebuild when sources update. The native center source, terrain rendering, window settings, and fog pipeline remain unchanged. Where the union API is unavailable, retain the previous native polygon drawing fallback. Actual window geometry can still produce legitimate angular boundaries; this does not fill arbitrary gaps or smooth through walls.
+
+Update and reload all clients. Retest Seek and Search beyond 30 feet, Hidden → Observed on success with sight, and visually Concealed targets with precise scent. Test deleting the Avoid Notice effect while Scout/Search remain selected. For roofs, keep the tile in Vision occlusion and compare against blocked walls/windows. Native source inspection plus automated tests do not replace live browser/GPU acceptance.
+
+### Previous update 1.1.6
 
 - **Seek/Search visual candidates beyond hearing range:** build scene-wide native wall/window polygons once per action, instead of reusing a potentially distance-capped token polygon. A visible target at 45 feet is included independently of 30-foot hearing. Search Update builds current geometry without new dice. Strict Seek areas and the configured Search radius still apply. The extra calculation polygons are never installed as vision sources and do not reveal terrain or fog.
 - **Roof Vision occlusion:** native roof masks also draw the accepted corner polygons in the same native style/elevation as their center source. This affects only native vision cutouts. A roof set to **Occlusion Mode: None stays opaque**. To see through a window beneath a roof, change that roof tile to **Vision** occlusion; leave its elevation above the building. Radial/Fade remain their configured modes. The adapter targets native v13/v14 polygon mask drawing; live GPU/third-party behavior still needs acceptance testing.
@@ -48,7 +57,7 @@ Fixed deprecated CanvasVisibilityTest elevation access during footprint visibili
 
 See [Scent setup, testing and limitations](SCENT.md). Distances round down to 5 feet without snapping tokens. Scent uses a square-grid path approximation, including an internal lattice on gridless scenes; hex grids and vertical airflow are unsupported.
 
-**Validation:** 313 automated tests pass. A synthetic wall-aware benchmark reduced 400 repeated searches to 4 (about 485 ms to 8 ms); this is not a live Foundry performance guarantee. Targets remain **Foundry VTT 13.351 / PF2e 7.12.2** and **Foundry VTT 14.370 / PF2e 8.7.1**. Independent live acceptance for this update remains outstanding; the manifest's verified field identifies the API target.
+**Validation:** 320 automated tests pass. A synthetic wall-aware benchmark reduced 400 repeated searches to 4 (about 485 ms to 8 ms); this is not a live Foundry performance guarantee. Targets remain **Foundry VTT 13.351 / PF2e 7.12.2** and **Foundry VTT 14.370 / PF2e 8.7.1**. Independent live acceptance for this update remains outstanding; the manifest's verified field identifies the API target.
 
 The module ID and installation manifest remain unchanged, so existing worlds update normally. Source history and development instructions: [VERSION-CONTROL.md](VERSION-CONTROL.md).
 
@@ -64,7 +73,7 @@ The module ID and installation manifest remain unchanged, so existing worlds upd
 3. Open your world and enable **Karses Wonderful Module** in Manage Modules.
 4. The GM opens **Game Settings → Configure Settings → Module Settings → Karses Wonderful Module** and configures the grouped world settings. Vision and cover default on; automatic scent checks after movement default off. No player-specific configuration is needed.
 
-**Updating:** return to Setup → Add-on Modules → Check for Updates, install 1.1.6, then reload all connected clients. If GitHub temporarily serves an older manifest, wait a few minutes and retry.
+**Updating:** return to Setup → Add-on Modules → Check for Updates, install 1.1.7, then reload all connected clients. If GitHub temporarily serves an older manifest, wait a few minutes and retry.
 
 Foundry can check for subsequent releases using the manifest URL. Only advance the main-branch manifest after its referenced release assets have been uploaded. This module is not yet listed in Foundry's searchable package directory. As an alternative, download the release ZIP and extract it under `Data/modules`, preserving `multi-point-token-vision/module.json`, then restart Foundry.
 

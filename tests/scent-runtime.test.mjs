@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {installScent, prepareScentObserver, lookupScent, lookupHearing, scentTokenVisibility} from "../scripts/scent.mjs";
 import {auditSenses} from "../scripts/stealth-senses.mjs";
-import {seekReach} from "../scripts/seek.mjs";
+import {prepareSeekRoll, seekReach} from "../scripts/seek.mjs";
 import {detectionState} from "../scripts/stealth.mjs";
 import {scentVisibility} from "../scripts/main.mjs";
 import {resolveStealth} from "../scripts/stealth-rules.mjs";
@@ -225,4 +225,13 @@ test("hearing and scent reuse identical cached physical grid connections", async
   await prepareScentObserver(f.observer, [f.target], {includeHearing: true});
   assert.equal(f.queries(), warmed);
   assert.equal(lookupHearing(f.observer, f.target).reachable, true);
+});
+
+test("Seek prepares no hearing/scent area when every target is visually Observed", async () => {
+  const f = fixture(); f.settings.seekMode = "relaxed";
+  f.observer.object.vision.los = {contains: () => true};
+  const prepared = await prepareSeekRoll({type: "perception-check", options: ["action:seek"], token: f.observer});
+  assert.equal(prepared.kwmSeekReach[f.target.id].ceiling, "observed");
+  assert.equal(f.system.stats.builds, 0); assert.equal(f.queries(), 0);
+  assert.equal(game.modules.get(ID).api.scentStats().hearing.builds, 0);
 });

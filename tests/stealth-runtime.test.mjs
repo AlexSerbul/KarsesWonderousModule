@@ -995,10 +995,12 @@ for (const action of ["seek", "search"]) test(`${action}: visible 45-foot target
   f.first.object.center = {x: 900, y: 0}; f.subject.object.vision.los = {contains: () => false};
   canvas.dimensions = {maxR: 3000};
   const floorConstraint = {custom: "retained"};
-  f.subject.object.vision._getPolygonConfiguration = () => ({radius: 600, boundaryShapes: [{radius: 600}, floorConstraint], surfaceExposure: {level: "ground"}});
+  const nativeLevel = {id: "ground", parent: {dimensions: {maxR: 3000}}};
+  for (const token of f.scene.tokens) token.level = "ground";
+  f.subject.object.vision._getPolygonConfiguration = () => ({level: nativeLevel, radius: 600, boundaryShapes: [{radius: 600}, floorConstraint], surfaceExposure: {level: "ground"}});
   let builds = 0;
   CONFIG.Canvas.polygonBackends = {sight: {create(_origin, config) {
-    builds++; assert.equal(config.radius, 3000); assert.equal(config.useThreshold, true);
+    builds++; assert.equal(config.level, nativeLevel, "native geometry needs the Level object, never the token level ID"); assert.equal(config.level.parent.dimensions.maxR, 3000); assert.equal(config.radius, 3000); assert.equal(config.useThreshold, true);
     assert.deepEqual(config.boundaryShapes, [floorConstraint]); assert.equal(config.surfaceExposure.level, "ground");
     return {contains: (x, y) => x >= 850 && x <= 950 && Math.abs(y) < 100};
   }}};
@@ -1043,4 +1045,19 @@ test("clearing an override without a saved roll removes the manual state and ret
   await api.clearDetectionOverrides(f.subject, f.first.id);
   assert.equal(detectionState(f.subject, f.first), "observed");
   assert.equal(f.subject.getFlag(ID, "stealth").observers[f.first.id], undefined);
+});
+
+test("Avoid Notice activity marker becomes the sole tracking effect, preserving speed rules and later combat state", async () => {
+  const f = fixture();
+  await f.subject.actor.createEmbeddedDocuments("Item", [{name: "Avoid Notice", type: "effect", system: {slug: "kwm-activity-avoid-notice", rules: [{key: "ActiveEffectLike", path: "system.attributes.speed.value"}]}, flags: {[ID]: {explorationActivity: "avoid-notice"}}}]);
+  const marker = f.subject.actor.itemTypes.effect[0];
+  installStealth({calculateCover: () => ({})});
+  const message = f.rollMessage("avoid-notice", 25);
+  await f.hooks.get("createChatMessage")[0](message);
+  assert.equal(f.subject.actor.itemTypes.effect.length, 1); assert.equal(f.subject.actor.itemTypes.effect[0], marker);
+  assert.equal(marker.getFlag(ID, "stealthToken"), f.subject.uuid); assert.equal(marker.system.rules.length, 1);
+  const combat = {id: "combat", active: true};
+  await f.hooks.get("createCombatant")[0]({token: f.subject, parent: combat});
+  assert.equal(f.subject.actor.itemTypes.effect.length, 1); assert.equal(marker.system.rules.length, 0);
+  assert.equal(f.subject.getFlag(ID, "stealth").phase, "combat");
 });

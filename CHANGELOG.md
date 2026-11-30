@@ -1,3 +1,11 @@
+# 1.1.7 — 2026-11-30
+
+- Fixed v14 visual Seek/Search polygon creation by retaining native Level objects rather than token level IDs. Verified the initializer requirement against the user's served Foundry code; added diagnostic logging and a matching regression fixture.
+- Vision capable of Observed now short-circuits sense auditing and target-area preparation. Concealed/nonvisual cases still evaluate other senses.
+- Consolidated Avoid Notice exploration/tracking effects, preserving speed rules and secret result display. Effect removal stops the matching exploration activity and reveals Avoid Notice without deselecting other activities. Startup consolidation does not roll.
+- Added cached native PolygonTree unions for roof cutouts, including center and safe corners, with native hole handling. Native drawing fallback remains where unavailable.
+- 320 automated tests pass. Live scene/GPU validation remains required.
+
 # 1.1.6 — 2026-11-30
 
 - Seek/Search now build scene-wide native wall/window geometry once per action, independently of the token's cached radius and 30-foot hearing. Added 45-foot target and Search Update pipeline tests.

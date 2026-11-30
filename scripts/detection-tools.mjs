@@ -1,5 +1,5 @@
 import {MODULE_ID as ID} from "./settings.mjs";
-import {prepareVisualSeek, seekAction, seekReach, inSeekArea, resolveSeek} from "./seek.mjs";
+import {visionObserves, prepareVisualSeek, seekAction, seekReach, inSeekArea, resolveSeek} from "./seek.mjs";
 import {chatReportHTML, nativeStealthDetails, bindObserverHover} from "./stealth-ui.mjs";
 import {blindedPenaltyRelief} from "./stealth-senses.mjs";
 import {prepareScentObserver} from "./scent.mjs";
@@ -25,7 +25,8 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     const rows = [];
     const targets = Array.from(seeker.parent.tokens).filter(target => target.id !== seeker.id && target.actor?.isOfType?.("creature"));
     prepareVisualSeek(seeker);
-    await prepareScentObserver(seeker, targets, {includeHearing: true});
+    const sensoryTargets = targets.filter(target => inSeekArea(target, area) !== false && !visionObserves(seeker, target));
+    if (sensoryTargets.length) await prepareScentObserver(seeker, sensoryTargets, {includeHearing: true});
     for (const target of targets) {
       const creature = !!target.actor?.isOfType("creature"), membership = inSeekArea(target, area);
       if (membership === false) continue;
