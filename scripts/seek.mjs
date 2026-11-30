@@ -1,7 +1,7 @@
 import {MODULE_ID as ID} from "./settings.mjs";
 import {reversedSoundDirection, auditSenses, senseDistance, hasDisappearance} from "./stealth-senses.mjs";
 import {degreeOfSuccess} from "./stealth-rules.mjs";
-import {prepareScentObserver} from "./scent.mjs";
+import {lookupHearing, prepareScentObserver} from "./scent.mjs";
 const get = key => game.settings.get(ID, key);
 const doc = token => token?.document ?? token;
 const has = (actor, slug) => actor?.hasCondition?.(slug) || actor?.statuses?.has?.(slug);
@@ -83,7 +83,7 @@ async function placeSeekArea(radius) {
     }).catch(error => {console.error(error); cancel();});
   });
 }
-function soundReach(seeker, target, distance) {
+export function nativeHearingReach(seeker, target, distance) {
   const modes = Object.entries(doc(seeker)?.detectionModes ?? []);
   const mode = modes.find(([key, value]) => (value.id ?? key) === "hearing" && value.enabled)?.[1];
   if (has(seeker.actor, "deafened") || target.actor?.emitsSound === false || !mode) return false;
@@ -96,39 +96,47 @@ function soundReach(seeker, target, distance) {
       ...reversedSoundDirection()}) === false);
   } catch {return null;}
 }
-/** Query native visual modes against locations, so a target's Hidden condition cannot veto the Seek itself. */
-export function seekReach(seeker, target) {
+function soundReach(seeker, target) {
+  if (has(seeker.actor, "deafened") || target.actor?.emitsSound === false) return false;
+  // Only a prepared event-time cache is read here. No sound-source/detection-mode gate.
+  return lookupHearing(seeker, target)?.reachable ?? false;
+}
+
+/** Visual Seek uses existing window-aware sight polygons, not native token detection. */
+export function visualSeekReach(seeker, target) {
+  if (has(seeker.actor, "blinded") || (seeker.actor?.perception?.hasVision ?? seeker.actor?.system?.perception?.vision) === false) return false;
+  const source = seeker.object?.vision;
+  const level = token => token.level?.id ?? token.level ?? null;
+  if (level(seeker) !== level(target)) return false;
+  const sources = [source, ...(source?._mpvChildren ?? [])];
+  const polygons = sources.map(vision => vision?.los).filter(shape => typeof shape?.contains === "function");
+  if (!polygons.length) {
+    // An inactive/uninitialized token source must not force a native-reach review.
+    const backend = globalThis.CONFIG?.Canvas?.polygonBackends?.sight;
+    if (typeof backend?.create === "function") {
+      try {
+        const center = seeker.object?.center;
+        if (center) polygons.push(backend.create({...center, elevation: seeker.elevation ?? 0},
+          {type: "sight", source, useThreshold: true, level: seeker.level}));
+      } catch { /* No geometry means no visual reach, not an invented observation. */ }
+    }
+  }
+  return polygons.some(shape => {
+    return typeof shape?.contains === "function" && targetPoints(target).some(point => shape.contains(point.x, point.y));
+  });
+}
+/** Seek geometry is independent of native target-condition/detection-mode vetoes. */
+export function seekReach(seeker, target, {nativeHearing = false} = {}) {
   seeker = doc(seeker); target = doc(target);
   const reasons = [], senses = auditSenses(seeker, target, {assumeEnvironment: get("stealthSenseEnvironment") === "assume"})
     .filter(sense => sense.type === "scent" || get("stealthSenseReview") !== false);
-  let sight = false, sightKnown = has(seeker.actor, "blinded") || (seeker.actor?.perception?.hasVision ?? seeker.actor?.system?.perception?.vision) === false;
-  if (!sightKnown && seeker.object?.vision) {
-    const configured = Object.entries(seeker.detectionModes ?? []).filter(([key, mode]) => mode.enabled && ["basicSight", "lightPerception"].includes(mode.id ?? key));
-    const sources = [seeker.object.vision, ...(seeker.object.vision._mpvChildren ?? [])];
-    for (const source of sources) for (const [key, mode] of configured) {
-      try {
-        const detector = CONFIG.Canvas.detectionModes[mode.id ?? key];
-        if (!detector?.testVisibility) continue;
-        const elevation = target.object?.losHeight ?? target.elevation ?? 0;
-        const tests = targetPoints(target).map(point => ({point: {...point, z: elevation, elevation}, level: target.level, los: new Map()}));
-        if (!tests.length) continue;
-        const levels = game.release?.generation === 13 && game.modules.get("levels")?.active ? CONFIG.Levels : null;
-        const previous = levels?.visibilityTestObject;
-        let visible;
-        try {if (levels) levels.visibilityTestObject = target.object; visible = detector.testVisibility(source, mode, {object: null, tests});}
-        finally {if (levels) levels.visibilityTestObject = previous;}
-        sightKnown = true; if (visible) sight = true;
-      } catch { /* Missing/uninitialized native source remains a review case. */ }
-    }
-  }
+  const sight = visualSeekReach(seeker, target);
   const available = senses.filter(s => s.inRange === true && s.applicable === true && !s.uncertain);
   const uncertain = senses.filter(s => s.inRange !== false && (s.applicable !== false || s.suppressedBy) && s.uncertain);
-  const hearing = soundReach(seeker, target, senseDistance(seeker.object, target.object));
+  const hearing = nativeHearing ? nativeHearingReach(seeker, target, senseDistance(seeker.object, target.object)) : soundReach(seeker, target);
   const precise = available.some(s => s.acuity === "precise" && (s.type !== "scent" || !s.propagated || s.visualLOS));
   const imprecise = available.some(s => s.acuity === "imprecise" || s.type === "scent" && s.acuity === "precise") || senses.some(s => s.seekPossible) || hearing === true;
   const vague = available.some(s => s.acuity === "vague");
-  if (!sightKnown) reasons.push("Native visual reach unavailable");
-  if (hearing === null) reasons.push("Native hearing reach unavailable");
   for (const sense of uncertain) reasons.push(...sense.reasons.map(reason => sense.label + ": " + reason));
   const invisible = has(target.actor, "invisible") || hasDisappearance(target.actor);
   const seesInvisible = (seeker.actor?.perception?.senses?.has?.("see-invisibility")
@@ -140,7 +148,7 @@ export function seekReach(seeker, target) {
   const scentOnly = available.some(s => s.type === "scent") && !sight && hearing !== true && !available.some(s => s.type !== "scent" && s.acuity !== "vague");
   return {reachable: ceiling !== null ? true : reasons.length ? null : false, ceiling, senses, reasons, scentOnly,
     nativeVisualState: sight && !invisible ? has(target.actor, "concealed") ? "concealed" : "observed" : sight && seesInvisible ? "concealed" : null,
-    review: !canObserve && uncertain.some(s => !s.acuity || s.acuity === "precise") || ceiling === null && reasons.length > 0 || !canObserve && !sightKnown};
+    review: !canObserve && uncertain.some(s => !s.acuity || s.acuity === "precise") || ceiling === null && reasons.length > 0};
 }
 export function resolveSeek({previous, current = previous, total, dc, natural, ceiling, issues = []}) {
   const degree = Number.isFinite(total) && Number.isFinite(dc) ? degreeOfSuccess(total, dc, natural) : undefined;
@@ -171,7 +179,7 @@ export async function prepareSeekRoll(context) {
     area = {scene: seeker.parent.id, ...center, radius: Number(get("searchRadius")) || 30};
   }
   const reach = {};
-  await prepareScentObserver(seeker, Array.from(seeker.parent.tokens));
+  await prepareScentObserver(seeker, Array.from(seeker.parent.tokens), {includeHearing: true});
   for (const target of seeker.parent.tokens) if (target.id !== seeker.id && target.actor && inSeekArea(target, area) !== false) reach[target.id] = seekReach(seeker, target);
   return {...context, kwmSeekArea: area, kwmSeekReach: reach, kwmSeekSubject: seeker.uuid, kwmDetectionAction: action,
     rollMode: "blindroll", messageMode: "blind"};

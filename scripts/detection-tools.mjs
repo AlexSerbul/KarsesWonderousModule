@@ -24,7 +24,7 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     const previousReport = message.getFlag(ID, "seekAssessments")?.[keyOf(seeker)] ?? message.getFlag(ID, "seekReport");
     const rows = [];
     const targets = Array.from(seeker.parent.tokens).filter(target => target.id !== seeker.id && target.actor?.isOfType?.("creature"));
-    await prepareScentObserver(seeker, targets);
+    await prepareScentObserver(seeker, targets, {includeHearing: true});
     for (const target of targets) {
       const creature = !!target.actor?.isOfType("creature"), membership = inSeekArea(target, area);
       if (membership === false) continue;

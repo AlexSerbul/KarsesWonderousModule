@@ -225,19 +225,7 @@ export function attackCoverHook({enabled, resolveTokens, calculate, report}) {
         result = applyTakeCover(result, pair.target, {kind: "attack", ranged: attackIsRanged(context)});
         result = {...result, attacker: pair.attacker.document.uuid, target: pair.target.document.uuid};
       }
-      const modeLabel = result.calculationMode === "relaxed" ? "; relaxed cover" : "";
-      const text = result.status === "calculated"
-        ? `${result.category} — ${result.visible}/5 target points visible (best attacker corner${modeLabel}).${result.takeCover ? ` Take Cover: ${COVER_TYPES[result.takeCover.from].label} → ${result.category}.` : ""}`
-        : `Not calculated — ${result.reason}.`;
-      // Categories and unavailable reasons above are module constants, never token/item names or user HTML.
-      const safeText = text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-      const applied = result.application;
-      const applicationText = applied?.mode === "automatic"
-        ? `Cover +${applied.bonus} AC; applied ${applied.added >= 0 ? "+" : ""}${applied.added} to this attack after existing circumstance bonuses.`
-        : `Report only; AC unchanged.${applied?.reason ? ` ${applied.reason}.` : ""}`;
-      const safeApplicationText = applicationText.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
       message.updateSource({
-        flavor: `${message.flavor ?? ""}<p class="mpv-cover"><strong>Five-point cover:</strong> ${safeText} <small>${safeApplicationText}</small></p>`,
         [`flags.${ID}.cover`]: result
       });
     } catch (error) { report(error); } // Never cancel or modify the attack roll itself.

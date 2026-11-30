@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {installScent, prepareScentObserver, lookupScent, scentTokenVisibility} from "../scripts/scent.mjs";
+import {installScent, prepareScentObserver, lookupScent, lookupHearing, scentTokenVisibility} from "../scripts/scent.mjs";
 import {auditSenses} from "../scripts/stealth-senses.mjs";
 import {seekReach} from "../scripts/seek.mjs";
 import {detectionState} from "../scripts/stealth.mjs";
@@ -44,7 +44,7 @@ function fixture({acuity = "imprecise", range = 30, visualLOS = false, nativeSig
 }
 for (const [acuity, los, expected] of [["precise", true, "observed"], ["precise", false, "hidden"], ["imprecise", true, "hidden"], ["vague", false, "undetected"]]) {
   test(`${acuity} scent with geometric sight ${los} has the requested Seek ceiling ${expected}`, async () => {
-    const f = fixture({acuity, visualLOS: los});
+    const f = fixture({acuity, visualLOS: los}); f.observer.actor.statuses.add("deafened");
     await prepareScentObserver(f.observer, [f.target]);
     const reach = seekReach(f.observer, f.target);
     assert.equal(reach.ceiling, expected); assert.equal(reach.scentOnly, true);
@@ -185,4 +185,44 @@ test("render fallback uses only a native token filter; terrain, GM-hidden tokens
   assert.equal(f.target.object.detectionFilter, nativeFilter);
   f.target.hidden = true; assert.equal(render([], {object: f.target.object}), false);
   assert.equal(f.system.stats.builds, builds); assert.equal(f.queries(), queries);
+});
+
+test("Seek hearing uses a cached 30-foot physical path, door policies and no native hearing source", async () => {
+  const f = fixture(); f.observer.actor.perception.senses.clear();
+  const prepare = () => prepareScentObserver(f.observer, [f.target], {includeHearing: true});
+  await prepare(); assert.equal(lookupHearing(f.observer, f.target).reachable, true);
+  const queries = f.queries();
+  for (let n = 0; n < 100; n++) assert.equal(seekReach(f.observer, f.target).ceiling, "hidden");
+  assert.equal(f.queries(), queries, "reading reach never searches walls");
+  f.target.x = 1000; await prepare(); assert.equal(lookupHearing(f.observer, f.target).reachable, false);
+  f.target.x = 600;
+  const wall = {id: "door", parent: f.scene, c: [500, 0, 500, 1200], move: 1, door: 1, ds: 0};
+  f.walls.push(wall); await f.dispatch("createWall", wall); await prepare();
+  assert.equal(lookupHearing(f.observer, f.target).reachable, false);
+  f.settings.scentDoorMode = "penalty"; f.settings.scentDoorPenalty = 10; await prepare();
+  assert.equal(lookupHearing(f.observer, f.target).reachable, true);
+  f.settings.scentDoorPenalty = 30; await prepare(); assert.equal(lookupHearing(f.observer, f.target).reachable, false);
+  wall.ds = 2; await f.dispatch("updateWall", wall, {ds: 2}); await prepare();
+  assert.equal(lookupHearing(f.observer, f.target).reachable, true);
+  f.observer.actor.statuses.add("deafened"); await prepare(); assert.equal(lookupHearing(f.observer, f.target), null);
+  assert.equal(seekReach(f.observer, f.target).reachable, false);
+});
+
+test("Seek hearing can go around a short wall without granting visual observation", async () => {
+  const wall = {id: "short", c: [500, 200, 500, 300], move: 1}; const f = fixture({walls: [wall]});
+  f.observer.actor.perception.senses.clear();
+  await prepareScentObserver(f.observer, [f.target], {includeHearing: true});
+  const reach = seekReach(f.observer, f.target);
+  assert.equal(reach.reachable, true); assert.equal(reach.ceiling, "hidden"); assert.equal(reach.review, false);
+});
+
+test("hearing and scent reuse identical cached physical grid connections", async () => {
+  const f = fixture();
+  await prepareScentObserver(f.observer, [f.target]); const queries = f.queries();
+  await prepareScentObserver(f.observer, [f.target], {includeHearing: true});
+  assert.ok(f.queries() - queries <= 20, "only seed/endpoint connectors are new; shared grid edges need no repeat queries");
+  const warmed = f.queries();
+  await prepareScentObserver(f.observer, [f.target], {includeHearing: true});
+  assert.equal(f.queries(), warmed);
+  assert.equal(lookupHearing(f.observer, f.target).reachable, true);
 });

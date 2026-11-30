@@ -507,3 +507,27 @@ for (const generation of [13, 14]) test(`v${generation}: footprint refresh never
     assert.notEqual(sample.los, template.los);
   }
 });
+
+for (const generation of [13, 14]) test(`v${generation}: corner origins cannot migrate across a movement-blocking window`, () => {
+  const oldConfig = globalThis.CONFIG;
+  try {
+    globalThis.CONFIG = {Canvas: {polygonBackends: {move: {testCollision(a, b, config) {
+      assert.equal(config.type, "move");
+      return (a.x < 120 && b.x >= 120) || (b.x < 120 && a.x >= 120);
+    }}}}};
+    const f = fixture(generation);
+    assert.equal(f.errors.length, 0); assert.equal(f.source._mpvChildren.length, 2);
+    assert.ok(f.source._mpvChildren.every(child => child.x < 120));
+    assert.equal(f.source.x, 100, "center remains native");
+  } finally {globalThis.CONFIG = oldConfig;}
+});
+
+test("corner sources retain native window sight data and never replace the source polygon evaluator", () => {
+  const f = fixture();
+  f.source.initialize({externalRadius: 50, radius: 300, angle: 90, rotation: 45});
+  for (const child of f.source._mpvChildren) {
+    assert.equal(child.data.externalRadius, 50); assert.equal(child.data.angle, 90);
+    assert.equal(child.data.rotation, 45); assert.equal(child.data.radius, 300);
+    assert.equal(Object.getPrototypeOf(child), NativeSource.prototype);
+  }
+});

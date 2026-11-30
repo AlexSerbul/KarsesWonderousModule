@@ -755,7 +755,7 @@ function detectionFixture() {
   canvas.tokens = {placeables: f.scene.tokens.map(token => token.object)};
   for (const [index, token] of f.scene.tokens.entries()) {
     token.object.center = {x: index * 100, y: 0};
-    token.object.vision = {object: token.object, origin: token.object.center};
+    token.object.vision = {object: token.object, origin: token.object.center, los: {contains: (x, y) => CONFIG.Canvas.detectionModes.basicSight.testVisibility(null, {}, {object: null, tests: [{point: {x, y}}]})}};
     token.detectionModes = [{id: "basicSight", enabled: true, range: 120}];
   }
   const roll = (action, total) => {
@@ -965,4 +965,27 @@ test("explicit Seek resolves ordinary sight, ignores empty native adjustments, a
     assert.equal(row.state, expected); assert.equal(row.applied, true); assert.equal(row.review, false);
     assert.equal(detectionState(f.first, f.subject), expected);
   }
+});
+
+test("Hide preserves off-guard through a Strike; spell casting needs sustained invisibility", async () => {
+  const f = fixture();
+  await f.subject.setFlag(ID, "stealth", {active: true, observers: {[f.first.id]: {state: "hidden"}}});
+  const call = wrapStealthRoll((_check, context) => context);
+  const base = {type: "attack-roll", origin: {token: f.subject}, target: {token: f.first},
+    dc: {slug: "ac", value: 20, statistic: {modifiers: []}}};
+  const strike = await call({}, {...base, item: {type: "weapon"}});
+  assert.equal(strike.dc.value, 18); assert.equal(strike.kwmStealthAttack.reveal, true);
+  assert.equal(detectionState(f.subject, f.first), "hidden", "revealing occurs only after the Strike roll");
+  const spell = await call({}, {...base, item: {type: "spell"}});
+  assert.equal(spell.dc.value, 20); assert.equal(spell.kwmStealthAttack.offGuardGranted, false);
+  f.subject.actor.itemTypes.condition.push({slug: "invisible"});
+  const invisibleSpell = await call({}, {...base, item: {type: "spell"}});
+  assert.equal(invisibleSpell.dc.value, 18); assert.equal(invisibleSpell.kwmStealthAttack.offGuardGranted, true);
+  f.first.actor.system.perception.senses = [{type: "see-invisibility", range: 60}];
+  const seesCaster = await call({}, {...base, item: {type: "spell"}});
+  assert.equal(seesCaster.dc.value, 20, "See the Unseen defeats the invisibility benefit once casting ends ordinary Hide");
+  f.first.actor.system.perception.senses = [];
+  f.first.actor.itemTypes.feat.push({slug: "blind-fight"});
+  const defended = await call({}, {...base, item: {type: "spell"}});
+  assert.equal(defended.dc.value, 20); assert.equal(defended.kwmStealthAttack.defense, "Blind-Fight");
 });

@@ -29,7 +29,7 @@ function visibilityFloor(state, subject, observer) {
   const noVision = has(observer?.actor, "blinded") || (observer?.actor?.perception?.hasVision ?? observer?.actor?.system?.perception?.vision) === false;
   if (!invisible && !noVision) return state;
   if (noVision) {
-    const reach = seekReach(observer, subject);
+    const reach = seekReach(observer, subject, {nativeHearing: true});
     if (reach.ceiling === "observed") return "observed";
     return reach.ceiling === "hidden" ? "hidden" : "undetected";
   }
@@ -464,9 +464,12 @@ export function wrapStealthRoll(original) {
     if (context.type !== "attack-roll" || context.isReroll || !attacker) return original.call(this, check, context, ...args);
     const strike = ["weapon", "melee"].includes(context.item?.type) || context.options?.has?.("action:strike")
       || Array.isArray(context.options) && context.options.includes("action:strike");
-    const state = target ? detectionState(attacker, target) : "observed";
-    const defense = strike && isUnseen(state) ? offGuardDefense(attacker, target, state) : null;
-    const grantOffGuard = strike && target && isUnseen(state) && get("stealthOffGuard") && !defense;
+    const storedState = target ? detectionState(attacker, target) : "observed";
+    const sustainedInvisibleSpell = context.item?.type === "spell" && (has(attacker.actor, "invisible") || hasDisappearance(attacker.actor));
+    const state = sustainedInvisibleSpell && !strike ? effectiveState("observed", documentOf(attacker), documentOf(target)) : storedState;
+    const benefitsFromHidden = strike || sustainedInvisibleSpell;
+    const defense = benefitsFromHidden && isUnseen(state) ? offGuardDefense(attacker, target, state) : null;
+    const grantOffGuard = benefitsFromHidden && target && isUnseen(state) && get("stealthOffGuard") && !defense;
     const adjusted = grantOffGuard ? stealthAttackDC(context.dc, state, data => new game.pf2e.Modifier(data))
       : {dc: context.dc, applied: 0};
     const targetState = target ? detectionState(target, attacker) : "observed";
@@ -478,7 +481,7 @@ export function wrapStealthRoll(original) {
     const next = {...context, dc: adjusted.dc, options,
       kwmStealthAttack: {subject: attacker.document.uuid, target: target?.document.uuid ?? null,
         offGuard: adjusted.applied, offGuardGranted: !!grantOffGuard, defense,
-        targetState, reveal: stateData(attacker).active === true || isUnseen(state)
+        targetState, reveal: stateData(attacker).active === true || isUnseen(storedState)
           || Object.values(stateData(attacker).observers ?? {}).some(entry => isUnseen(entry.state))}};
     return original.call(this, check, next, ...args);
   };
@@ -508,7 +511,7 @@ export function installStealth({calculateCover}) {
         blind: true, whisper: game.users.filter(user => user.isGM).map(user => user.id)});
     }
     const attack = context?.kwmStealthAttack;
-    if (attack?.offGuardGranted || attack?.defense) message.updateSource({flavor: `${message.flavor ?? ""}<p class="kwm-stealth-attack">${attack.offGuardGranted ? "Off-Guard (Stealth): applies to this Strike; circumstance penalties do not stack. " : ""}${attack.defense ? `Stealth off-guard prevented: ${escape(attack.defense)}.` : ""}</p>`});
+    if (attack?.offGuardGranted || attack?.defense) message.updateSource({flavor: `${message.flavor ?? ""}<p class="kwm-stealth-attack">${attack.offGuardGranted ? "Off-Guard (Stealth): applies to this attack; circumstance penalties do not stack. " : ""}${attack.defense ? `Stealth off-guard prevented: ${escape(attack.defense)}.` : ""}</p>`});
   });
   Hooks.on("createChatMessage", message => {
     if (!authority() || !get("stealthEnabled")) return;

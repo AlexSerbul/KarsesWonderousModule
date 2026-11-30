@@ -82,12 +82,12 @@ export function corners(source, token) {
 }
 
 /** Fail closed; no fallback to an unchecked origin. Two directions are conservative for one-way walls. */
-export function safeOrigin(source, point, backend, generation = 14) {
+export function safeOrigin(source, point, backend, generation = 14, type = "sight") {
   if (![13, 14].includes(generation) || typeof backend?.testCollision !== "function") return false;
   // Core levels and segment bounds were added in v14; v13 has no source.level.
   if (generation === 14 && !source.level) return false;
   const origin = {x: source.x, y: source.y, elevation: source.elevation};
-  const config = {type: "sight", mode: "any", source, useThreshold: false};
+  const config = {type, mode: "any", source, useThreshold: false};
   if (generation === 14) Object.assign(config, {level: source.level, tMin: 0, tMax: 1});
   // A source exactly on a wall can otherwise bypass collision tests at t=0.
   for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
@@ -145,7 +145,9 @@ export function install({Base, enabled, backend, clone, report, generation = 14}
           return;
         }
         this._mpvChildren ??= [];
-        const points = corners(this, token).filter(p => safeOrigin(this, p, backend(), generation));
+        const physical = globalThis.CONFIG?.Canvas?.polygonBackends?.move;
+        const points = corners(this, token).filter(p => safeOrigin(this, p, backend(), generation)
+          && (!physical?.testCollision || safeOrigin(this, p, physical, generation, "move")));
         while (this._mpvChildren.length > points.length) {
           const child = this._mpvChildren.pop();
           child.remove();
@@ -281,7 +283,7 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
             generation === 14 && !Array.isArray(points) ? [points] : points, options), target);
           const tests = config.tests.map(template => {
             const test = {...visibilityTestData(template), point: {...template.point}};
-            for (const [key, value] of Object.entries(template)) if (value instanceof Map) test[key] = new Map();
+            for (const [key, value] of Object.entries(visibilityTestData(template))) if (value instanceof Map) test[key] = new Map();
             return test;
           });
           if ("_levels" in config.tests) tests._levels = config.tests._levels;

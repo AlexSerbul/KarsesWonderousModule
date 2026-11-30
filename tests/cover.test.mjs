@@ -68,7 +68,7 @@ test("v14 cross-level calculation reports unavailable without casting rays", () 
 function message(type = "attack-roll") {
   return {flags: {pf2e: {context: {type, origin: {token: "attacker"}, target: {token: "target"}}}},
     flavor: "<h4>Attack</h4>", updates: [], updateSource(data) {
-      this.updates.push(data); this.flavor = data.flavor;
+      this.updates.push(data); if (Object.hasOwn(data, "flavor")) this.flavor = data.flavor;
       this.flags["multi-point-token-vision"] = {cover: data["flags.multi-point-token-vision.cover"]};
     }};
 }
@@ -80,10 +80,10 @@ test("attack message gets one stored cover snapshot, preserving roll flags and f
     report: assert.fail});
   hook(m); hook(m);
   assert.equal(calculations, 1); assert.equal(m.updates.length, 1);
-  assert.ok(m.flavor.startsWith("<h4>Attack</h4>")); assert.match(m.flavor, /2\/5/);
+  assert.ok(m.flavor.startsWith("<h4>Attack</h4>")); assert.doesNotMatch(m.flavor, /Five-point|target points/);
   assert.equal(m.flags.pf2e.context, originalContext);
   assert.equal(m.flags["multi-point-token-vision"].cover.target, "Scene.scene.Token.500");
-  assert.deepEqual(Object.keys(m.updates[0]).sort(), ["flags.multi-point-token-vision.cover", "flavor"]);
+  assert.deepEqual(Object.keys(m.updates[0]).sort(), ["flags.multi-point-token-vision.cover"]);
 });
 test("non-attacks, disabled setting, and missing roll target do not calculate", () => {
   let enabled = true, pair = {attacker: token(100), target: token(500)};
@@ -98,7 +98,7 @@ test("collision failure reports unavailable, never cancels the attack or claims 
     calculate: () => { throw Error("geometry unavailable"); }, report: e => errors.push(e)});
   assert.equal(hook(m), undefined); assert.equal(errors.length, 1);
   assert.equal(m.flags["multi-point-token-vision"].cover.status, "unavailable");
-  assert.match(m.flavor, /Not calculated/);
+  assert.equal(m.flags["multi-point-token-vision"].cover.status, "unavailable");
 });
 
 test("target point exactly touching a wall counts from its visible side; intervening wall remains blocked", () => {
@@ -157,7 +157,7 @@ test("pre-roll cover reaches native hit/critical resolution and message without 
   assert.equal(context.dc.value, 21); assert.equal(nativeContext.dc.value, 22);
   const m = message(); m.flags.pf2e.context = {...nativeContext};
   attackCoverHook({enabled: () => true, resolveTokens: assert.fail, calculate: assert.fail, report: assert.fail})(m);
-  assert.equal(calculations, 1); assert.match(m.flavor, /applied \+1/);
+  assert.equal(calculations, 1); assert.doesNotMatch(m.flavor, /Five-point|target points/);
   assert.doesNotMatch(m.flavor, /AC 21|AC 22/); // Do not disclose the target's hidden total AC in our note.
 });
 test("pre-roll wrapper leaves rerolls, non-attacks, disabled calculations and unresolved targets alone", () => {

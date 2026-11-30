@@ -22,7 +22,7 @@ export function scentRules(actor) {
   const effects = (actor?.itemTypes?.effect ?? []).filter(item => !item.isExpired && !item.system?.expired)
     .map(item => [item.slug ?? item.system?.slug, !!item.getFlag?.(ID, "disappearanceSpell")]);
   return JSON.stringify([Array.from(actor?.perception?.senses?.values?.() ?? actor?.system?.perception?.senses ?? []).map(s => [s.type, s.acuity, s.range]),
-    actor?.hasCondition?.("blinded"), actor?.hasCondition?.("invisible"), actor?.hasCondition?.("concealed"), actor?.perception?.hasVision,
+    actor?.emitsSound, actor?.hasCondition?.("deafened"), actor?.hasCondition?.("blinded"), actor?.hasCondition?.("invisible"), actor?.hasCondition?.("concealed"), actor?.perception?.hasVision,
     actor?.traits?.has?.("incorporeal") ?? actor?.system?.traits?.value?.includes("incorporeal"), effects.filter(([s, d]) => d || /negate-aroma|disappearance|see-the-unseen/.test(s ?? ""))]);
 }
 function scentMask(actor, precise) {
@@ -36,22 +36,22 @@ function nearest(point, a, b) {
   return {x: a.x + t * dx, y: a.y + t * dy};
 }
 export class ScentSystem {
-  constructor({canvasOf = () => globalThis.canvas, settings = get, visualLOS = () => false, nativeSight = () => false} = {}) {
-    Object.assign(this, {canvasOf, settings, visualLOS, nativeSight});
+  constructor({canvasOf = () => globalThis.canvas, settings = get, visualLOS = () => false, nativeSight = () => false, senseOf = scentOf, ignoreMask = false} = {}) {
+    Object.assign(this, {canvasOf, settings, visualLOS, nativeSight, senseOf, ignoreMask});
     this.graphs = new Map(); this.observers = new Map(); this.actorRules = new Map(); this.epoch = 0;
     this.stats = {builds: 0, targets: 0, reads: 0, invalidations: 0};
   }
   invalidate(rect = null) {
     const affected = new Set(), preserve = [];
     for (const [id, record] of this.observers) {
-      const r = record.influence, sense = scentOf(record.observer.actor);
+      const r = record.influence, sense = this.senseOf(record.observer.actor);
       const outside = rect && r && (rect.x > r.x + r.width || rect.x + rect.width < r.x || rect.y > r.y + r.height || rect.y + rect.height < r.y);
       if (outside && sense && record.signature === this.signature(record.observer, sense)) preserve.push(record);
       else affected.add(id);
     }
     this.graphs.clear(); this.observers.clear(); this.epoch++; this.stats.invalidations++;
     // Unaffected bounded areas remain valid. Moved observers will use a fresh graph later.
-    for (const record of preserve) {record.signature = this.signature(record.observer, scentOf(record.observer.actor)); this.observers.set(record.observer.id, record);}
+    for (const record of preserve) {record.signature = this.signature(record.observer, this.senseOf(record.observer.actor)); this.observers.set(record.observer.id, record);}
     return affected;
   }
   forget(token) {this.observers.delete(doc(token)?.id); for (const record of this.observers.values()) record.targets.delete(doc(token)?.id);}
@@ -75,7 +75,7 @@ export class ScentSystem {
     return this.graphs.get(id);
   }
   prepare(observer, targets = []) {
-    observer = doc(observer); const sense = scentOf(observer?.actor), canvas = this.canvasOf();
+    observer = doc(observer); const sense = this.senseOf(observer?.actor), canvas = this.canvasOf();
     if (!sense || observer.parent?.id !== canvas?.scene?.id) {this.observers.delete(observer?.id); return null;}
     const signature = this.signature(observer, sense); let record = this.observers.get(observer.id);
     if (record?.signature !== signature) {
@@ -120,7 +120,7 @@ export class ScentSystem {
     if (old?.signature === sig) return;
     const sameLayer = levelOf(target) === levelOf(record.observer) && (target.elevation ?? 0) === (record.observer.elevation ?? 0);
     this.actorRules.set(target.actor.uuid ?? target.actor.id, scentRules(target.actor));
-    const result = sameLayer && !scentMask(target.actor, record.sense.acuity === "precise") ? scentAtPoints(record.area, scentPoints(target)) : {reachable: false, cost: null};
+    const result = sameLayer && (!this.ignoreMask || target.actor.emitsSound !== false) && (this.ignoreMask || !scentMask(target.actor, record.sense.acuity === "precise")) ? scentAtPoints(record.area, scentPoints(target)) : {reachable: false, cost: null};
     let visualLOS = false, nativeSight = false;
     if (result.reachable) {
       try {visualLOS = this.visualLOS(record.observer, target);} catch { /* Missing native visual context cannot grant Observed. */ }
@@ -132,20 +132,22 @@ export class ScentSystem {
   }
   lookup(observer, target, sense = null) {
     this.stats.reads++; observer = doc(observer); target = doc(target);
-    const current = scentOf(observer?.actor), record = this.observers.get(observer?.id);
+    const current = this.senseOf(observer?.actor), record = this.observers.get(observer?.id);
     if (!current || !record || record.signature !== this.signature(observer, current)) return null;
     if (sense && (sense.range !== current.range || sense.acuity !== current.acuity)) return null;
     const result = record.targets.get(target?.id);
     return result?.signature === position(target) ? result : null;
   }
 }
-let system = null;
+let system = null, hearingSystem = null;
+export function lookupHearing(observer, target) {return hearingSystem?.lookup(observer, target); }
 export function lookupScent(observer, target, sense) {return system ? system.lookup(observer, target, sense) : undefined;}
-export async function prepareScentObserver(observer, targets = []) {
+export async function prepareScentObserver(observer, targets = [], {includeHearing = false} = {}) {
   if (!system) return null;
   try {
     await Promise.all([observer, ...targets].map(t => doc(t)?.object?.movementAnimationPromise).filter(Boolean));
     if (doc(observer)?.object?.isPreview || doc(observer)?.object?.isDragged) return null;
+    if (includeHearing) hearingSystem?.prepare(observer, targets);
     return system.prepare(observer, targets);
   }
   catch (error) {console.warn(`${ID} | Scent unavailable`, error.message); return null;}
@@ -172,6 +174,8 @@ export function scentTokenVisibility(subject, observers, stateOf) {
 }
 export function installScent(options) {
   system = new ScentSystem(options);
+  hearingSystem = new ScentSystem({...options, ignoreMask: true, senseOf: actor => actor?.hasCondition?.("deafened") || actor?.statuses?.has?.("deafened") ? null : {type: "hearing", acuity: "imprecise", range: 30}});
+  hearingSystem.graphs = system.graphs; // Physical connections are identical; share the lazy spatial-query cache.
   let queue = Promise.resolve();
   const schedule = task => {queue = queue.then(task).catch(error => console.error(ID + " | Scent update", error));};
   const refresh = () => {if (canvas.ready) canvas.perception.update({refreshVision: true});};
@@ -179,6 +183,7 @@ export function installScent(options) {
   let rebuilding = false;
   const rebuildTargets = new Set(), previousWalls = new Map();
   const rebuild = (rect = null) => {
+    hearingSystem?.invalidate(rect);
     for (const id of system.invalidate(rect)) rebuildTargets.add(id);
     if (rebuilding) return;
     rebuilding = true;
@@ -193,14 +198,14 @@ export function installScent(options) {
       } finally {rebuilding = false; rebuildTargets.clear();}
     });
   };
-  Hooks.on("canvasReady", () => schedule(async () => {system.invalidate(); if (get("scentOnMovement")) for (const observer of tokens()) await prepareScentObserver(observer, tokens()); refresh();}));
-  Hooks.on("canvasTearDown", () => {system.invalidate(); previousWalls.clear();});
+  Hooks.on("canvasReady", () => schedule(async () => {system.invalidate(); hearingSystem?.invalidate(); if (get("scentOnMovement")) for (const observer of tokens()) await prepareScentObserver(observer, tokens()); refresh();}));
+  Hooks.on("canvasTearDown", () => {system.invalidate(); hearingSystem?.invalidate(); previousWalls.clear();});
   Hooks.on("updateScene", (scene, change) => {
     if (scene.id === canvas.scene?.id && Object.keys(change).some(key => ["grid", "width", "height", "padding", "background", "levels"].includes(key))) rebuild();
   });
   Hooks.on("updateToken", (token, change) => {
     if (token.parent?.id !== canvas.scene?.id || !["x", "y", "elevation", "width", "height", "level", "actorId", "delta"].some(key => Object.hasOwn(change, key))) return;
-    const wasPrepared = system.observers.has(token.id); system.forget(token);
+    const wasPrepared = system.observers.has(token.id); system.forget(token); hearingSystem?.forget(token);
     if (!get("scentOnMovement") && !wasPrepared) return;
     schedule(async () => {
       const list = tokens();
@@ -210,7 +215,7 @@ export function installScent(options) {
       refresh();
     });
   });
-  Hooks.on("deleteToken", token => system.forget(token));
+  Hooks.on("deleteToken", token => {system.forget(token); hearingSystem?.forget(token);});
   Hooks.on("createToken", token => {if (get("scentOnMovement") && token.parent?.id === canvas.scene?.id) schedule(async () => {
     const list = tokens(); for (const observer of list) await prepareScentObserver(observer, observer.id === token.id ? list : [token]); refresh();
   });});
@@ -230,7 +235,7 @@ export function installScent(options) {
     const id = actor.uuid ?? actor.id, rules = scentRules(actor);
     if (system.actorRules.get(id) === rules) return;
     system.actorRules.set(id, rules);
-    for (const record of system.observers.values()) {
+    for (const record of [...system.observers.values(), ...hearingSystem.observers.values()]) {
       if (record.observer.actor.uuid === actor.uuid) record.targets.clear();
       for (const target of tokens()) if (target.actor.uuid === actor.uuid) record.targets.delete(target.id);
     }
@@ -248,7 +253,7 @@ export function installScent(options) {
     const root = html instanceof HTMLElement ? html : html?.[0];
     if (!root || root.querySelector(".kwm-scent-wall")) return;
     const group = document.createElement("div"); group.className = "form-group kwm-scent-wall";
-    const label = document.createElement("label"); label.textContent = "Scent propagation";
+    const label = document.createElement("label"); label.textContent = "Scent / Seek hearing propagation";
     const select = document.createElement("select"); select.name = `flags.${ID}.scentBlock`;
     for (const [value, text] of [["default", "Use physical wall / door rules"], ["block", "Always block scent"], ["allow", "Always allow scent"]]) {
       const option = document.createElement("option"); option.value = value; option.textContent = text; select.append(option);
@@ -258,8 +263,8 @@ export function installScent(options) {
   };
   Hooks.on("renderWallConfig", renderWall);
   const module = game.modules.get(ID); module.api = {...module.api, prepareScent: prepareScentObserver, scentStats: () => ({...system.stats,
-    observers: system.observers.size,
-    graphs: [...new Set([...system.graphs.values(), ...[...system.observers.values()].map(record => record.area.graph)])]
+    observers: system.observers.size, hearing: {...hearingSystem.stats, observers: hearingSystem.observers.size},
+    graphs: [...new Set([...system.graphs.values(), ...[...system.observers.values(), ...hearingSystem.observers.values()].map(record => record.area.graph)])]
       .map(graph => ({...graph.stats, cachedLinks: graph.links.size}))})};
   return {system, idle: () => queue};
 }

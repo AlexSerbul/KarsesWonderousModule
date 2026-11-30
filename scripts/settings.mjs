@@ -87,17 +87,17 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
     type: Boolean, default: false
   });
   register("scentDoorMode", {
-    name: "Closed doors and scent",
-    hint: "Solid movement-blocking walls stop scent. Open doors allow it. Closed doors either block, subtract a fixed distance, or halve remaining range. Per-wall scent overrides take priority.",
+    name: "Closed doors: scent and Seek hearing",
+    hint: "Shared by scent and 30-foot Seek hearing. Solid movement-blocking walls stop propagation. Open doors allow it. Closed doors either block, subtract a fixed distance, or halve remaining range. Per-wall scent overrides take priority.",
     type: String, choices: {block: "Block completely", penalty: "Fixed distance penalty per door", half: "Halve remaining range per door"}, default: "block"
   });
   register("scentDoorPenalty", {
-    name: "Scent distance penalty per closed door (feet)",
+    name: "Scent / Seek hearing penalty per closed door (feet)",
     hint: "Used by Fixed distance penalty mode. Each crossed closed door subtracts this distance. Scent distances round down to 5-foot increments; tokens are never snapped to the grid.",
     type: Number, default: 10, range: {min: 0, max: 500, step: 5}
   });
   register("scentIgnoreAdjacentDoors", {
-    name: "Ignore scent door penalties when adjacent",
+    name: "Ignore scent / Seek hearing door penalties when adjacent",
     hint: "Waive penalties for a door within 5 feet of the observer's footprint, using rounded distance. This never bypasses Block completely or an Always block scent wall override.",
     type: Boolean, default: false
   });

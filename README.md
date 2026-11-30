@@ -1,10 +1,20 @@
-# Karses Wonderful Module 1.1.4
+# Karses Wonderful Module 1.1.5
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.1.4](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.1.4)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.1.4/multi-point-token-vision-1.1.4.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.1.5](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.1.5)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.1.5/multi-point-token-vision-1.1.5.zip) · [Changelog](CHANGELOG.md)
 
-## Hotfix 1.1.4
+## Update 1.1.5
+
+- Seek visual reach no longer calls native token detection or requests a native-reach review. It samples the target footprint against the center/corner sight polygons, retaining native window restrictions. A missing source can use a native sight polygon; Blinded and native scene levels remain respected. This geometric Seek policy removes the native illumination/range detector gate; ordinary token rendering and fog still use Foundry/PF2e's native visibility rules.
+- Seek hearing uses a **30-foot shortest physical path**, including around walls. It shares scent's closed-door mode, per-door penalty, adjacent penalty exemption and wall override. Open doors pass. The shared settings remain in the Scent category. Hearing is imprecise and cannot improve detection beyond Hidden. This fixed distance and door policy are table automation rules, not a universal PF2e hearing range.
+- Corner origins now also require a clear physical movement-wall connection to the token center. They cannot migrate across a window that permits sight but blocks movement. The center source and native window sight configuration remain unchanged.
+- Removed the Five-point cover paragraph from new attack cards. Cover calculation, stored snapshots, native AC adjustments and tooltips remain.
+- Verified stealth attack timing with regression tests. Hide preserves Off-Guard through a **Strike**. Casting a spell normally ends ordinary Hide before the action; invisibility that still keeps the caster Hidden can grant the benefit to a spell attack. Defensive abilities and See the Unseen remain respected. See [Hide](https://2e.aonprd.com/Actions.aspx?ID=2404) and [Hidden](https://2e.aonprd.com/Conditions.aspx?ID=79).
+
+Reload all clients after updating. Make new rolls to test calculations; existing chat cards retain their results, but their legacy Five-point cover paragraphs are hidden. Live acceptance: test ordinary/proximity windows from both sides, tokens straddling a window, open/closed doors with all shared policies, 30-foot hearing boundaries, a Strike from Hide, a spell attack from ordinary Hide, and invisible spell attacks against normal/See the Unseen/Blind-Fight observers. Automated tests do not certify live rendering or every third-party module.
+
+### Previous hotfix 1.1.4
 
 Explicit Seek can reveal a previously GM-set detection state; passive scent still preserves overrides. Confirmed sight no longer requests review for general Perception notes, empty adjustment entries or disabled target modifiers. Genuine advisory cases display the reason and apply a calculable result when automatic application is enabled. Separate Seek rolls progress Undetected → Hidden → Observed on successes, or Undetected → Observed on a critical success with precise reach. Search Update still reuses its initial state to avoid repeated promotion.
 
@@ -29,7 +39,7 @@ Fixed deprecated CanvasVisibilityTest elevation access during footprint visibili
 
 See [Scent setup, testing and limitations](SCENT.md). Distances round down to 5 feet without snapping tokens. Scent uses a square-grid path approximation, including an internal lattice on gridless scenes; hex grids and vertical airflow are unsupported.
 
-**Validation:** 293 automated tests pass. A synthetic wall-aware benchmark reduced 400 repeated searches to 4 (about 485 ms to 8 ms); this is not a live Foundry performance guarantee. Targets remain **Foundry VTT 13.351 / PF2e 7.12.2** and **Foundry VTT 14.370 / PF2e 8.7.1**. Independent live acceptance for this update remains outstanding; the manifest's verified field identifies the API target.
+**Validation:** 301 automated tests pass. A synthetic wall-aware benchmark reduced 400 repeated searches to 4 (about 485 ms to 8 ms); this is not a live Foundry performance guarantee. Targets remain **Foundry VTT 13.351 / PF2e 7.12.2** and **Foundry VTT 14.370 / PF2e 8.7.1**. Independent live acceptance for this update remains outstanding; the manifest's verified field identifies the API target.
 
 The module ID and installation manifest remain unchanged, so existing worlds update normally. Source history and development instructions: [VERSION-CONTROL.md](VERSION-CONTROL.md).
 
@@ -45,7 +55,7 @@ The module ID and installation manifest remain unchanged, so existing worlds upd
 3. Open your world and enable **Karses Wonderful Module** in Manage Modules.
 4. The GM opens **Game Settings → Configure Settings → Module Settings → Karses Wonderful Module** and configures the grouped world settings. Vision and cover default on; automatic scent checks after movement default off. No player-specific configuration is needed.
 
-**Updating:** return to Setup → Add-on Modules → Check for Updates, install 1.1.4, then reload all connected clients. If GitHub temporarily serves an older manifest, wait a few minutes and retry.
+**Updating:** return to Setup → Add-on Modules → Check for Updates, install 1.1.5, then reload all connected clients. If GitHub temporarily serves an older manifest, wait a few minutes and retry.
 
 Foundry can check for subsequent releases using the manifest URL. Only advance the main-branch manifest after its referenced release assets have been uploaded. This module is not yet listed in Foundry's searchable package directory. As an alternative, download the release ZIP and extract it under `Data/modules`, preserving `multi-point-token-vision/module.json`, then restart Foundry.
 
@@ -161,7 +171,7 @@ The GM world settings **Precautions against special senses** and **Special-sense
 
 **Disappearance:** casting with exactly one target automatically creates a 10-minute effect tied to native Invisible. It persists through attacks and suppresses observation by all precise senses, rather than making all detection impossible. Seek can detect indirect signs and make the creature Hidden; See the Unseen remains the visual exception to Invisible, and Truesight requires a GM counteract ruling. The GM can set an observer's state in Stealth Managment after resolving a counteract; that deliberate visibility ruling expires when the relevant invisibility/sense context changes. Removing the spell effect removes its own native grant, preserving independent sources.
 
-**Seek:** roll the native Seek action with the seeker token on the open scene and an active GM. One blind Perception roll is compared against each eligible creature's **native Stealth DC**, not its last Stealth roll. Success improves Undetected/Unnoticed to Hidden, or Hidden to Observed; critical success can improve directly to Observed. Invisibility, Disappearance, concealment, and the precision of available senses cap the result. Vague senses can at most locate a presence as Undetected. Queries test locations independently of a target's Hidden state, without forcing native token visibility or bypassing walls. Missing native visual/hearing information requests review.
+**Seek:** roll the native Seek action with the seeker token on the open scene and an active GM. One blind Perception roll is compared against each eligible creature's **native Stealth DC**, not its last Stealth roll. Success improves Undetected/Unnoticed to Hidden, or Hidden to Observed; critical success can improve directly to Observed. Invisibility, Disappearance, concealment, and the precision of available senses cap the result. Vague senses can at most locate a presence as Undetected. Queries test locations independently of a target's Hidden state, without forcing native token visibility or bypassing walls. Seek uses the geometric visual and 30-foot path hearing policy described above; unavailable native detector reach no longer creates a blanket review. Genuine unsupported special senses can still request advisory review.
 
 **Strict Seek** asks the player to place a burst before the roll. Right-click/Escape cancels without rolling. Foundry v13 uses the native PF2e template preview and removes the temporary template after confirmation; v14 uses a temporary native Region. **Seek burst radius** defaults to **30 feet** (60 feet across), per this module's requested table rule. The native action normally leaves the area to the GM and usually uses an area no more than 30 feet across, so adjust the radius for your table. Native grid distance and footprint samples determine area membership. **Relaxed Seek** (default for unset settings) skips placement and considers creatures throughout the scene wherever vision/hearing or other senses can reach. The GM determines far-distance penalties and action costs.
 

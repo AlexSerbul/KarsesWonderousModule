@@ -8,7 +8,7 @@ function setup() {
   const actor = () => ({statuses: new Set(), itemTypes: {effect: [], feat: []}, system: {perception: {senses: []}}, hasCondition(slug) {return this.statuses.has(slug);}});
   const seeker = {id: "one", uuid: "Scene.scene.Token.one", parent: scene, actor: actor(), detectionModes: [{id: "basicSight", enabled: true, range: 120}]};
   const target = {id: "two", parent: scene, actor: actor()};
-  seeker.object = {document: seeker, actor: seeker.actor, center: {x: 0, y: 0}, vision: {origin: {x: 0, y: 0}}, distanceTo: () => 20};
+  seeker.object = {document: seeker, actor: seeker.actor, center: {x: 0, y: 0}, vision: {origin: {x: 0, y: 0}, los: {contains: (x, y) => CONFIG.Canvas.detectionModes.basicSight.testVisibility(null, {}, {object: null, tests: [{point: {x, y, elevation: target.elevation ?? 0}}]})}}, distanceTo: () => 20};
   target.object = {document: target, actor: target.actor, center: {x: 200, y: 0}};
   scene.tokens.push(seeker, target);
   globalThis.game = {settings: {get: (_id, key) => settings[key]}, release: {generation: 14}, user: {id: "player", color: "#ffffff"}, modules: new Map()};
@@ -63,11 +63,11 @@ test("precise scent observes ordinary invisibility; Disappearance blocks it but 
 test("imprecise/vague senses cannot promote a creature to Observed, and deafness removes hearing reach", () => {
   const {seeker, target} = setup(); seeker.actor.statuses.add("blinded");
   seeker.actor.system.perception.senses = [{type: "scent", acuity: "imprecise", range: 30}];
-  assert.equal(seekReach(seeker, target).ceiling, "hidden");
-  seeker.actor.system.perception.senses[0].acuity = "vague"; assert.equal(seekReach(seeker, target).ceiling, "undetected");
+  assert.equal(seekReach(seeker, target, {nativeHearing: true}).ceiling, "hidden");
+  seeker.actor.system.perception.senses[0].acuity = "vague"; assert.equal(seekReach(seeker, target, {nativeHearing: true}).ceiling, "undetected");
   seeker.actor.system.perception.senses = []; seeker.detectionModes = {hearing: {enabled: true, range: 30}};
-  assert.equal(seekReach(seeker, target).ceiling, "hidden");
-  seeker.actor.statuses.add("deafened"); assert.equal(seekReach(seeker, target).reachable, false);
+  assert.equal(seekReach(seeker, target, {nativeHearing: true}).ceiling, "hidden");
+  seeker.actor.statuses.add("deafened"); assert.equal(seekReach(seeker, target, {nativeHearing: true}).reachable, false);
 });
 test("Relaxed Seek skips placement; Strict v14 uses native temporary region placement and configured radius", async () => {
   const {seeker, settings} = setup(); let placements = 0;
@@ -129,11 +129,11 @@ for (const generation of [13, 14]) test(`v${generation}: hearing and echolocatio
       assert.equal(Object.hasOwn(options, generation >= 14 ? "wallDirectionMode" : "edgeDirectionMode"), false);
       return false;
     };
-    seekReach(seeker, target); assert.ok(calls >= 2);
+    seekReach(seeker, target); assert.ok(calls >= 1);
   } finally {globalThis.foundry = oldFoundry; globalThis.CONST = oldConst;}
 });
 
-test("native point elevation confirms unlimited vision despite uncertain secondary senses", () => {
+test("window-aware sight polygon confirms visual Seek without native detector reach", () => {
   const {seeker, target} = setup(); target.elevation = 15;
   seeker.detectionModes[0].range = Infinity;
   seeker.detectionModes.push({id: "hearing", enabled: true, range: Infinity});
@@ -145,4 +145,14 @@ test("native point elevation confirms unlimited vision despite uncertain seconda
   const reach = seekReach(seeker, target);
   assert.equal(reach.nativeVisualState, "observed"); assert.equal(reach.ceiling, "observed");
   assert.equal(reach.reachable, true); assert.equal(reach.review, false);
+});
+
+test("Seek honors native window polygon boundaries and does not call native target detectors", () => {
+  const {seeker, target} = setup();
+  CONFIG.Canvas.detectionModes.basicSight.testVisibility = () => {throw Error("Native detector must not gate visual Seek");};
+  seeker.object.vision.los = {contains: () => false};
+  assert.equal(seekReach(seeker, target).reachable, false);
+  seeker.object.vision._mpvChildren = [{los: {contains: () => true}}];
+  assert.equal(seekReach(seeker, target).ceiling, "observed");
+  seeker.actor.statuses.add("blinded"); assert.equal(seekReach(seeker, target).reachable, false);
 });

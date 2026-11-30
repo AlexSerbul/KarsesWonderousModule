@@ -1,3 +1,12 @@
+# 1.1.5 — 2026-11-30
+
+- Replaced Seek's native visual detector gate with footprint tests against native window-aware sight polygons. Removed blanket unavailable-native-reach review. Actual token rendering/fog remain native.
+- Added 30-foot cached Seek/Search hearing paths using scent wall/door rules and shared spatial connections; hearing is capped at Hidden. No hearing search during rendering or scent movement updates.
+- Corner origins must also stay connected through movement walls, preventing origins from crossing sight-permitting windows.
+- Removed verbose Five-point cover paragraphs while preserving calculated AC and stored cover snapshots.
+- Checked PF2e Hide/Hidden rules: ordinary Hide retains Off-Guard through Strikes, not ordinary spellcasting; invisible spell attacks can benefit while the caster remains Hidden. Added spell/defense regression coverage.
+- 301 automated tests pass. Live window/door and third-party rendering acceptance remains required.
+
 # 1.1.4 — 2026-11-30
 
 - Explicit Seek now contests GM-set initial states even when scent is available; passive scent still preserves manual overrides.
