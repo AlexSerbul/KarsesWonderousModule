@@ -1,4 +1,5 @@
 import {MODULE_ID as ID} from "./settings.mjs";
+import {lookupScent} from "./scent.mjs";
 
 /** Prepared PF2e senses, measured in native token/grid distance (including token size/elevation). */
 const VISUAL = new Set(["darkvision", "greater-darkvision", "low-light-vision", "see-invisibility"]);
@@ -51,8 +52,10 @@ export function auditSenses(observer, subject, {assumeEnvironment = false} = {})
     const rangeValue = sense.type === "truesight" && sense.range == null ? 60 : sense.range;
     const unlimited = rangeValue === Infinity || rangeValue === null;
     const range = Number.isFinite(rangeValue) && rangeValue >= 0 ? rangeValue : null;
-    const inRange = unlimited ? true : range !== null && distance !== null ? distance <= range : null;
+    const scent = sense.type === "scent" ? lookupScent(observer, subject, sense) : undefined;
+    const inRange = scent !== undefined ? scent?.reachable ?? null : unlimited ? true : range !== null && distance !== null ? distance <= range : null;
     const reasons = [];
+    if (sense.type === "scent" && scent === null) reasons.push("Scent path cache unavailable; run Seek or Update on this scene");
     let applicable = true, environmental = false, alwaysReview = false;
     if (sense.type === "scent" && (trait(subject?.actor, "incorporeal") || effect(subject?.actor, "negate-aroma"))) applicable = false;
     else if (sense.type === "echolocation" && has(observer?.actor, "deafened")) applicable = false;
@@ -95,7 +98,8 @@ export function auditSenses(observer, subject, {assumeEnvironment = false} = {})
     const uncertain = alwaysReview || !KNOWN.has(sense.type) || applicable === null || inRange === null || acuity === null
       || environmental && (sense.type === "truesight" || !assumeEnvironment);
     return {type: sense.type, label: typeof sense.label === "string" && sense.label ? sense.label : sense.type,
-      acuity, range, unlimited, distance, inRange, applicable, uncertain, suppressedBy, seekPossible: !!suppressedBy && !uncertain && inRange === true, requiresPrecautions: sense.type !== "truesight",
+      ...(scent !== undefined ? {propagated: true, pathCost: scent?.cost ?? null, visualLOS: scent?.visualLOS ?? false} : {}),
+      acuity, range, unlimited, distance: scent !== undefined ? scent?.cost ?? null : distance, inRange, applicable, uncertain, suppressedBy, seekPossible: !!suppressedBy && !uncertain && inRange === true, requiresPrecautions: sense.type !== "truesight",
       reasons: applicable === false && !suppressedBy || inRange === false ? [] : reasons,
       environmentAssumed: environmental && assumeEnvironment && sense.type !== "truesight"};
   });

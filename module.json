@@ -2,14 +2,37 @@
   "id": "multi-point-token-vision",
   "title": "Karses Wonderful Module",
   "description": "GM-controlled five-point vision, directional cover, per-creature stealth and detection, Seek/Search, targeting flat-check reductions, and Mirror Image automation for PF2e.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "url": "https://github.com/AlexSerbul/KarsesWonderousModule",
   "manifest": "https://raw.githubusercontent.com/AlexSerbul/KarsesWonderousModule/main/module.json",
-  "download": "https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.0.0/multi-point-token-vision-1.0.0.zip",
-  "authors": [{"name": "Custom module"}],
-  "compatibility": {"minimum": "13.351", "verified": "14.370", "maximum": "14.370"},
-  "relationships": {"systems": [{"id": "pf2e", "type": "system", "compatibility": {"minimum": "7.12.2", "maximum": "8.7.1"}}]},
-  "esmodules": ["scripts/main.mjs"],
+  "download": "https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.1.0/multi-point-token-vision-1.1.0.zip",
+  "authors": [
+    {
+      "name": "Custom module"
+    }
+  ],
+  "compatibility": {
+    "minimum": "13.351",
+    "verified": "14.370",
+    "maximum": "14.370"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "pf2e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "7.12.2",
+          "maximum": "8.7.1"
+        }
+      }
+    ]
+  },
+  "esmodules": [
+    "scripts/main.mjs"
+  ],
   "socket": true,
-  "styles": ["styles/stealth.css"]
+  "styles": [
+    "styles/stealth.css"
+  ]
 }

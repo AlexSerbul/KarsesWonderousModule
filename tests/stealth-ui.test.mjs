@@ -20,6 +20,15 @@ test("the management popup uses four stacked rows, omits an unnecessary review r
   assert.equal(html.includes("<script>"), false);
   assert.ok(html.includes("&lt;script&gt;"));
 });
+test("management distinguishes actual GM overrides and lists current senses compactly", () => {
+  const html = reportHTML({name: "PC"}, "manage", 25, [
+    {observer: "automatic", name: "Automatic", state: "hidden", status: "manual", gmOverride: false, total: 25, dc: 20},
+    {observer: "gm", name: "Override", state: "undetected", gmOverride: true, total: 25, dc: 20,
+      managementSenses: [{type: "scent", label: "Scent", acuity: "imprecise", range: 30}, {label: "Darkvision"}]}]);
+  assert.equal((html.match(/kwm-gm-override-label/g) ?? []).length, 1);
+  assert.match(html, /class="kwm-observer kwm-gm-override"/);
+  assert.match(html, /Special senses: Scent · imprecise · 30 ft; Darkvision/);
+});
 
 test("chat uses read-only Target/Result summaries with native-style degree and margin, keeping token hover", () => {
   const html = chatReportHTML({name: "PC"}, "sneak", 11, [{observer: "guard", name: "Guard", total: 11, dc: 28,

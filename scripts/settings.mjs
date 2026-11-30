@@ -8,6 +8,35 @@ export const COVER_TYPES = Object.freeze({
   blocked: Object.freeze({label: "Blocked line of sight", bonus: 0})
 });
 export const DEFAULT_COVER_RULES = Object.freeze(["blocked", "greater", "standard", "lesser", "none", "none"]);
+export const SETTINGS_CATEGORIES = Object.freeze([
+  {label: "Vision", keys: ["visionEnabled"]},
+  {label: "Cover", keys: ["coverEnabled", "coverMode", "applyCoverAC", "takeCoverEnabled", ...[5, 4, 3, 2, 1, 0].map(n => `coverPoints${n}`)]},
+  {label: "Stealth & Detection", keys: ["stealthEnabled", "stealthApplyResults", "stealthCoverBonuses", "stealthBlockedCover", "stealthSenseReview", "stealthSensePrecautions", "stealthSenseEnvironment", "stealthOffGuard", "stealthNativeConditions", "stealthEffect"]},
+  {label: "Seek & Search", keys: ["seekEnabled", "seekMode", "seekBurstRadius", "searchEnabled", "searchRadius"]},
+  {label: "Scent", keys: ["scentOnMovement", "scentDoorMode", "scentDoorPenalty", "scentIgnoreAdjacentDoors"]},
+  {label: "Spells & Flat Checks", keys: ["mirrorImageEnabled", "flatCheckEnabled"]}
+]);
+/** Rearrange only this module's native form rows; values, field names and save handlers stay native. */
+export function groupSettingsRows(root) {
+  if (!root || root.querySelector(".kwm-settings-category")) return;
+  const groups = SETTINGS_CATEGORIES.map(category => ({...category, rows: category.keys.map(key =>
+    (root.querySelector(`[name="${MODULE_ID}.${key}"]`) ?? root.querySelector(`[name="settings.${MODULE_ID}.${key}"]`)
+      ?? root.querySelector(`[data-setting-id="${MODULE_ID}.${key}"]`))?.closest(".form-group")).filter(Boolean)})).filter(group => group.rows.length);
+  const parent = groups[0]?.rows[0]?.parentElement;
+  if (!parent || groups.some(group => group.rows.some(row => row.parentElement !== parent))) return;
+  for (const group of groups) {
+    const section = document.createElement("fieldset"); section.className = "kwm-settings-category";
+    const legend = document.createElement("legend"); legend.textContent = group.label; section.append(legend);
+    for (const row of new Set(group.rows)) section.append(row);
+    parent.append(section);
+  }
+}
+export function installSettingsCategories() {
+  Hooks.on("renderSettingsConfig", (_app, html) => {
+    if (!game.user.isGM) return;
+    groupSettingsRows(html instanceof HTMLElement ? html : html?.[0]);
+  });
+}
 
 export function coverRule(visible, rules = DEFAULT_COVER_RULES) {
   const type = Object.hasOwn(COVER_TYPES, rules?.[visible]) ? rules[visible] : DEFAULT_COVER_RULES[visible];
@@ -34,8 +63,8 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
   });
   register("coverMode", {
     name: "Cover calculation mode",
-    hint: "Strict preserves the original point calculation. Relaxed allows a small sampling margin inside token footprints for rays grazing walls. Applies to new attacks throughout the world.",
-    type: String, choices: {strict: "Strict cover", relaxed: "Relaxed cover"}, default: "strict"
+    hint: "Relaxed (default) allows a small sampling margin inside token footprints for rays grazing walls. Strict preserves the original point calculation. Applies to new attacks throughout the world.",
+    type: String, choices: {strict: "Strict cover", relaxed: "Relaxed cover"}, default: "relaxed"
   });
   register("takeCoverEnabled", {
     name: "Automate Take Cover",
@@ -51,6 +80,26 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
     name: "Apply targeting flat-check reductions",
     hint: "Apply reviewed feat, heritage, spell and item benefits to targeted native PF2e attacks, with or without Mirror Image. Use the best applicable DC. Integrates PF2e Automations 1.3.11 without duplicate rolls. Conditional benefits need confirmed prerequisites; non-targeting flat checks remain native.",
     type: Boolean, default: true
+  });
+  register("scentOnMovement", {
+    name: "Update scent after token movement",
+    hint: "Scent always participates in enabled Seek/Search checks. Optionally update after committed movement has finished animating. Never calculate during dragging or rendering. Existing Stealth and manual detection overrides remain authoritative.",
+    type: Boolean, default: false
+  });
+  register("scentDoorMode", {
+    name: "Closed doors and scent",
+    hint: "Solid movement-blocking walls stop scent. Open doors allow it. Closed doors either block, subtract a fixed distance, or halve remaining range. Per-wall scent overrides take priority.",
+    type: String, choices: {block: "Block completely", penalty: "Fixed distance penalty per door", half: "Halve remaining range per door"}, default: "block"
+  });
+  register("scentDoorPenalty", {
+    name: "Scent distance penalty per closed door (feet)",
+    hint: "Used by Fixed distance penalty mode. Each crossed closed door subtracts this distance. Scent distances round down to 5-foot increments; tokens are never snapped to the grid.",
+    type: Number, default: 10, range: {min: 0, max: 500, step: 5}
+  });
+  register("scentIgnoreAdjacentDoors", {
+    name: "Ignore scent door penalties when adjacent",
+    hint: "Waive penalties for a door within 5 feet of the observer's footprint, using rounded distance. This never bypasses Block completely or an Always block scent wall override.",
+    type: Boolean, default: false
   });
   register("applyCoverAC", {
     name: "Apply calculated cover to attack AC",
@@ -97,8 +146,8 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
     type: Boolean, default: true
   });
   register("seekMode", {
-    name: "Seek mode", hint: "Strict asks the player to place a burst before rolling. Relaxed checks the scene wherever the seeker's vision or other senses can reach, without a template.",
-    type: String, choices: {strict: "Strict Seek", relaxed: "Relaxed Seek"}, default: "strict"
+    name: "Seek mode", hint: "Relaxed (default) checks wherever the seeker's vision or other senses can reach, without a template. Strict asks the player to place a burst before rolling.",
+    type: String, choices: {strict: "Strict Seek", relaxed: "Relaxed Seek"}, default: "relaxed"
   });
   register("seekBurstRadius", {
     name: "Seek burst radius (feet)", hint: "Strict Seek's placed burst radius. The default 30-foot radius spans 60 feet across. This is a configurable table rule; the GM normally determines Seek's search area.",

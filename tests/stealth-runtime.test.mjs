@@ -698,6 +698,16 @@ test("Blinded does not make an uncovered creature eligible to Hide against an av
   await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 35));
   assert.equal(detectionState(f.subject, f.first), "observed");
 });
+test("management rows take GM override provenance and prepared senses from current documents", async () => {
+  const f = fixture();
+  await f.subject.setFlag(ID, "stealth", {observers: {[f.first.id]: {state: "hidden", manual: true}, [f.second.id]: {state: "observed", manual: false}}});
+  f.first.actor.system.perception.senses = [{type: "scent", acuity: "imprecise", range: 30}];
+  const rows = currentDetectionRows(f.subject);
+  assert.equal(rows[0].gmOverride, true); assert.equal(rows[1].gmOverride, false);
+  assert.equal(rows[0].managementSenses[0].range, 30);
+  f.first.actor.system.perception.senses[0].range = 60;
+  assert.equal(currentDetectionRows(f.subject)[0].managementSenses[0].range, 60);
+});
 
 
 for (const rank of [2, 3, 4, 7]) test("Invisibility cast rank " + rank + " automatically grants a target-bound native condition", async () => {

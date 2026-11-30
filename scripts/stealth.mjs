@@ -1,4 +1,5 @@
 import {applyTakeCover, takeCoverEffects, isNativeCover, coverSelection} from "./take-cover.mjs";
+import {prepareScentObserver, scentDetection} from "./scent.mjs";
 import {prepareSeekRoll, seekAction, seekReach} from "./seek.mjs";
 import {installDetectionTools} from "./detection-tools.mjs";
 import {auditSenses, preparedSenses, formatSense, senseDistance, hasDisappearance, blindedPenaltyRelief} from "./stealth-senses.mjs";
@@ -119,7 +120,8 @@ export function detectionState(subject, observer) {
   subject = documentOf(subject); observer = documentOf(observer);
   const entry = stateData(subject).observers?.[observer?.id];
   const ignoreVisibility = entry?.manualVisibility && entry.visibilityKey === visibilityKey(subject, observer);
-  return effectiveState(baseDetectionState(subject, observer), subject, observer, {ignoreVisibility});
+  const state = effectiveState(baseDetectionState(subject, observer), subject, observer, {ignoreVisibility});
+  return scentDetection(subject, observer, state, entry, stateData(subject).active === true);
 }
 
 export function naturalResult(roll) {
@@ -228,6 +230,9 @@ export function currentDetectionRows(subject) {
       const saved = report?.rows?.find(row => row.observer === observer.id);
       const review = current.observers?.[observer.id]?.review ?? false;
       return {...saved, observer: observer.id, name: observer.name, state: detectionState(subject, observer),
+        gmOverride: current.observers?.[observer.id]?.manual === true,
+        managementSenses: preparedSenses(observer.actor).map(sense => ({type: sense.type, label: sense.label ?? sense.type,
+          acuity: sense.acuity, range: sense.range, unlimited: sense.range === Infinity || sense.range === null})),
         total: saved?.total ?? "—", dc: saved?.dc ?? "—", cover: saved?.cover ?? null,
         review, status: review ? "review" : "manual", reasons: review ? saved?.reasons ?? [] : []};
     });
@@ -268,6 +273,7 @@ async function manageDetection(subject) {
   if (!game.user.isGM) throw new Error("Only a GM may manage detection");
   subject = documentOf(subject);
   if (!subject?.actor) return;
+  for (const observer of subject.parent.tokens) if (observer.id !== subject.id && creature(observer.actor)) await prepareScentObserver(observer, [subject]);
   const previous = managementDialogs.get(subject.uuid);
   if (previous?.rendered) await previous.close();
   const Dialog = foundry.applications.api.DialogV2;
@@ -303,6 +309,7 @@ async function processStealth(message, calculateCover, {subject: selected, reche
   const rows = [];
   for (const observer of scene.tokens) {
     if (observer.id === subject.id || !creature(observer.actor)) continue;
+    await prepareScentObserver(observer, [subject]);
     const priorRow = previousAssessment?.rows?.find(row => row.observer === observer.id);
     const baseline = recheck ? priorRow?.previous
       ?? (originalBase?.scene === scene.id ? originalBase.observers?.[observer.id] : null)

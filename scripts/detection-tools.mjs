@@ -2,6 +2,7 @@ import {MODULE_ID as ID} from "./settings.mjs";
 import {seekAction, seekReach, inSeekArea, resolveSeek} from "./seek.mjs";
 import {chatReportHTML, nativeStealthDetails, bindObserverHover} from "./stealth-ui.mjs";
 import {blindedPenaltyRelief} from "./stealth-senses.mjs";
+import {prepareScentObserver} from "./scent.mjs";
 const get = key => game.settings.get(ID, key);
 const authority = () => game.user.isGM && game.users.activeGM?.id === game.user.id;
 let queue = Promise.resolve();
@@ -23,12 +24,14 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     const previousReport = message.getFlag(ID, "seekAssessments")?.[keyOf(seeker)] ?? message.getFlag(ID, "seekReport");
     const rows = [];
     const targets = Array.from(seeker.parent.tokens).filter(target => target.id !== seeker.id && target.actor?.isOfType?.("creature"));
+    await prepareScentObserver(seeker, targets);
     for (const target of targets) {
       const creature = !!target.actor?.isOfType("creature"), membership = inSeekArea(target, area);
       if (membership === false) continue;
       const prior = previousReport?.scene === seeker.parent.id ? previousReport.rows?.find(row => row.observer === target.id) : null;
       const previous = recheck && prior ? prior.previous : creature ? stateOf(target, seeker) : "undetected";
-      const reach = !recheck && context.kwmSeekReach?.[target.id] ? context.kwmSeekReach[target.id] : seekReach(seeker, target);
+      // A dialog may have stayed open across movement or a door change: use the prepared current cache.
+      const reach = seekReach(seeker, target);
       if (reach.reachable === false) continue;
       const issues = membership === null ? ["Search-area membership unavailable"] : [];
       if (reach.review || reach.reachable === null) issues.push(...reach.reasons);
@@ -50,7 +53,10 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
       const result = resolveSeek({previous, current, total, dc, natural: naturalResult(roll), ceiling: reach.ceiling, issues});
       const computed = result.proposedState ?? result.state;
       const calculated = result.status === "resolved" || Number.isInteger(result.degree) && result.proposedState != null;
-      const apply = calculated && get("stealthApplyResults") !== false;
+      const manualScent = reach.senses?.some(sense => sense.type === "scent" && sense.propagated)
+        && target.getFlag?.(ID, "stealth")?.observers?.[seeker.id]?.manual;
+      if (manualScent) result.reasons = [...(result.reasons ?? []), "Manual detection override preserved for scent"];
+      const apply = calculated && !manualScent && get("stealthApplyResults") !== false;
       if (creature && apply && computed !== current) await applyState(target, seeker, computed);
       rows.push({...result, state: apply ? computed : current, applied: apply, review: result.status === "review" || !apply, observer: target.id, uuid: target.uuid, name: target.name,
         previous, dc, dcLabel: "Stealth DC", total, senses: reach.senses, reasons: [...(result.reasons ?? []), ...reach.reasons]});

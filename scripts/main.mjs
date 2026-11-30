@@ -1,9 +1,11 @@
 import {installTakeCover} from "./take-cover.mjs";
+import {installScent, scentTokenVisibility} from "./scent.mjs";
+import {seekReach} from "./seek.mjs";
 import {installFlatChecks} from "./flat-checks.mjs";
 import {installMirrorImage, wrapMirrorRoll} from "./mirror-image.mjs";
 import {attackCoverHook, measureCover, preRollCover} from "./cover.mjs";
 import {installStealth, wrapStealthRoll, refreshStealth} from "./stealth.mjs";
-import {MODULE_ID as ID, registerWorldSettings, getCoverRules} from "./settings.mjs";
+import {MODULE_ID as ID, registerWorldSettings, getCoverRules, installSettingsCategories} from "./settings.mjs";
 
 const cornerParents = new WeakMap();
 
@@ -52,6 +54,19 @@ export function supportFor(release) {
     generation,
     supported: (generation === 13 && build === "351") || (generation === 14 && build === "370"),
     systemVersion: generation === 13 ? "7.12.2" : "8.7.1"
+  };
+}
+
+/** Token-only cached sensory fallback: native filters, never a terrain/fog visibility source. */
+export function scentVisibility({original, isToken, observers, detect, filter}) {
+  return function(points, options = {}) {
+    const visible = original.call(this, points, options);
+    if (visible || !isToken(options.object) || options.object.document?.hidden || options.object.isPreview) return visible;
+    const result = detect(options.object, observers());
+    if (!result) return visible;
+    const nativeFilter = filter(); if (!nativeFilter) return visible;
+    options.object.detectionFilter = nativeFilter;
+    return true;
   };
 }
 
@@ -281,6 +296,7 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
 
 if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   registerWorldSettings(game.settings, game.user.isGM, refreshWorldVision, refreshStealth);
+  installSettingsCategories();
   const key = "visionEnabled", coverKey = "coverEnabled";
   const support = supportFor(game.release);
   if (!support.supported || game.system.id !== "pf2e") {
@@ -322,6 +338,14 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     Hooks.once("ready", () => ui.notifications.warn("Karses Wonderful Module: PF2e attack-roll integration unavailable; cover remains report-only."));
   }
   installStealth({calculateCover});
+  installScent({
+    visualLOS: (observer, target) => {
+      if (observer.actor.hasCondition?.("blinded") || observer.actor.perception?.hasVision === false) return false;
+      const result = calculateCover(observer.object, target.object);
+      return result.status === "calculated" && result.visible > 0;
+    },
+    nativeSight: (observer, target) => seekReach(observer, target).nativeVisualState
+  });
   installTakeCover();
   installMirrorImage();
   installFlatChecks();
@@ -366,6 +390,13 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
       && game.modules.get(ID)?.api?.detectionState?.(target, observer) === "hidden",
     hiddenFilter: () => CONFIG.Canvas.detectionModes.hearing?.constructor?.getDetectionFilter?.(),
     generation: support.generation, report});
+  visibility.testVisibility = scentVisibility({original: visibility.testVisibility,
+    isToken: target => target instanceof CONFIG.Token.objectClass,
+    observers: () => Array.from(canvas.effects.visionSources.values()).filter(source => source.active
+      && source.object?.vision === source && !source.object.isPreview).map(source => source.object),
+    detect: (target, observers) => scentTokenVisibility(target, observers,
+      (subject, observer) => game.modules.get(ID).api.detectionState(subject, observer)),
+    filter: () => CONFIG.Canvas.detectionModes.hearing?.constructor?.getDetectionFilter?.()});
   if (support.generation === 13 && game.modules?.get("levels")?.active) {
     const levels = game.modules.get("levels");
     if (levels.version === "6.0.21" && globalThis.libWrapper?.register

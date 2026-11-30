@@ -1,0 +1,40 @@
+# Scent detection (1.1.0)
+
+All settings are GM-only world settings under the Scent category. Seek always prepares scent when the observer has a prepared PF2e scent sense. Optional movement detection defaults off. It checks committed positions after movement animation, without rolling new checks or tracking Sneak routes. Search reuses the same reach checks.
+
+## Rules and controls
+
+Precise scent with geometric visual line of sight permits Observed; without visual line of sight it permits Hidden. Imprecise scent permits Hidden; vague scent never reveals location. These are detection ceilings: successful Stealth and manual per-observer overrides still apply. Foil Senses supplies scent precautions while using Stealth; it is not permanent scent immunity. Seek still compares against the target's Stealth DC. Existing supported aroma suppression, Disappearance and incorporeal exclusions remain active.
+
+Propagation ignores darkness, invisibility and visual concealment. Physical movement-blocking walls block air by default. Open doors pass; closed/locked doors default to blocking. Alternative door modes charge a fixed distance penalty (default 10 feet per crossed door), or halve the remaining range at each crossing. The optional adjacent-door exemption uses observer footprint distance within 5 feet and waives penalties only: it never opens a blocking door. Distances and configured penalties round down to multiples of 5 feet.
+
+Wall configuration adds Scent propagation: physical rules, Always block scent, or Always allow scent. The forced choices override open/closed status. Sealed diagonal corners cannot be crossed.
+
+The module retains PF2e's token rendering and native detection filter. Scent does not add vision sources, illuminate terrain or change fog exploration. A scent-only token can use the native outline rather than its normal visible artwork. GM-hidden tokens remain hidden. Undetected and Unnoticed targets do not render.
+
+## Performance and boundaries
+
+A bounded Dijkstra search stores diagonal parity for PF2e's alternating 5/10 diagonal cost. One reachable area is built per observer, with lazy, cached grid connections queried through Foundry's wall quadtree. Moving targets test cached areas; observer/sense changes and relevant wall/door changes invalidate them. Distant wall updates preserve unaffected bounded areas. Rendering reads cached records and performs no path search or wall queries.
+
+Square grids use native cell geometry. Gridless scenes use an internal 5-foot square lattice. Fractional token coordinates remain unchanged; the center and inset footprint corners connect to the lattice. Final distances round down to 5 feet. This is a grid path approximation, not an exact continuous shortest-path solver: very narrow/subcell passages can be conservatively rejected. Hex grids are unsupported. Scent is restricted to the same elevation and native scene level; vertical airflow, third-party floor routing, wind and terrain costs are not simulated. Infinite range is scene-bounded. Searches are capped at 100,000 states; incomplete/unsupported results request review rather than granting detection. No live Foundry performance or rendering certification is implied by automated fixtures.
+
+Run `npm run benchmark:scent` to reproduce the deterministic synthetic benchmark (60x60 cells, 561 wall segments, 4 observers, 100 targets, 40-foot range; median of five runs). On the development machine:
+
+| Method | Time | Area builds |
+| --- | ---: | ---: |
+| Previous straight-distance check, ignores walls | 0.16 ms | 0 |
+| Wall-correct reference, repeated per target | 445 ms | 400 |
+| Cached wall-correct search per observer | 7 ms | 4 |
+
+The cached and wall-correct reference results match. The old straight-distance method detects unreachable targets and is not a correctness-equivalent comparison. A separate 40,000 warmed cell-lookup pass took about 6 ms with zero additional searches or wall queries; it excludes event-time endpoint/filter preparation. Timings vary by machine and scene. Benchmark JSON is generated locally under dist and is not installed.
+
+## Live acceptance checklist
+
+Test in a disposable world on both Foundry 13.351/PF2e 7.12.2 and Foundry 14.370/PF2e 8.7.1, first with only this module, then with your automation and Levels modules. Reload all clients after installation.
+
+1. Use a real player with an owned observer. Test precise, imprecise and vague scent, finite ranges, darkness and invisible targets. Check precise with/without visual LOS, and no location for vague. Confirm unrevealed terrain and fog remain unchanged.
+2. Seek around a wall, through an open door, against a sealed corner and against a closed door. Compare block, fixed penalty, and halved remaining range, multiple doors, both adjacency choices and wall overrides. In block mode adjacency must never bypass the door.
+3. Test off-grid positions just below/above 5-foot boundaries, large footprints and gridless scenes. Tokens must never snap. Check same-level/elevation restrictions and unsupported sense warnings.
+4. Enable movement detection. Move a target, then the observer; verify refreshed detection only after committed movement. Close/open/move nearby walls and verify no stale reveal. Use the module API scentStats() for build/query counts: repeated renders must add no searches. Disable movement detection and verify Seek still works.
+5. Roll successful Sneak with Foil Senses against a scent observer. Move without rerolling: stored Undetected/Hidden must persist. Test Legendary Sneak, aroma suppression, Disappearance and manual overrides. Seek must still use dice and Stealth DC; review warnings must not suppress supported computed results.
+6. Open Stealth Management: verify amber GM override labels, live special-sense ranges and the scrollable list. Confirm all six settings categories save values, and existing strict-mode selections survive upgrade.

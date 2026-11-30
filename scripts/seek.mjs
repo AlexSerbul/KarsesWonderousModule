@@ -1,6 +1,7 @@
 import {MODULE_ID as ID} from "./settings.mjs";
 import {auditSenses, senseDistance, hasDisappearance} from "./stealth-senses.mjs";
 import {degreeOfSuccess} from "./stealth-rules.mjs";
+import {prepareScentObserver} from "./scent.mjs";
 const get = key => game.settings.get(ID, key);
 const doc = token => token?.document ?? token;
 const has = (actor, slug) => actor?.hasCondition?.(slug) || actor?.statuses?.has?.(slug);
@@ -98,7 +99,8 @@ function soundReach(seeker, target, distance) {
 /** Query native visual modes against locations, so a target's Hidden condition cannot veto the Seek itself. */
 export function seekReach(seeker, target) {
   seeker = doc(seeker); target = doc(target);
-  const reasons = [], senses = get("stealthSenseReview") === false ? [] : auditSenses(seeker, target, {assumeEnvironment: get("stealthSenseEnvironment") === "assume"});
+  const reasons = [], senses = auditSenses(seeker, target, {assumeEnvironment: get("stealthSenseEnvironment") === "assume"})
+    .filter(sense => sense.type === "scent" || get("stealthSenseReview") !== false);
   let sight = false, sightKnown = has(seeker.actor, "blinded") || (seeker.actor?.perception?.hasVision ?? seeker.actor?.system?.perception?.vision) === false;
   if (!sightKnown && seeker.object?.vision) {
     const configured = Object.entries(seeker.detectionModes ?? []).filter(([key, mode]) => mode.enabled && ["basicSight", "lightPerception"].includes(mode.id ?? key));
@@ -122,8 +124,8 @@ export function seekReach(seeker, target) {
   const available = senses.filter(s => s.inRange === true && s.applicable === true && !s.uncertain);
   const uncertain = senses.filter(s => s.inRange !== false && (s.applicable !== false || s.suppressedBy) && s.uncertain);
   const hearing = soundReach(seeker, target, senseDistance(seeker.object, target.object));
-  const precise = available.some(s => s.acuity === "precise");
-  const imprecise = available.some(s => s.acuity === "imprecise") || senses.some(s => s.seekPossible) || hearing === true;
+  const precise = available.some(s => s.acuity === "precise" && (s.type !== "scent" || !s.propagated || s.visualLOS));
+  const imprecise = available.some(s => s.acuity === "imprecise" || s.type === "scent" && s.acuity === "precise") || senses.some(s => s.seekPossible) || hearing === true;
   const vague = available.some(s => s.acuity === "vague");
   if (!sightKnown) reasons.push("Native visual reach unavailable");
   if (hearing === null) reasons.push("Native hearing reach unavailable");
@@ -135,7 +137,9 @@ export function seekReach(seeker, target) {
   const ceiling = canObserve ? has(target.actor, "concealed") && !precise ? "concealed" : "observed" : sight && invisible && seesInvisible ? "concealed"
     : sight || imprecise ? "hidden" : vague ? "undetected" : null;
   // A confirmed sense is sufficient to attempt Seek; unknown stronger senses matter only for the resulting ceiling.
-  return {reachable: ceiling !== null ? true : reasons.length ? null : false, ceiling, senses, reasons,
+  const scentOnly = available.some(s => s.type === "scent") && !sight && hearing !== true && !available.some(s => s.type !== "scent" && s.acuity !== "vague");
+  return {reachable: ceiling !== null ? true : reasons.length ? null : false, ceiling, senses, reasons, scentOnly,
+    nativeVisualState: sight && !invisible ? has(target.actor, "concealed") ? "concealed" : "observed" : sight && seesInvisible ? "concealed" : null,
     review: !canObserve && uncertain.some(s => !s.acuity || s.acuity === "precise") || ceiling === null && reasons.length > 0 || !canObserve && !sightKnown};
 }
 export function resolveSeek({previous, current = previous, total, dc, natural, ceiling, issues = []}) {
@@ -167,6 +171,7 @@ export async function prepareSeekRoll(context) {
     area = {scene: seeker.parent.id, ...center, radius: Number(get("searchRadius")) || 30};
   }
   const reach = {};
+  await prepareScentObserver(seeker, Array.from(seeker.parent.tokens));
   for (const target of seeker.parent.tokens) if (target.id !== seeker.id && target.actor && inSeekArea(target, area) !== false) reach[target.id] = seekReach(seeker, target);
   return {...context, kwmSeekArea: area, kwmSeekReach: reach, kwmSeekSubject: seeker.uuid, kwmDetectionAction: action,
     rollMode: "blindroll", messageMode: "blind"};

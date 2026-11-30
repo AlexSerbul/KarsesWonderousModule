@@ -52,21 +52,22 @@ export function reportHTML(subject, action, total, rows) {
   const title = action === "manage" ? "Detection" : action === "hide" ? "Hide" : action === "avoid-notice" ? "Avoid Notice" : "Sneak";
   const summary = action === "avoid-notice"
     ? "All scene creatures. Cover is not checked. Encounter entry reuses these results without another roll."
-    : action === "manage" ? "Current detection; result/DC values are from the last check. Update reuses the latest roll against this scene and replaces overrides. Hide/Sneak recheck cover; Avoid Notice does not. No new dice."
+    : action === "manage" ? "Current states; checks are from the last roll. Update rechecks that roll on this scene without new dice and may replace overrides."
     : "All scene creatures. Sneak checks the current position and assumes legal movement and maintained cover.";
   return `<section class="kwm-stealth-report"><h3>${title} — ${escape(subject.name)}${Number.isFinite(total) ? `: ${total}` : ""}</h3>
     <p>${summary}</p>
     <div class="kwm-observers">${rows.map(row => {
       const review = row.status === "review" || row.review;
       const reasons = (row.reasons ?? [row.reason]).filter(Boolean).join("; ");
-      return `<article class="kwm-observer">
-        <div class="kwm-observer-name-row"><a class="kwm-observer-name" tabindex="0" data-kwm-token="${escape(row.observer)}" title="Hover to highlight this token on the scene">${escape(row.name)}</a></div>
+      return `<article class="kwm-observer${row.gmOverride ? " kwm-gm-override" : ""}">
+        <div class="kwm-observer-name-row"><a class="kwm-observer-name" tabindex="0" data-kwm-token="${escape(row.observer)}" title="Hover to highlight this token on the scene">${escape(row.name)}</a>${row.gmOverride ? ' <span class="kwm-gm-override-label">GM override</span>' : ""}</div>
         <div class="kwm-observer-check" title="${escape(reasons)}">Result <strong>${escape(row.total)}</strong> vs DC <strong>${escape(row.dc)}</strong>${row.cover == null ? "" : ` · ${escape(row.cover)}${row.coverBonus ? ` (+${row.coverBonus})` : ""}`}</div>
         <div class="kwm-observer-state"><select aria-label="Detection state for ${escape(row.name)}" data-kwm-observer="${escape(row.observer)}">${DETECTION_STATES.map(state => `<option value="${state}"${row.state === state ? " selected" : ""}>${state}</option>`).join("")}</select></div>
+        ${row.managementSenses?.length ? `<div class="kwm-management-senses">Special senses: ${row.managementSenses.map(sense => escape(sense.label ?? sense.type) + (sense.acuity ? " · " + escape(sense.acuity) : "") + (sense.unlimited ? " · ∞" : Number.isFinite(sense.range) ? " · " + escape(sense.range) + " ft" : "")).join("; ")}</div>` : ""}
         ${review ? `<div class="kwm-observer-review"><strong>${row.applied ? "Applied; GM attention suggested" : "GM review required"}</strong>${reasons ? `<div>${escape(reasons)}</div>` : ""}</div>` : ""}
       </article>`;
     }).join("")}</div>
-    <p>Hover a name to identify its token. Dropdown changes apply immediately. Concealment from lighting, Seek, speech, and other unrolled actions remain GM-controlled.</p>
+    <p>Hover a name to identify its token. State changes apply immediately. Highlighted states are GM overrides.</p>
     <button type="button" data-kwm-update>Update</button>
     <button type="button" data-kwm-reveal>Reveal character</button></section>`;
 }

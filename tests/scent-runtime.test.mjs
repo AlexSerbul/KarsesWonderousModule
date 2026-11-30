@@ -1,0 +1,188 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {installScent, prepareScentObserver, lookupScent, scentTokenVisibility} from "../scripts/scent.mjs";
+import {auditSenses} from "../scripts/stealth-senses.mjs";
+import {seekReach} from "../scripts/seek.mjs";
+import {detectionState} from "../scripts/stealth.mjs";
+import {scentVisibility} from "../scripts/main.mjs";
+import {resolveStealth} from "../scripts/stealth-rules.mjs";
+const ID = "multi-point-token-vision";
+function fixture({acuity = "imprecise", range = 30, visualLOS = false, nativeSight = null, movement = false, walls = []} = {}) {
+  const hooks = new Map(), settings = {scentOnMovement: movement, scentDoorMode: "block", scentDoorPenalty: 10,
+    scentIgnoreAdjacentDoors: false, stealthEnabled: true, stealthSenseReview: true, stealthSenseEnvironment: "review"};
+  const scene = {id: "scene", grid: {size: 100}, tokens: []};
+  const actor = id => ({uuid: `Actor.${id}`, id, documentName: "Actor", itemTypes: {effect: [], feat: [], condition: []},
+    statuses: new Set(), system: {traits: {value: []}}, perception: {senses: new Map(), hasVision: true},
+    hasCondition(slug) {return this.statuses.has(slug);}});
+  const token = (id, x, y) => {
+    const d = {id, uuid: `Scene.scene.Token.${id}`, name: id, x, y, width: 1, height: 1, elevation: 0, level: "ground", flags: {}, parent: scene,
+      actor: actor(id), detectionModes: [{id: "basicSight", enabled: true, range: 120}], getFlag(namespace, key) {return this.flags[namespace]?.[key];}};
+    const object = {document: d, actor: d.actor, isPreview: false, get center() {return this.animatedCenter ?? {x: d.x + d.width * 50, y: d.y + d.height * 50};},
+      get w() {return d.width * 100;}, get h() {return d.height * 100;}, get detectionModes() {return d.detectionModes;},
+      distanceTo(target) {const dx = Math.abs(this.center.x - target.center.x) / 100, dy = Math.abs(this.center.y - target.center.y) / 100;
+        return (Math.max(dx, dy) + Math.floor(Math.min(dx, dy) / 2)) * 5;}};
+    object.vision = {active: true, object, origin: object.center}; d.object = object; scene.tokens.push(d); return d;
+  };
+  const observer = token("observer", 200, 200), target = token("target", 600, 200);
+  observer.actor.perception.senses.set("scent", {type: "scent", label: "Scent", acuity, range});
+  let queries = 0, refreshes = 0;
+  globalThis.canvas = {ready: true, scene, dimensions: {distancePixels: 20, sceneRect: {x: 0, y: 0, width: 1200, height: 1200}},
+    grid: {isSquare: true, isGridless: false, size: 100, distance: 5,
+      getOffset: p => ({i: Math.floor(p.y / 100), j: Math.floor(p.x / 100)}),
+      getCenterPoint: ({i, j}) => ({x: j * 100 + 50, y: i * 100 + 50}),
+      measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 20})},
+    walls: {quadtree: {getObjects(rect) {queries++; return new Set(walls.filter(w => Math.max(w.c[0], w.c[2]) >= rect.x && Math.min(w.c[0], w.c[2]) <= rect.x + rect.width
+      && Math.max(w.c[1], w.c[3]) >= rect.y && Math.min(w.c[1], w.c[3]) <= rect.y + rect.height));}}},
+    perception: {update() {refreshes++;}}};
+  globalThis.PIXI = {Rectangle: class {constructor(x, y, width, height) {Object.assign(this, {x, y, width, height});}}};
+  globalThis.game = {user: {id: "gm", isGM: true}, release: {generation: 14}, modules: new Map([[ID, {api: {}}]]), settings: {get: (_namespace, key) => settings[key]}};
+  globalThis.CONFIG = {Canvas: {detectionModes: {basicSight: {testVisibility: () => false}}, polygonBackends: {sound: {testCollision: () => true}}}};
+  globalThis.Hooks = {on(name, fn) {const values = hooks.get(name) ?? []; values.push(fn); hooks.set(name, values);}};
+  const install = installScent({visualLOS: () => visualLOS, nativeSight: () => nativeSight});
+  const dispatch = async (name, ...args) => {for (const handler of hooks.get(name) ?? []) await handler(...args); await install.idle();};
+  return {observer, target, scene, settings, walls, hooks, dispatch, system: install.system, queries: () => queries, refreshes: () => refreshes};
+}
+for (const [acuity, los, expected] of [["precise", true, "observed"], ["precise", false, "hidden"], ["imprecise", true, "hidden"], ["vague", false, "undetected"]]) {
+  test(`${acuity} scent with geometric sight ${los} has the requested Seek ceiling ${expected}`, async () => {
+    const f = fixture({acuity, visualLOS: los});
+    await prepareScentObserver(f.observer, [f.target]);
+    const reach = seekReach(f.observer, f.target);
+    assert.equal(reach.ceiling, expected); assert.equal(reach.scentOnly, true);
+    f.settings.stealthSenseReview = false;
+    assert.equal(seekReach(f.observer, f.target).ceiling, expected, "Seek scent is not disabled by the general sense-review switch");
+  });
+}
+test("target movement checks a cached area; observer movement rebuilds once; reads do no wall queries", async () => {
+  const f = fixture({movement: true});
+  await prepareScentObserver(f.observer, [f.target]); const builds = f.system.stats.builds;
+  f.target.x += 23.15; const before = JSON.stringify({x: f.target.x, y: f.target.y});
+  await f.dispatch("updateToken", f.target, {x: f.target.x});
+  assert.equal(f.system.stats.builds, builds);
+  const queries = f.queries();
+  for (let n = 0; n < 1000; n++) lookupScent(f.observer, f.target);
+  assert.equal(f.queries(), queries); assert.equal(f.system.stats.builds, builds);
+  assert.equal(JSON.stringify({x: f.target.x, y: f.target.y}), before);
+  f.observer.x += 100; await f.dispatch("updateToken", f.observer, {x: f.observer.x});
+  assert.equal(f.system.stats.builds, builds + 1);
+});
+test("movement is optional; absent caches never fall back to an unsafe direct scent distance", async () => {
+  const f = fixture();
+  assert.equal(auditSenses(f.observer, f.target)[0].inRange, null);
+  await f.dispatch("updateToken", f.target, {x: 600}); assert.equal(f.system.stats.builds, 0);
+  await prepareScentObserver(f.observer, [f.target]); assert.equal(auditSenses(f.observer, f.target)[0].inRange, true);
+});
+test("propagation ignores darkness/invisibility but respects incorporeal targets and active aroma masking", async () => {
+  const f = fixture({acuity: "precise", visualLOS: true}); f.target.actor.statuses.add("invisible");
+  await prepareScentObserver(f.observer, [f.target]); assert.equal(auditSenses(f.observer, f.target)[0].inRange, true);
+  f.target.actor.itemTypes.effect.push({slug: "spell-effect-negate-aroma", actor: f.target.actor});
+  await f.dispatch("createItem", f.target.actor.itemTypes.effect[0]);
+  assert.equal(lookupScent(f.observer, f.target).reachable, false);
+  const builds = f.system.stats.builds; f.target.actor.itemTypes.effect = []; f.target.actor.system.traits.value = ["incorporeal"];
+  await f.dispatch("updateActor", f.target.actor, {system: {traits: {value: ["incorporeal"]}}});
+  assert.equal(lookupScent(f.observer, f.target).reachable, false); assert.equal(f.system.stats.builds, builds);
+});
+test("wall/door updates invalidate connections and areas; unrelated wall changes do not", async () => {
+  const f = fixture({movement: true}); await prepareScentObserver(f.observer, [f.target]);
+  const builds = f.system.stats.builds;
+  const door = {id: "door", parent: f.scene, c: [500, 0, 500, 1200], move: 1, door: 1, ds: 0}; f.walls.push(door);
+  await f.dispatch("createWall", door); assert.equal(f.system.stats.builds, builds + 1);
+  assert.equal(lookupScent(f.observer, f.target).reachable, false);
+  door.ds = 2; await f.dispatch("updateWall", door, {ds: 2});
+  assert.equal(lookupScent(f.observer, f.target).reachable, true);
+  const next = f.system.stats.builds; await f.dispatch("updateWall", door, {light: 0}); assert.equal(f.system.stats.builds, next);
+});
+test("distant wall edits preserve bounded areas, while moving a nearby wall out invalidates its old bounds", async () => {
+  const f = fixture({movement: true}); await prepareScentObserver(f.observer, [f.target]); const builds = f.system.stats.builds;
+  const far = {id: "far", parent: f.scene, c: [10000, 0, 10000, 100], move: 1};
+  f.walls.push(far); await f.dispatch("createWall", far); assert.equal(f.system.stats.builds, builds);
+  assert.equal(lookupScent(f.observer, f.target).reachable, true);
+  const near = {id: "near", parent: f.scene, c: [500, 0, 500, 1200], move: 1}; f.walls.push(near);
+  await f.dispatch("createWall", near); assert.equal(lookupScent(f.observer, f.target).reachable, false);
+  await f.dispatch("preUpdateWall", near, {c: [10000, 0, 10000, 100]}); near.c = [10000, 0, 10000, 100];
+  await f.dispatch("updateWall", near, {c: near.c}); assert.equal(lookupScent(f.observer, f.target).reachable, true);
+});
+test("adjacent door penalties use rounded footprint distance, while blocking mode stays absolute", async () => {
+  const f = fixture({range: 10, movement: true});
+  f.settings.scentDoorMode = "penalty"; f.settings.scentIgnoreAdjacentDoors = true; f.target.x = 400;
+  const door = {id: "door", parent: f.scene, c: [400, 0, 400, 1200], move: 1, door: 1, ds: 0}; f.walls.push(door);
+  await prepareScentObserver(f.observer, [f.target]); assert.equal(lookupScent(f.observer, f.target).reachable, true);
+  f.settings.scentIgnoreAdjacentDoors = false; f.system.invalidate();
+  await prepareScentObserver(f.observer, [f.target]); assert.equal(lookupScent(f.observer, f.target).reachable, false);
+  f.settings.scentIgnoreAdjacentDoors = true; f.settings.scentDoorMode = "block"; f.system.invalidate();
+  await prepareScentObserver(f.observer, [f.target]); assert.equal(lookupScent(f.observer, f.target).reachable, false);
+});
+test("hit-point/effect updates do not rebuild areas, while an actual scent range change does", async () => {
+  const f = fixture({movement: true}); await prepareScentObserver(f.observer, [f.target]); const builds = f.system.stats.builds;
+  await f.dispatch("updateActor", f.observer.actor, {system: {attributes: {hp: {value: 12}}}}); assert.equal(f.system.stats.builds, builds);
+  f.observer.actor.perception.senses.get("scent").range = 10;
+  await f.dispatch("updateActor", f.observer.actor, {system: {perception: {senses: []}}});
+  assert.equal(f.system.stats.builds, builds + 1); assert.equal(lookupScent(f.observer, f.target).reachable, false);
+});
+test("movement detection preserves GM overrides, existing Stealth, and vague scent location secrecy", async () => {
+  const f = fixture({movement: true}); await prepareScentObserver(f.observer, [f.target]);
+  assert.equal(detectionState(f.target, f.observer), "hidden");
+  f.target.flags[ID] = {stealth: {active: true, observers: {[f.observer.id]: {state: "undetected", source: "sneak"}}}};
+  assert.equal(detectionState(f.target, f.observer), "undetected");
+  assert.equal(scentTokenVisibility(f.target, [f.observer], detectionState), null);
+  f.target.flags[ID].stealth.observers[f.observer.id] = {state: "unnoticed", manual: true};
+  assert.equal(detectionState(f.target, f.observer), "unnoticed");
+  const vague = fixture({movement: true, acuity: "vague"}); await prepareScentObserver(vague.observer, [vague.target]);
+  assert.equal(scentTokenVisibility(vague.target, [vague.observer], detectionState), null);
+});
+test("Foil Senses supplies scent precautions and movement cannot reveal a successful Sneak", async () => {
+  const f = fixture({movement: true, acuity: "precise", visualLOS: true});
+  f.target.actor.itemTypes.feat.push({slug: "foil-senses"});
+  await prepareScentObserver(f.observer, [f.target]);
+  const senses = auditSenses(f.observer, f.target), check = {action: "sneak", previous: "hidden", total: 25, dc: 20, natural: 12,
+    cover: "standard", specialSenses: senses};
+  const unprotected = resolveStealth(check); assert.equal(unprotected.status, "review");
+  const protectedResult = resolveStealth({...check, foilSenses: true});
+  assert.equal(protectedResult.status, "resolved"); assert.equal(protectedResult.state, "undetected");
+  f.target.flags[ID] = {stealth: {active: true, observers: {[f.observer.id]: {state: protectedResult.state, source: "sneak"}}}};
+  f.target.x += 5.75; await f.dispatch("updateToken", f.target, {x: f.target.x});
+  assert.equal(lookupScent(f.observer, f.target).reachable, true);
+  assert.equal(detectionState(f.target, f.observer), "undetected");
+  assert.equal(scentTokenVisibility(f.target, [f.observer], detectionState), null);
+});
+test("Seek-only caches never reveal targets outside the actual check or failed check", async () => {
+  const f = fixture(); await prepareScentObserver(f.observer, [f.target]);
+  assert.equal(scentTokenVisibility(f.target, [f.observer], detectionState), null);
+  f.target.flags[ID] = {stealth: {observers: {[f.observer.id]: {state: "hidden", source: "seek"}}}};
+  assert.ok(scentTokenVisibility(f.target, [f.observer], detectionState));
+  f.target.flags[ID].stealth.observers[f.observer.id].state = "undetected";
+  assert.equal(scentTokenVisibility(f.target, [f.observer], detectionState), null);
+});
+test("committed fractional document positions are used even when the mesh is elsewhere; gridless never snaps", async () => {
+  const f = fixture(); f.observer.x += .23; f.target.x += 9.19;
+  f.observer.object.animatedCenter = {x: 9000, y: 9000}; f.target.object.animatedCenter = {x: -9000, y: -9000};
+  const before = [f.observer.x, f.target.x]; await prepareScentObserver(f.observer, [f.target]);
+  assert.equal(lookupScent(f.observer, f.target).reachable, true);
+  canvas.grid.isSquare = false; canvas.grid.isGridless = true; f.system.invalidate();
+  canvas.grid.getOffset = () => {throw Error("a visible grid must not be imposed");};
+  await prepareScentObserver(f.observer, [f.target]); assert.equal(lookupScent(f.observer, f.target).reachable, true);
+  assert.deepEqual([f.observer.x, f.target.x], before);
+});
+test("movement animation is awaited; dragging/preview calls cannot build an area", async () => {
+  const f = fixture(); let done;
+  f.observer.object.movementAnimationPromise = new Promise(resolve => {done = resolve;});
+  const pending = prepareScentObserver(f.observer, [f.target]); await Promise.resolve(); assert.equal(f.system.stats.builds, 0);
+  done(); await pending; assert.equal(f.system.stats.builds, 1);
+  f.system.invalidate(); f.observer.object.isPreview = true;
+  await prepareScentObserver(f.observer, [f.target]); assert.equal(f.system.stats.builds, 1);
+});
+test("scent cannot cross elevation planes or scene levels and never mutates fog/vision-source collections", async () => {
+  const f = fixture(); const fog = {explored: "unchanged"}, sources = new Map(); canvas.fog = fog; canvas.effects = {visionSources: sources};
+  f.target.elevation = 5; await prepareScentObserver(f.observer, [f.target]); assert.equal(lookupScent(f.observer, f.target).reachable, false);
+  f.target.elevation = 0; f.target.level = "upper"; await prepareScentObserver(f.observer, [f.target]); assert.equal(lookupScent(f.observer, f.target).reachable, false);
+  assert.deepEqual(fog, {explored: "unchanged"}); assert.equal(sources.size, 0);
+});
+test("render fallback uses only a native token filter; terrain, GM-hidden tokens and rendering do no path work", async () => {
+  const f = fixture({movement: true}); await prepareScentObserver(f.observer, [f.target]);
+  const nativeFilter = {}, builds = f.system.stats.builds, queries = f.queries();
+  const render = scentVisibility({original: () => false, isToken: target => target === f.target.object,
+    observers: () => [f.observer], detect: (target, observers) => scentTokenVisibility(target, observers, detectionState), filter: () => nativeFilter});
+  assert.equal(render([], {}), false); assert.equal(render([], {object: f.target.object}), true);
+  assert.equal(f.target.object.detectionFilter, nativeFilter);
+  f.target.hidden = true; assert.equal(render([], {object: f.target.object}), false);
+  assert.equal(f.system.stats.builds, builds); assert.equal(f.queries(), queries);
+});

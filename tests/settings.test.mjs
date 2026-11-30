@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {registerWorldSettings, getCoverRules, DEFAULT_COVER_RULES, COVER_TYPES} from "../scripts/settings.mjs";
+import {registerWorldSettings, getCoverRules, DEFAULT_COVER_RULES, COVER_TYPES, SETTINGS_CATEGORIES, groupSettingsRows} from "../scripts/settings.mjs";
 import {evaluateCover, adjustCoverDC} from "../scripts/cover.mjs";
 import {refreshWorldVision} from "../scripts/main.mjs";
 
@@ -8,7 +8,7 @@ for (const isGM of [true, false]) {
   test(`${isGM ? "GM" : "player"}: every setting is world-scoped, restricted, and only shown to a GM`, () => {
     const entries = [];
     registerWorldSettings({register: (id, key, config) => entries.push({id, key, config})}, isGM, () => {});
-    assert.equal(entries.length, 28);
+    assert.equal(entries.length, 32);
     for (const entry of entries) {
       assert.equal(entry.id, "multi-point-token-vision");
       assert.equal(entry.config.scope, "world"); assert.equal(entry.config.restricted, true);
@@ -18,7 +18,10 @@ for (const isGM of [true, false]) {
     assert.ok(entries.some(e => e.key === "visionEnabled" && e.config.default === true));
     assert.ok(entries.some(e => e.key === "coverEnabled" && e.config.default === true));
     const mode = entries.find(e => e.key === "coverMode").config;
-    assert.equal(mode.default, "strict");
+    assert.equal(mode.default, "relaxed");
+    assert.equal(entries.find(e => e.key === "seekMode").config.default, "relaxed");
+    assert.equal(entries.find(e => e.key === "scentOnMovement").config.default, false);
+    assert.equal(entries.find(e => e.key === "scentDoorMode").config.default, "block");
     assert.deepEqual(mode.choices, {strict: "Strict cover", relaxed: "Relaxed cover"});
     for (let count = 0; count <= 5; count++) {
       const config = entries.find(e => e.key === `coverPoints${count}`).config;
@@ -28,6 +31,39 @@ for (const isGM of [true, false]) {
     }
   });
 }
+test("settings categories cover every registered key exactly once without changing saved identifiers", () => {
+  const keys = [];
+  registerWorldSettings({register: (_id, key) => keys.push(key)}, true, () => {});
+  const grouped = SETTINGS_CATEGORIES.flatMap(category => category.keys);
+  assert.equal(new Set(grouped).size, grouped.length); assert.deepEqual([...grouped].sort(), keys.sort());
+  assert.deepEqual(SETTINGS_CATEGORIES.map(category => category.label), ["Vision", "Cover", "Stealth & Detection", "Seek & Search", "Scent", "Spells & Flat Checks"]);
+});
+test("settings grouping moves native rows once and preserves all form values and other modules' rows", () => {
+  class Element {
+    constructor() {this.children = []; this.parentElement = null;}
+    append(child) {
+      if (child.parentElement) child.parentElement.children = child.parentElement.children.filter(value => value !== child);
+      this.children.push(child); child.parentElement = this;
+    }
+  }
+  const oldDocument = globalThis.document, parent = new Element(), rows = new Map();
+  for (const key of SETTINGS_CATEGORIES.flatMap(category => category.keys)) {
+    const row = new Element(); row.value = key + "-saved"; parent.append(row); rows.set(key, row);
+  }
+  const other = new Element(); parent.append(other);
+  const root = {querySelector(selector) {
+    if (selector === ".kwm-settings-category") return parent.children.find(child => child.className === "kwm-settings-category");
+    const name = selector.match(/\[name="multi-point-token-vision\.([^"]+)"\]/)?.[1];
+    return rows.has(name) ? {closest: () => rows.get(name)} : null;
+  }};
+  globalThis.document = {createElement: () => new Element()};
+  try {
+    groupSettingsRows(root); groupSettingsRows(root);
+    assert.equal(parent.children.length, 7); assert.equal(parent.children[0], other);
+    assert.equal(parent.children.slice(1).flatMap(section => section.children.slice(1)).length, 32);
+    for (const [key, row] of rows) assert.equal(row.value, key + "-saved");
+  } finally {globalThis.document = oldDocument;}
+});
 test("GM dropdown changes alter both the category and non-stacking AC bonus", () => {
   const stored = new Map(DEFAULT_COVER_RULES.map((rule, n) => [`coverPoints${n}`, rule]));
   const settings = {get: (_id, key) => stored.get(key)};

@@ -1,3 +1,10 @@
+# 1.1.0 — 2026-11-30
+
+- Added cached wall-aware scent paths on Seek, optional movement detection, configurable closed-door penalties, adjacency handling and per-wall overrides.
+- Preserved observer-specific Stealth, GM overrides, Foil Senses precautions and native token rendering without terrain/fog revelation. Distances round down to 5 feet and off-grid tokens stay in place.
+- Added compact scrollable Stealth Management with current special senses and marked GM overrides. Grouped GM settings; Relaxed Cover and Relaxed Seek now default for unset worlds.
+- Added scent regression coverage and reproducible synthetic performance benchmark. Live Foundry acceptance remains required; see SCENT.md.
+
 # Changelog
 
 ## Unreleased

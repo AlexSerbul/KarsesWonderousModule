@@ -10,7 +10,17 @@
 .kwm-stealth-report .kwm-observer-state select { display: block; width: 100%; max-width: 100%; min-width: 0; }
 .kwm-stealth-report .kwm-observer-review { font-size: 0.9em; overflow-wrap: anywhere; }
 .kwm-effect-detail { flex-basis: 100%; font-weight: bold; }
-.kwm-stealth-manager .kwm-stealth-report { max-height: 70vh; overflow-y: auto; }
+.kwm-stealth-manager .kwm-stealth-report { max-height: none; overflow: visible; }
+.kwm-stealth-manager .kwm-observers { max-height: min(50vh, max(120px, calc(100vh - 290px)), 480px); overflow-y: auto; scrollbar-gutter: stable; padding-right: 4px; }
+.kwm-stealth-manager .kwm-observer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(7.5rem, 10rem); column-gap: 8px; row-gap: 2px; padding: 6px; margin: 4px 0; }
+.kwm-stealth-manager .kwm-observer-name-row { grid-column: 1; grid-row: 1; align-self: center; }
+.kwm-stealth-manager .kwm-observer-state { grid-column: 2; grid-row: 1; }
+.kwm-stealth-manager .kwm-observer-check, .kwm-stealth-manager .kwm-observer-review, .kwm-stealth-manager .kwm-management-senses { grid-column: 1 / -1; font-size: .85em; line-height: 1.25; }
+.kwm-stealth-manager .kwm-gm-override { border-left: 4px solid #bd7811; background: rgba(189, 120, 17, .1); }
+.kwm-stealth-manager .kwm-gm-override select { border-color: #bd7811; }
+.kwm-gm-override-label { display: inline-block; font-size: .75em; font-weight: bold; color: #895200; background: #ffe7b7; border-radius: 3px; padding: 1px 4px; }
+.kwm-settings-category { min-width: 0; padding: 8px 10px; margin: 12px 0; border: 1px solid var(--color-border-light-primary, #888); border-radius: 4px; }
+.kwm-settings-category > legend { font-weight: bold; padding: 0 6px; }
 .kwm-stealth-summary .kwm-creature-result { margin: 6px 0; }
 .kwm-stealth-summary .kwm-creature-result > div { line-height: 1.35; }
 .kwm-stealth-summary .kwm-result.success,
