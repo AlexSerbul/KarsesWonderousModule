@@ -1,3 +1,8 @@
+# 1.1.1 — 2026-11-30
+
+- Fixed deprecated CanvasVisibilityTest elevation getter access in global refresh footprint sampling and native test copies. Retains point elevation, Levels heights and independent caches.
+- Added v13/v14 regression fixtures with a throwing deprecated getter. Local token updates were reported working by the user; live global refresh verification remains required.
+
 # 1.1.0 — 2026-11-30
 
 - Added cached wall-aware scent paths on Seek, optional movement detection, configurable closed-door penalties, adjacency handling and per-wall overrides.

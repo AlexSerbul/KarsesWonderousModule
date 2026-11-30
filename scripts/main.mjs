@@ -176,6 +176,16 @@ export function install({Base, enabled, backend, clone, report, generation = 14}
 
 const expandedVisibilityConfigs = new WeakSet();
 
+// Native v13+ tests expose a deprecated elevation getter. Copy data without invoking it.
+function visibilityTestData(template) {
+  const data = {};
+  for (const [name, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(template))) {
+    if (name === "elevation" && !Object.hasOwn(descriptor, "value")) continue;
+    if (descriptor.enumerable) data[name] = Object.hasOwn(descriptor, "value") ? descriptor.value : template[name];
+  }
+  return data;
+}
+
 /** Preserve native height/level samples and add the target's full inset footprint. */
 export function targetVisionTests(config, target) {
   if (!config.tests?.length || expandedVisibilityConfigs.has(config)) return config;
@@ -185,13 +195,14 @@ export function targetVisionTests(config, target) {
   if ("_levels" in config.tests) tests._levels = config.tests._levels;
   const heights = new Set();
   for (const template of config.tests) {
-    const key = JSON.stringify([template.point.z, template.point.elevation, template.elevation, template.level?.id]);
+    const data = visibilityTestData(template);
+    const key = JSON.stringify([template.point.z, template.point.elevation ?? data.elevation, template.level?.id]);
     if (heights.has(key)) continue;
     heights.add(key);
     for (const point of footprint) {
-      const test = {...template, point: {...template.point, x: point.x, y: point.y}, los: new Map()};
+      const test = {...data, point: {...template.point, x: point.x, y: point.y}, los: new Map()};
       // Never share cached LOS/hearing decisions between different target points.
-      for (const [name, value] of Object.entries(template)) if (value instanceof Map) test[name] = new Map();
+      for (const [name, value] of Object.entries(data)) if (value instanceof Map) test[name] = new Map();
       tests.push(test);
     }
   }
@@ -269,7 +280,7 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
           config ??= targetVisionTests(this._createVisibilityTestConfig(
             generation === 14 && !Array.isArray(points) ? [points] : points, options), target);
           const tests = config.tests.map(template => {
-            const test = {...template, point: {...template.point}};
+            const test = {...visibilityTestData(template), point: {...template.point}};
             for (const [key, value] of Object.entries(template)) if (value instanceof Map) test[key] = new Map();
             return test;
           });

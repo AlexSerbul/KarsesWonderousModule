@@ -493,3 +493,17 @@ test("ordinary sight from another active observer wins over an imprecise detecti
     isToken: value => value === target, generation: 14, report: error => {throw error;}}).call(context, [target.center], {object: target});
   assert.equal(result, true); assert.equal(heard, 0); assert.equal(target.detectionFilter, null);
 });
+
+for (const generation of [13, 14]) test(`v${generation}: footprint refresh never reads the deprecated visibility elevation getter`, () => {
+  let reads = 0;
+  const template = {point: {x: 50, y: 50, elevation: 12}, level: {id: "ground"}, los: new Map()};
+  Object.defineProperty(template, "elevation", {enumerable: true, get() {reads++; throw Error("Deprecated elevation access");}});
+  const config = targetVisionTests({tests: [template]}, {center: {x: 50, y: 50}, w: 100, h: 100});
+  assert.equal(reads, 0);
+  assert.equal(config.tests.length, 6);
+  for (const sample of config.tests.slice(1)) {
+    assert.equal(sample.point.elevation, 12);
+    assert.equal(sample.level, template.level);
+    assert.notEqual(sample.los, template.los);
+  }
+});
