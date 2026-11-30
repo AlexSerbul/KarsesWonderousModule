@@ -1,3 +1,9 @@
+# 1.1.4 — 2026-11-30
+
+- Explicit Seek now contests GM-set initial states even when scent is available; passive scent still preserves manual overrides.
+- Ordinary confirmed sight no longer requests review for general Perception notes, empty adjustment entries, or disabled target-dependent modifiers. Genuine review reasons are visible in chat and calculated advisory results still apply automatically.
+- Added end-to-end tests for natural-20 critical Seek and two separate successful Seeks progressing Undetected to Hidden to Observed.
+
 # 1.1.3 — 2026-11-30
 
 - Fixed Seek visibility sample point.elevation, preventing modern native sight checks from losing their elevation context.

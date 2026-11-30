@@ -27,6 +27,7 @@ export function chatReportHTML(subject, action, _total, rows, {heading = true} =
     return `<div class="kwm-creature-result">
       <div class="target-dc">Target: <a class="kwm-observer-name" tabindex="0" data-kwm-token="${escapeHTML(row.observer)}"${row.uuid ? ` data-kwm-uuid="${escapeHTML(row.uuid)}"` : ""} title="Hover to highlight this token on the scene">${escapeHTML(row.name)}</a>${Number.isFinite(row.dc) ? ` <span class="dc">(${escapeHTML(row.dcLabel ?? "Perception DC")} ${row.dc})</span>` : ""}</div>
       <div class="degree-of-success" title="${escapeHTML(reason)}">Result: ${result}</div>
+      ${review && reason ? `<div class="kwm-review-reason">GM attention: ${escapeHTML(reason)}</div>` : ""}
       ${row.senses?.length ? `<div class="kwm-sense-summary" title="${escapeHTML(reason)}">Senses: ${row.senses.map(sense => escapeHTML(sense.label) + " (" + escapeHTML(sense.acuity ?? "unknown") + "; " + (Number.isFinite(sense.distance) ? escapeHTML(sense.distance) : "?") + " / " + (sense.unlimited ? "∞" : Number.isFinite(sense.range) ? escapeHTML(sense.range) : "?") + "; " + (sense.suppressedBy ? "blocked by " + escapeHTML(sense.suppressedBy) : sense.applicable === false ? "not applicable" : sense.inRange === false ? "out of range" : sense.inRange === true ? "in range" : "range unknown") + ")").join(", ")}</div>` : ""}
     </div>`;
   }).join("")}</section>`;

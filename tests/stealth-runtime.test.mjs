@@ -926,7 +926,9 @@ test("advisory Seek results apply automatically without waiting for GM confirmat
   await f.first.setFlag(ID, "stealth", {active: true, observers: {[f.subject.id]: {state: "hidden"}}});
   f.subject.actor.system.perception.details = "Special sense that requires table adjudication";
   installStealth({calculateCover: () => ({})});
-  const message = f.roll("seek", 25); await f.hooks.get("createChatMessage")[2](message);
+  const message = f.roll("seek", 25);
+  message.flags.pf2e.context.dosAdjustments = [{adjustment: {success: {amount: 1}}}];
+  await f.hooks.get("createChatMessage")[2](message);
   const row = message.getFlag(ID, "seekReport").rows.find(row => row.observer === f.first.id);
   assert.equal(row.status, "review"); assert.equal(row.applied, true); assert.equal(row.review, true);
   assert.equal(row.state, "observed"); assert.equal(detectionState(f.first, f.subject), "observed");
@@ -941,4 +943,26 @@ test("advisory automatic mode still retains awareness when no DC exists to compu
   const row = message.getFlag(ID, "stealthReport").rows.find(row => row.observer === f.first.id);
   assert.equal(row.applied, false); assert.equal(detectionState(f.subject, f.first), "observed");
   assert.equal(row.status, "review");
+});
+
+test("explicit Seek resolves ordinary sight, ignores empty native adjustments, and progresses each new check", async () => {
+  const f = detectionFixture();
+  f.subject.actor.system.perception = {details: "General perception notes", senses: []};
+  await f.first.setFlag(ID, "stealth", {active: true, observers: {[f.subject.id]: {state: "undetected", manual: true}}});
+  installStealth({calculateCover: () => ({})});
+  const critical = f.roll("seek", 28); critical.rolls[0].naturalResult = 20;
+  critical.flags.pf2e.context.dosAdjustments = {success: [], failure: []};
+  critical.flags.pf2e.modifiers = [{enabled: false, predicate: ["target:trait:undead"]}];
+  await f.hooks.get("createChatMessage")[2](critical);
+  let row = critical.getFlag(ID, "seekReport").rows[0];
+  assert.equal(row.degree, 3); assert.equal(row.applied, true); assert.equal(row.review, false);
+  assert.equal(detectionState(f.first, f.subject), "observed");
+  await f.first.setFlag(ID, "stealth", {active: true, observers: {[f.subject.id]: {state: "undetected"}}});
+  for (const expected of ["hidden", "observed"]) {
+    const message = f.roll("seek", 25);
+    await f.hooks.get("createChatMessage")[2](message);
+    row = message.getFlag(ID, "seekReport").rows[0];
+    assert.equal(row.state, expected); assert.equal(row.applied, true); assert.equal(row.review, false);
+    assert.equal(detectionState(f.first, f.subject), expected);
+  }
 });

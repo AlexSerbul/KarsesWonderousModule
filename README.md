@@ -1,10 +1,14 @@
-# Karses Wonderful Module 1.1.3
+# Karses Wonderful Module 1.1.4
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.1.3](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.1.3)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.1.3/multi-point-token-vision-1.1.3.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.1.4](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.1.4)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.1.4/multi-point-token-vision-1.1.4.zip) · [Changelog](CHANGELOG.md)
 
-## Hotfix 1.1.3
+## Hotfix 1.1.4
+
+Explicit Seek can reveal a previously GM-set detection state; passive scent still preserves overrides. Confirmed sight no longer requests review for general Perception notes, empty adjustment entries or disabled target modifiers. Genuine advisory cases display the reason and apply a calculable result when automatic application is enabled. Separate Seek rolls progress Undetected → Hidden → Observed on successes, or Undetected → Observed on a critical success with precise reach. Search Update still reuses its initial state to avoid repeated promotion.
+
+### Previous hotfix 1.1.3
 
 Seek now supplies native point.elevation in its visibility samples. Confirmed sight resolves visible targets without requiring uncertain secondary scent data; unlimited ranges still use native collision and visibility checks.
 
@@ -25,7 +29,7 @@ Fixed deprecated CanvasVisibilityTest elevation access during footprint visibili
 
 See [Scent setup, testing and limitations](SCENT.md). Distances round down to 5 feet without snapping tokens. Scent uses a square-grid path approximation, including an internal lattice on gridless scenes; hex grids and vertical airflow are unsupported.
 
-**Validation:** 292 automated tests pass. A synthetic wall-aware benchmark reduced 400 repeated searches to 4 (about 485 ms to 8 ms); this is not a live Foundry performance guarantee. Targets remain **Foundry VTT 13.351 / PF2e 7.12.2** and **Foundry VTT 14.370 / PF2e 8.7.1**. Independent live acceptance for this update remains outstanding; the manifest's verified field identifies the API target.
+**Validation:** 293 automated tests pass. A synthetic wall-aware benchmark reduced 400 repeated searches to 4 (about 485 ms to 8 ms); this is not a live Foundry performance guarantee. Targets remain **Foundry VTT 13.351 / PF2e 7.12.2** and **Foundry VTT 14.370 / PF2e 8.7.1**. Independent live acceptance for this update remains outstanding; the manifest's verified field identifies the API target.
 
 The module ID and installation manifest remain unchanged, so existing worlds update normally. Source history and development instructions: [VERSION-CONTROL.md](VERSION-CONTROL.md).
 
@@ -41,7 +45,7 @@ The module ID and installation manifest remain unchanged, so existing worlds upd
 3. Open your world and enable **Karses Wonderful Module** in Manage Modules.
 4. The GM opens **Game Settings → Configure Settings → Module Settings → Karses Wonderful Module** and configures the grouped world settings. Vision and cover default on; automatic scent checks after movement default off. No player-specific configuration is needed.
 
-**Updating:** return to Setup → Add-on Modules → Check for Updates, install 1.1.3, then reload all connected clients. If GitHub temporarily serves an older manifest, wait a few minutes and retry.
+**Updating:** return to Setup → Add-on Modules → Check for Updates, install 1.1.4, then reload all connected clients. If GitHub temporarily serves an older manifest, wait a few minutes and retry.
 
 Foundry can check for subsequent releases using the manifest URL. Only advance the main-branch manifest after its referenced release assets have been uploaded. This module is not yet listed in Foundry's searchable package directory. As an alternative, download the release ZIP and extract it under `Data/modules`, preserving `multi-point-token-vision/module.json`, then restart Foundry.
 

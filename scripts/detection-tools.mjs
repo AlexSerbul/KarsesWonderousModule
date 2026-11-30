@@ -42,9 +42,9 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
       } catch { /* Missing DC is reported below. */ }
       if (!Number.isFinite(dc)) issues.push("Native Stealth DC unavailable");
       if (!Number.isFinite(naturalResult(roll))) issues.push("Natural d20 result unavailable");
-      if (context.dosAdjustments && Object.keys(context.dosAdjustments).length) issues.push("Degree-of-success adjustments need GM confirmation");
-      if (message.flags?.pf2e?.modifiers?.some(modifier => JSON.stringify(modifier.predicate ?? []).includes("target:"))) issues.push("Target-dependent Perception modifiers require GM confirmation");
-      if (String(seeker.actor.perception?.details ?? seeker.actor.system?.perception?.details ?? "").trim()) issues.push("Unstructured Perception senses require GM confirmation");
+      if (Object.values(context.dosAdjustments ?? {}).some(value => Array.isArray(value) ? value.length > 0 : value && typeof value === "object" ? Object.keys(value).length > 0 : !!value)) issues.push("Degree-of-success adjustments need GM confirmation");
+      if (message.flags?.pf2e?.modifiers?.some(modifier => modifier.enabled !== false && !modifier.ignored && JSON.stringify(modifier.predicate ?? []).includes("target:"))) issues.push("Target-dependent Perception modifiers require GM confirmation");
+      if (!reach.nativeVisualState && String(seeker.actor.perception?.details ?? seeker.actor.system?.perception?.details ?? "").trim()) issues.push("Unstructured Perception senses require GM confirmation");
       const current = stateOf(target, seeker);
       const relief = seeker.actor.hasCondition?.("blinded") || seeker.actor.statuses?.has?.("blinded")
         ? blindedPenaltyRelief(message.flags?.pf2e?.modifiers, reach.senses ?? []) : 0;
@@ -53,10 +53,9 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
       const result = resolveSeek({previous, current, total, dc, natural: naturalResult(roll), ceiling: reach.ceiling, issues});
       const computed = result.proposedState ?? result.state;
       const calculated = result.status === "resolved" || Number.isInteger(result.degree) && result.proposedState != null;
-      const manualScent = reach.senses?.some(sense => sense.type === "scent" && sense.propagated)
-        && target.getFlag?.(ID, "stealth")?.observers?.[seeker.id]?.manual;
-      if (manualScent) result.reasons = [...(result.reasons ?? []), "Manual detection override preserved for scent"];
-      const apply = calculated && !manualScent && get("stealthApplyResults") !== false;
+      // An explicit Seek contests the stored state, including a GM's initial placement.
+      // Passive scent movement still preserves manual overrides in scentDetection.
+      const apply = calculated && get("stealthApplyResults") !== false;
       if (creature && apply && computed !== current) await applyState(target, seeker, computed);
       rows.push({...result, state: apply ? computed : current, applied: apply, review: result.status === "review" || !apply, observer: target.id, uuid: target.uuid, name: target.name,
         previous, dc, dcLabel: "Stealth DC", total, senses: reach.senses, reasons: [...(result.reasons ?? []), ...reach.reasons]});
