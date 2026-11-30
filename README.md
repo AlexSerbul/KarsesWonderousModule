@@ -1,12 +1,21 @@
-# Karses Wonderful Module 1.0.0
+# Karses Wonderful Module 1.1.0
 
-The GM token HUD's Stealth management control uses Foundry's `icons/svg/eye.svg` eye icon. Hover text: **Stealth Managment**. Click it to open the current-state override popup.
+Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-Source history and future development: see [VERSION-CONTROL.md](VERSION-CONTROL.md).
+**Current release: [1.1.0](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.1.0)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.1.0/multi-point-token-vision-1.1.0.zip) · [Changelog](CHANGELOG.md)
 
-Version **1.0.0** keeps the same module ID and update URL, so existing worlds can update normally. The final review fixes stale reroll flags, validates Mirror Image chance results, handles missing/duplicate GM requests, removes unused banner code and verifies packaged runtime dependencies. Rerolls, conditional abilities and unreviewed provider versions retain the documented manual boundaries.
+## What's new in 1.1.0
 
-Targets: **Foundry VTT 13.351 / PF2e 7.12.2** and **Foundry VTT 14.370 / PF2e 8.7.1**. Release 1.0: both generations' API documentation and PF2e source reviewed, automated integration fixtures tested, and the user has reported working core automation. This release review did not perform an independent live Foundry/browser acceptance test. The manifest's `verified` field identifies the API target, not a claim of completed live certification.
+- **Wall-aware scent:** cached paths around walls, closed-door blocking or configurable penalties, adjacent-door penalty exemptions, and per-wall overrides. Seek always checks supported scent; optional movement detection defaults off. Foil Senses precautions, successful Stealth and GM overrides remain respected. Scent never reveals terrain or explores fog.
+- **Compact Stealth Management:** scrollable creature list, current special senses, and amber labels for GM overrides. The GM-only token control uses the eye icon with the tooltip **Stealth Managment**.
+- **Organized world settings:** Vision, Cover, Stealth & Detection, Seek & Search, Scent, and Spells & Flat Checks.
+- **Relaxed Cover and Relaxed Seek default for unset settings.** Previously saved world choices are preserved.
+
+See [Scent setup, testing and limitations](SCENT.md). Distances round down to 5 feet without snapping tokens. Scent uses a square-grid path approximation, including an internal lattice on gridless scenes; hex grids and vertical airflow are unsupported.
+
+**Validation:** 287 automated tests pass. A synthetic wall-aware benchmark reduced 400 repeated searches to 4 (about 485 ms to 8 ms); this is not a live Foundry performance guarantee. Targets remain **Foundry VTT 13.351 / PF2e 7.12.2** and **Foundry VTT 14.370 / PF2e 8.7.1**. Independent live acceptance for this update remains outstanding; the manifest's verified field identifies the API target.
+
+The module ID and installation manifest remain unchanged, so existing worlds update normally. Source history and development instructions: [VERSION-CONTROL.md](VERSION-CONTROL.md).
 
 ## Install
 
@@ -18,7 +27,9 @@ Targets: **Foundry VTT 13.351 / PF2e 7.12.2** and **Foundry VTT 14.370 / PF2e 8.
    ```
 
 3. Open your world and enable **Karses Wonderful Module** in Manage Modules.
-4. The GM opens **Game Settings → Configure Settings → Module Settings → Karses Wonderful Module** to enable/disable five-point vision and cover and configure the point-count table. Vision and cover default on for the entire world. No player or token configuration is needed.
+4. The GM opens **Game Settings → Configure Settings → Module Settings → Karses Wonderful Module** and configures the grouped world settings. Vision and cover default on; automatic scent checks after movement default off. No player-specific configuration is needed.
+
+**Updating:** return to Setup → Add-on Modules → Check for Updates, install 1.1.0, then reload all connected clients. If GitHub temporarily serves an older manifest, wait a few minutes and retry.
 
 Foundry can check for subsequent releases using the manifest URL. Only advance the main-branch manifest after its referenced release assets have been uploaded. This module is not yet listed in Foundry's searchable package directory. As an alternative, download the release ZIP and extract it under `Data/modules`, preserving `multi-point-token-vision/module.json`, then restart Foundry.
 
@@ -30,7 +41,7 @@ All controls are **world settings**, editable and displayed only to GMs. Every p
 
 - **Enable five-point vision:** toggles the center/corner vision extension for everyone. Default on. Turning it off removes corner sources and refreshes native vision on connected clients; previously explored fog remains explored.
 - **Enable cover calculations:** toggles attack-only cover calculations for everyone. Default on. Disabling it stops new cover calculations, AC adjustments and notes; existing chat snapshots remain unchanged.
-- **Cover calculation mode:** choose **Strict cover** (preserves the previous calculation) or **Relaxed cover** (default) (adds a small footprint sampling margin for wall-edge grazing). Applies world-wide to new attacks, with no reload required for a mode change.
+- **Cover calculation mode:** choose **Strict cover** (preserves the previous calculation) or **Relaxed cover** (default; adds a small footprint sampling margin for wall-edge grazing). Applies world-wide to new attacks, with no reload required for a mode change.
 - **Apply calculated cover to attack AC:** default on. Disable for world-wide report-only cover while keeping the point-count report enabled.
 - **Cover at 5, 4, 3, 2, 1 and 0 visible target points:** six independent dropdowns. Each offers No cover (+0), Lesser cover (+1), Standard cover (+2), Greater cover (+4) or Blocked line of sight. Defaults are 5/4 none, 3 lesser, 2 standard, 1 greater, 0 blocked. The count is the maximum seen from a single safe attacker corner; custom rules do not combine different origins.
 
@@ -136,7 +147,7 @@ The GM world settings **Precautions against special senses** and **Special-sense
 
 **Seek:** roll the native Seek action with the seeker token on the open scene and an active GM. One blind Perception roll is compared against each eligible creature's **native Stealth DC**, not its last Stealth roll. Success improves Undetected/Unnoticed to Hidden, or Hidden to Observed; critical success can improve directly to Observed. Invisibility, Disappearance, concealment, and the precision of available senses cap the result. Vague senses can at most locate a presence as Undetected. Queries test locations independently of a target's Hidden state, without forcing native token visibility or bypassing walls. Missing native visual/hearing information requests review.
 
-**Strict Seek** asks the player to place a burst before the roll. Right-click/Escape cancels without rolling. Foundry v13 uses the native PF2e template preview and removes the temporary template after confirmation; v14 uses a temporary native Region. **Seek burst radius** defaults to **30 feet** (60 feet across), per this module's requested table rule. The native action normally leaves the area to the GM and usually uses an area no more than 30 feet across, so adjust the radius for your table. Native grid distance and footprint samples determine area membership. **Relaxed Seek** skips placement and considers creatures throughout the scene wherever vision/hearing or other senses can reach. The GM determines far-distance penalties and action costs.
+**Strict Seek** asks the player to place a burst before the roll. Right-click/Escape cancels without rolling. Foundry v13 uses the native PF2e template preview and removes the temporary template after confirmation; v14 uses a temporary native Region. **Seek burst radius** defaults to **30 feet** (60 feet across), per this module's requested table rule. The native action normally leaves the area to the GM and usually uses an area no more than 30 feet across, so adjust the radius for your table. Native grid distance and footprint samples determine area membership. **Relaxed Seek** (default for unset settings) skips placement and considers creatures throughout the scene wherever vision/hearing or other senses can reach. The GM determines far-distance penalties and action costs.
 
 **Search exploration:** use **Roll Search** on its posted owned Search activity card. The magnifying-glass token-HUD button was removed in 0.9.1. It rolls native Perception blind to the GM, without a Seek placement prompt, within **Search exploration radius** (default 30 feet) around the character. **Update Search** on the GM card reuses the latest saved/kept check at the current position/scene. Updates retain the original awareness baseline so repeating Update cannot turn one success into two successes; a recheck never makes known creatures harder to detect. Changing the native exploration activities to stop Searching disables its automatic inclusion in scene updates. Speed, Expeditious Search, thoroughness, hazards, secret doors, and objects are handled by the GM. There are no movement/time-triggered Search rolls.
 
@@ -317,8 +328,3 @@ Reviewed on 2026-11-28. The Foundry v14 documentation footer identifies **14.370
 
 Run `npm test` from this module folder with Node 22+. These tests use source/collection stubs, collision fixtures and attack-message fixtures; they verify orchestration, not Foundry rendering, fog persistence or PF2e rules behavior. No Foundry proprietary source is bundled.
 
-## Scent and management update (1.1.0)
-
-See [SCENT.md](SCENT.md) for optimized scent propagation, door policies, wall overrides, testing and benchmark results. Scent is checked on Seek; automatic movement checks are optional and default off. This does not track Sneak paths or reroll exploration activities.
-
-New worlds default to Relaxed Cover and Relaxed Seek; saved world choices are preserved. GM world settings are grouped into Vision, Cover, Stealth & Detection, Seek & Search, Scent, and Spells & Flat Checks. Stealth Management has a compact scrollable creature list, current special senses, and amber GM override labels.
