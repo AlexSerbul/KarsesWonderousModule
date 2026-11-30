@@ -210,6 +210,28 @@ export async function setDetection(subject, observer, state, {manual = true, sou
   await syncEffect(subject);
 }
 
+export async function clearDetectionOverrides(subject, observerId = null, calculateCover) {
+  if (!game.user.isGM) throw Error("Only a GM may clear detection overrides");
+  subject = documentOf(subject);
+  const current = stateData(subject), selected = new Set(Object.entries(current.observers ?? {})
+    .filter(([id, entry]) => entry.manual && (observerId == null || id === observerId)).map(([id]) => id));
+  if (!selected.size) return;
+  const source = savedRoll(subject);
+  let automatic = {};
+  if (source) {
+    await processStealth(source, calculateCover, {subject, recheck: true});
+    automatic = stateData(subject).observers ?? {};
+  }
+  const updated = stateData(subject), observers = {...current.observers};
+  for (const id of selected) {
+    if (automatic[id]) observers[id] = {...automatic[id], manual: false, manualVisibility: false, visibilityKey: null};
+    else delete observers[id];
+  }
+  await subject.setFlag(ID, "stealth", {...updated, observers});
+  await syncEffect(subject);
+  refreshManagementDialog(subject);
+}
+
 async function reveal(subject) {
   subject = documentOf(subject);
   if (!subject || !game.user.isGM) return;
@@ -251,6 +273,7 @@ function bindManagementDialog(subject, dialog) {
       await setDetection(subject, subject.parent.tokens.get(id), value);
       refreshManagementDialog(subject);
     }),
+    clearOverride: id => enqueue(() => game.modules.get(ID).api.clearDetectionOverrides(subject, id || null)),
     reveal: () => enqueue(async () => {await reveal(subject); refreshManagementDialog(subject);}),
     update: () => enqueue(async () => {
       const updated = await game.modules.get(ID).api.updateDetection(subject);
@@ -618,6 +641,7 @@ export function installStealth({calculateCover}) {
   });
   const api = game.modules.get(ID);
   api.api = {...api.api, detectionState, setDetection, reveal, manageDetection,
+    clearDetectionOverrides: (subject, observerId = null) => clearDetectionOverrides(subject, observerId, calculateCover),
     updateDetection: subject => updateDetection(subject, calculateCover)};
   // Restrict native detection by observer without ever adding global actor conditions.
   for (const [id, mode] of Object.entries(CONFIG.Canvas.detectionModes)) {

@@ -1,3 +1,5 @@
+import {installExplorationCompatibility} from "./exploration-compatibility.mjs";
+import {installCornerOcclusion} from "./roof-occlusion.mjs";
 import {installTakeCover} from "./take-cover.mjs";
 import {installScent, scentTokenVisibility} from "./scent.mjs";
 import {seekReach} from "./seek.mjs";
@@ -359,6 +361,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     },
     nativeSight: (observer, target) => seekReach(observer, target).nativeVisualState
   });
+  installExplorationCompatibility();
   installTakeCover();
   installMirrorImage();
   installFlatChecks();
@@ -388,6 +391,8 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     if (this.vision instanceof MultiPoint) this.vision.syncCorners();
     return result;
   };
+  installCornerOcclusion({enabled: () => game.settings.get(ID, key),
+    parents: () => Array.from(canvas.effects.visionSources.values()).filter(source => source instanceof MultiPoint), report});
   const visibility = CONFIG.Canvas.groups.visibility.groupClass.prototype;
   if (typeof visibility._createVisibilityTestConfig === "function") visibility._createVisibilityTestConfig = footprintVisibilityConfig({
     original: visibility._createVisibilityTestConfig, enabled: () => game.settings.get(ID, key),

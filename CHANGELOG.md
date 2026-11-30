@@ -1,3 +1,11 @@
+# 1.1.6 — 2026-11-30
+
+- Seek/Search now build scene-wide native wall/window geometry once per action, independently of the token's cached radius and 30-foot hearing. Added 45-foot target and Search Update pipeline tests.
+- Added native roof Vision-occlusion support for accepted corner polygons. None/Radial/Fade settings are not changed; a roof configured None must be changed to Vision for sight cutouts.
+- Added PF2e Automations 1.4.13/1.3.11 exploration-marker adoption, blind tagged Avoid Notice/Search checks and duplicate activity/Scout prevention. Existing markers migrate without rolling; speed rules/durations and the original source reference are retained.
+- Added per-observer and all-observer Clear GM override controls, restoring calculated saved-roll states without rerolling or changing unrelated overrides.
+- 313 automated tests pass. Native/GPU roof appearance and actual external-module integration still require live acceptance.
+
 # 1.1.5 — 2026-11-30
 
 - Replaced Seek's native visual detector gate with footprint tests against native window-aware sight polygons. Removed blanket unavailable-native-reach review. Actual token rendering/fog remain native.

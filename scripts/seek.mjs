@@ -102,28 +102,45 @@ function soundReach(seeker, target) {
   return lookupHearing(seeker, target)?.reachable ?? false;
 }
 
-/** Visual Seek uses existing window-aware sight polygons, not native token detection. */
+const seekVisualAreas = new WeakMap();
+const visualSignature = seeker => [seeker.parent?.id, ...[seeker.object?.vision, ...(seeker.object?.vision?._mpvChildren ?? [])].flatMap(source =>
+  [source?.updateId, source?.x, source?.y, source?.elevation])].join(":");
+/** Event-time scene-wide polygons remove token detection/range gates, retaining native wall/window geometry. */
+export function prepareVisualSeek(seeker) {
+  seeker = doc(seeker);
+  const source = seeker.object?.vision, sources = [source, ...(source?._mpvChildren ?? [])].filter(Boolean);
+  const backend = globalThis.CONFIG?.Canvas?.polygonBackends?.sight;
+  const bounds = globalThis.canvas?.dimensions?.sceneRect;
+  const radius = globalThis.canvas?.dimensions?.maxR ?? (bounds ? Math.hypot(bounds.width, bounds.height) * 2 : null);
+  const polygons = [];
+  for (const vision of sources.length ? sources : [null]) {
+    const origin = vision && Number.isFinite(vision.x) && Number.isFinite(vision.y)
+      ? {x: vision.x, y: vision.y, elevation: vision.elevation ?? seeker.elevation ?? 0}
+      : {...seeker.object?.center, elevation: seeker.elevation ?? 0};
+    if (typeof backend?.create === "function" && Number.isFinite(radius) && radius > 0 && [origin.x, origin.y].every(Number.isFinite)) {
+      try {
+        const native = vision?._getPolygonConfiguration?.() ?? {};
+        // Retain native/custom constraints; remove only a circular boundary matching the replaced source radius.
+        const {boundingBox, radius: _radius, ...config} = native;
+        if (config.boundaryShapes) config.boundaryShapes = config.boundaryShapes.filter(shape => shape.radius !== _radius || !Number.isFinite(_radius));
+        const polygon = backend.create(origin, {...config, type: "sight", source: vision ?? source,
+          radius, useThreshold: true, level: seeker.level, angle: vision?.data?.angle ?? config.angle ?? 360,
+          rotation: vision?.data?.rotation ?? config.rotation ?? 0});
+        if (typeof polygon?.contains === "function") polygons.push(polygon);
+      } catch { /* Failed geometry never creates a positive observation. */ }
+    } else if (typeof vision?.los?.contains === "function") polygons.push(vision.los);
+  }
+  seekVisualAreas.set(seeker, {signature: visualSignature(seeker), polygons});
+  return polygons;
+}
+/** Visual Seek reads the event-time geometry; never consult native target detectors or hearing distance. */
 export function visualSeekReach(seeker, target) {
   if (has(seeker.actor, "blinded") || (seeker.actor?.perception?.hasVision ?? seeker.actor?.system?.perception?.vision) === false) return false;
-  const source = seeker.object?.vision;
   const level = token => token.level?.id ?? token.level ?? null;
   if (level(seeker) !== level(target)) return false;
-  const sources = [source, ...(source?._mpvChildren ?? [])];
-  const polygons = sources.map(vision => vision?.los).filter(shape => typeof shape?.contains === "function");
-  if (!polygons.length) {
-    // An inactive/uninitialized token source must not force a native-reach review.
-    const backend = globalThis.CONFIG?.Canvas?.polygonBackends?.sight;
-    if (typeof backend?.create === "function") {
-      try {
-        const center = seeker.object?.center;
-        if (center) polygons.push(backend.create({...center, elevation: seeker.elevation ?? 0},
-          {type: "sight", source, useThreshold: true, level: seeker.level}));
-      } catch { /* No geometry means no visual reach, not an invented observation. */ }
-    }
-  }
-  return polygons.some(shape => {
-    return typeof shape?.contains === "function" && targetPoints(target).some(point => shape.contains(point.x, point.y));
-  });
+  const cached = seekVisualAreas.get(seeker);
+  const polygons = cached?.signature === visualSignature(seeker) ? cached.polygons : prepareVisualSeek(seeker);
+  return polygons.some(shape => targetPoints(target).some(point => shape.contains(point.x, point.y)));
 }
 /** Seek geometry is independent of native target-condition/detection-mode vetoes. */
 export function seekReach(seeker, target, {nativeHearing = false} = {}) {
@@ -179,6 +196,7 @@ export async function prepareSeekRoll(context) {
     area = {scene: seeker.parent.id, ...center, radius: Number(get("searchRadius")) || 30};
   }
   const reach = {};
+  prepareVisualSeek(seeker);
   await prepareScentObserver(seeker, Array.from(seeker.parent.tokens), {includeHearing: true});
   for (const target of seeker.parent.tokens) if (target.id !== seeker.id && target.actor && inSeekArea(target, area) !== false) reach[target.id] = seekReach(seeker, target);
   return {...context, kwmSeekArea: area, kwmSeekReach: reach, kwmSeekSubject: seeker.uuid, kwmDetectionAction: action,

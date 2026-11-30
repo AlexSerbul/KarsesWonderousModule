@@ -61,7 +61,7 @@ export function reportHTML(subject, action, total, rows) {
       const review = row.status === "review" || row.review;
       const reasons = (row.reasons ?? [row.reason]).filter(Boolean).join("; ");
       return `<article class="kwm-observer${row.gmOverride ? " kwm-gm-override" : ""}">
-        <div class="kwm-observer-name-row"><a class="kwm-observer-name" tabindex="0" data-kwm-token="${escape(row.observer)}" title="Hover to highlight this token on the scene">${escape(row.name)}</a>${row.gmOverride ? ' <span class="kwm-gm-override-label">GM override</span>' : ""}</div>
+        <div class="kwm-observer-name-row"><a class="kwm-observer-name" tabindex="0" data-kwm-token="${escape(row.observer)}" title="Hover to highlight this token on the scene">${escape(row.name)}</a>${row.gmOverride ? ` <span class="kwm-gm-override-label">GM override</span><button type="button" class="kwm-clear-override" data-kwm-clear-override="${escape(row.observer)}" title="Clear this GM override and use automatic detection">Clear override</button>` : ""}</div>
         <div class="kwm-observer-check" title="${escape(reasons)}">Result <strong>${escape(row.total)}</strong> vs DC <strong>${escape(row.dc)}</strong>${row.cover == null ? "" : ` · ${escape(row.cover)}${row.coverBonus ? ` (+${row.coverBonus})` : ""}`}</div>
         <div class="kwm-observer-state"><select aria-label="Detection state for ${escape(row.name)}" data-kwm-observer="${escape(row.observer)}">${DETECTION_STATES.map(state => `<option value="${state}"${row.state === state ? " selected" : ""}>${state}</option>`).join("")}</select></div>
         ${row.managementSenses?.length ? `<div class="kwm-management-senses">Special senses: ${row.managementSenses.map(sense => escape(sense.label ?? sense.type) + (sense.acuity ? " · " + escape(sense.acuity) : "") + (sense.unlimited ? " · ∞" : Number.isFinite(sense.range) ? " · " + escape(sense.range) + " ft" : "")).join("; ")}</div>` : ""}
@@ -70,6 +70,7 @@ export function reportHTML(subject, action, total, rows) {
     }).join("")}</div>
     <p>Hover a name to identify its token. State changes apply immediately. Highlighted states are GM overrides.</p>
     <button type="button" data-kwm-update>Update</button>
+    ${rows.some(row => row.gmOverride) ? '<button type="button" data-kwm-clear-override="">Clear all GM overrides</button>' : ""}
     <button type="button" data-kwm-reveal>Reveal character</button></section>`;
 }
 
@@ -88,11 +89,12 @@ export function bindObserverHover(root, subject) {
   });
 }
 
-export function bindDetectionControls(root, subject, {change, reveal, update}) {
+export function bindDetectionControls(root, subject, {change, reveal, update, clearOverride}) {
   bindObserverHover(root, subject);
   root.querySelectorAll("[data-kwm-observer]").forEach(select => select.addEventListener("change",
     () => change(select.dataset.kwmObserver, select.value)));
   root.querySelector("[data-kwm-reveal]")?.addEventListener("click", reveal);
+  if (clearOverride) root.querySelectorAll("[data-kwm-clear-override]").forEach(button => button.addEventListener("click", () => clearOverride(button.dataset.kwmClearOverride)));
   if (update) root.querySelector("[data-kwm-update]")?.addEventListener("click", update);
 }
 

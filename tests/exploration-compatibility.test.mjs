@@ -1,0 +1,56 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {installExplorationCompatibility} from "../scripts/exploration-compatibility.mjs";
+const ID = "multi-point-token-vision";
+function fixture() {
+  const hooks = new Map(), rolls = [], searches = [], deleted = [];
+  const actor = {uuid: "Actor.pc", system: {exploration: []}, itemTypes: {effect: []}, items: new Map(),
+    getStatistic: () => ({check: {roll: options => {rolls.push(options); return "native roll";}}}),
+    deleteEmbeddedDocuments: (_type, ids) => {deleted.push(...ids);}};
+  const token = {actor, id: "pc"};
+  globalThis.game = {user: {id: "gm", isGM: true}, users: {activeGM: {id: "gm"}}, actors: [actor],
+    settings: {get: () => true}, modules: new Map([["pf2e-automations", {active: true, version: "1.4.13"}], [ID, {api: {rollSearch: t => searches.push(t)}}]])};
+  globalThis.canvas = {scene: {tokens: [token]}, tokens: {controlled: [{document: token}]}};
+  globalThis.ui = {notifications: {warn: message => {throw Error(message);}}};
+  globalThis.Hooks = {on(name, fn) {hooks.set(name, fn);}, once(name, fn) {hooks.set(name, fn);}};
+  const effect = (slug, id = slug) => ({id, type: "effect", parent: actor, actor, flags: {}, _stats: {compendiumSource: "Compendium.pf2e-automations.effects.Item." + id},
+    system: {slug, rules: [{key: "ActiveEffectLike", path: "system.attributes.speed.value"}]},
+    get sourceId() {return this._stats.compendiumSource;},
+    getFlag(scope, key) {return this.flags[scope]?.[key];},
+    updateSource(data) {for (const [path, value] of Object.entries(data)) {const keys = path.split("."); let obj = this; for (const key of keys.slice(0, -1)) obj = obj[key] ??= {}; obj[keys.at(-1)] = value;}},
+    async update(data) {this.updateSource(data);}});
+  installExplorationCompatibility(); return {hooks, rolls, searches, deleted, actor, token, effect};
+}
+test("new Avoid Notice/Search markers roll blind exactly once; adding the second activity never rerolls the first", async () => {
+  const f = fixture(), avoid = f.effect("action-effect-avoid-notice"), search = f.effect("action-effect-search");
+  const originalRules = avoid.system.rules;
+  f.hooks.get("preCreateItem")(avoid); f.actor.itemTypes.effect.push(avoid);
+  assert.equal(avoid.system.slug, "kwm-activity-avoid-notice"); assert.equal(avoid.sourceId, null);
+  assert.equal(avoid.system.rules, originalRules); assert.match(avoid.getFlag(ID, "explorationSource"), /pf2e-automations/);
+  await f.hooks.get("createItem")(avoid, {}, "gm");
+  assert.equal(f.rolls.length, 1); assert.equal(f.rolls[0].rollMode, "blindroll"); assert.equal(f.rolls[0].messageMode, "blind");
+  assert.deepEqual(f.rolls[0].extraRollOptions, ["action:avoid-notice"]);
+  assert.equal(f.hooks.get("preCreateItem")(f.effect("action-effect-avoid-notice")), false);
+  f.hooks.get("preCreateItem")(search); f.actor.itemTypes.effect.push(search);
+  await f.hooks.get("createItem")(search, {}, "gm");
+  assert.deepEqual(f.searches, [f.token]); assert.equal(f.rolls.length, 1);
+  assert.equal(f.hooks.get("preCreateItem")(f.effect("action-effect-search")), false);
+  await f.hooks.get("createItem")(search, {}, "other-client"); assert.equal(f.searches.length, 1);
+});
+test("existing activity markers are adopted on reload without rolling; deactivation cleans only the removed marker", async () => {
+  const f = fixture(), avoid = f.effect("action-effect-avoid-notice"), search = f.effect("action-effect-search");
+  f.actor.itemTypes.effect.push(avoid, search); await f.hooks.get("ready")();
+  assert.equal(f.rolls.length, 0); assert.equal(f.searches.length, 0); assert.equal(avoid.sourceId, null);
+  f.actor.items.set("avoid-action", {slug: "avoid-notice"}); f.actor.system.exploration = ["avoid-action"];
+  await f.hooks.get("updateActor")(f.actor, {"system.exploration": ["avoid-action"]}, {}, "gm");
+  assert.deepEqual(f.deleted, [search.id]); assert.equal(f.rolls.length, 0);
+});
+test("Scout duplicates from the same origin are rejected; other origins and unrelated effects remain native", () => {
+  const f = fixture(), scout = f.effect("scout"); scout._stats.compendiumSource = "Compendium.pf2e.other-effects.Item.EMqGwUi3VMhCjTlF";
+  scout.system.context = {origin: {actor: "Actor.scout"}}; f.actor.itemTypes.effect.push(scout);
+  const duplicate = f.effect("scout"); duplicate._stats.compendiumSource = scout.sourceId; duplicate.system.context = scout.system.context;
+  assert.equal(f.hooks.get("preCreateItem")(duplicate), false);
+  duplicate.system.context = {origin: {actor: "Actor.other"}}; assert.equal(f.hooks.get("preCreateItem")(duplicate), undefined);
+  const homebrew = f.effect("action-effect-avoid-notice"); homebrew._stats.compendiumSource = "Compendium.custom.effects.Item.homebrew";
+  f.hooks.get("preCreateItem")(homebrew); assert.equal(homebrew.system.slug, "action-effect-avoid-notice");
+});

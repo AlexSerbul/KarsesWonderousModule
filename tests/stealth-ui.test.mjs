@@ -27,6 +27,8 @@ test("management distinguishes actual GM overrides and lists current senses comp
       managementSenses: [{type: "scent", label: "Scent", acuity: "imprecise", range: 30}, {label: "Darkvision"}]}]);
   assert.equal((html.match(/kwm-gm-override-label/g) ?? []).length, 1);
   assert.match(html, /class="kwm-observer kwm-gm-override"/);
+  assert.match(html, /data-kwm-clear-override="gm"/);
+  assert.match(html, /Clear all GM overrides/);
   assert.match(html, /Special senses: Scent · imprecise · 30 ft; Darkvision/);
 });
 

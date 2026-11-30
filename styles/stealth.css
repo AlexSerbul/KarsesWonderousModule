@@ -34,3 +34,5 @@
 
 /* Legacy cover summaries are superseded by native AC adjustments/tooltips. */
 .mpv-cover { display: none; }
+
+.kwm-clear-override { width: auto; padding: 1px 5px; margin: 0 0 0 4px; font-size: .7rem; line-height: 1.3; }

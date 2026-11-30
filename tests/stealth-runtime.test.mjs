@@ -989,3 +989,58 @@ test("Hide preserves off-guard through a Strike; spell casting needs sustained i
   const defended = await call({}, {...base, item: {type: "spell"}});
   assert.equal(defended.dc.value, 20); assert.equal(defended.kwmStealthAttack.defense, "Blind-Fight");
 });
+
+for (const action of ["seek", "search"]) test(`${action}: visible 45-foot target survives a 30-foot token polygon limit, including Search Update`, async () => {
+  const f = detectionFixture(); f.settings.searchRadius = 60;
+  f.first.object.center = {x: 900, y: 0}; f.subject.object.vision.los = {contains: () => false};
+  canvas.dimensions = {maxR: 3000};
+  const floorConstraint = {custom: "retained"};
+  f.subject.object.vision._getPolygonConfiguration = () => ({radius: 600, boundaryShapes: [{radius: 600}, floorConstraint], surfaceExposure: {level: "ground"}});
+  let builds = 0;
+  CONFIG.Canvas.polygonBackends = {sight: {create(_origin, config) {
+    builds++; assert.equal(config.radius, 3000); assert.equal(config.useThreshold, true);
+    assert.deepEqual(config.boundaryShapes, [floorConstraint]); assert.equal(config.surfaceExposure.level, "ground");
+    return {contains: (x, y) => x >= 850 && x <= 950 && Math.abs(y) < 100};
+  }}};
+  await f.first.setFlag(ID, "stealth", {active: true, observers: {[f.subject.id]: {state: "hidden"}}});
+  installStealth({calculateCover: () => ({})});
+  const message = f.roll(action, 25);
+  await f.hooks.get("createChatMessage")[2](message);
+  const row = message.getFlag(ID, "seekReport").rows.find(row => row.observer === f.first.id);
+  assert.ok(row, "45-foot target must appear independently of 30-foot hearing");
+  assert.equal(row.state, "observed"); assert.equal(row.applied, true); assert.equal(row.review, false);
+  assert.equal(builds, 1, "one polygon build is reused across all targets");
+  if (action === "search") {
+    await game.modules.get(ID).api.updateSearch(f.subject);
+    const updated = message.getFlag(ID, "seekAssessments")["scene:PC"].rows.find(row => row.observer === f.first.id);
+    assert.equal(updated.state, "observed"); assert.equal(builds, 2, "Update builds current geometry once, without rerolling");
+  }
+});
+
+test("clearing one/all GM overrides recalculates saved stealth, preserves other observers and never rerolls", async () => {
+  const f = fixture();
+  installStealth({calculateCover: () => ({status: "calculated", coverType: "standard"})});
+  const message = f.rollMessage("hide", 25), dice = message.rolls[0];
+  await f.hooks.get("createChatMessage")[0](message);
+  const api = game.modules.get(ID).api;
+  const automatic = detectionState(f.subject, f.first);
+  await api.setDetection(f.subject, f.first, "undetected");
+  await api.setDetection(f.subject, f.second, "hidden");
+  await api.clearDetectionOverrides(f.subject, f.first.id);
+  assert.equal(detectionState(f.subject, f.first), automatic);
+  assert.equal(f.subject.getFlag(ID, "stealth").observers[f.first.id].manual, false);
+  assert.equal(f.subject.getFlag(ID, "stealth").observers[f.second.id].manual, true);
+  await api.clearDetectionOverrides(f.subject);
+  assert.ok(Object.values(f.subject.getFlag(ID, "stealth").observers).every(entry => !entry.manual));
+  assert.equal(message.rolls[0], dice); assert.equal(f.newMessages.length, 0);
+  game.user.isGM = false;
+  await assert.rejects(api.clearDetectionOverrides(f.subject), /Only a GM/);
+});
+test("clearing an override without a saved roll removes the manual state and returns to normal detection", async () => {
+  const f = fixture(); installStealth({calculateCover: () => ({})});
+  const api = game.modules.get(ID).api;
+  await api.setDetection(f.subject, f.first, "undetected");
+  await api.clearDetectionOverrides(f.subject, f.first.id);
+  assert.equal(detectionState(f.subject, f.first), "observed");
+  assert.equal(f.subject.getFlag(ID, "stealth").observers[f.first.id], undefined);
+});

@@ -1,5 +1,5 @@
 import {MODULE_ID as ID} from "./settings.mjs";
-import {seekAction, seekReach, inSeekArea, resolveSeek} from "./seek.mjs";
+import {prepareVisualSeek, seekAction, seekReach, inSeekArea, resolveSeek} from "./seek.mjs";
 import {chatReportHTML, nativeStealthDetails, bindObserverHover} from "./stealth-ui.mjs";
 import {blindedPenaltyRelief} from "./stealth-senses.mjs";
 import {prepareScentObserver} from "./scent.mjs";
@@ -24,6 +24,7 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     const previousReport = message.getFlag(ID, "seekAssessments")?.[keyOf(seeker)] ?? message.getFlag(ID, "seekReport");
     const rows = [];
     const targets = Array.from(seeker.parent.tokens).filter(target => target.id !== seeker.id && target.actor?.isOfType?.("creature"));
+    prepareVisualSeek(seeker);
     await prepareScentObserver(seeker, targets, {includeHearing: true});
     for (const target of targets) {
       const creature = !!target.actor?.isOfType("creature"), membership = inSeekArea(target, area);

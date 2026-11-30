@@ -1,10 +1,19 @@
-# Karses Wonderful Module 1.1.5
+# Karses Wonderful Module 1.1.6
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.1.5](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.1.5)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.1.5/multi-point-token-vision-1.1.5.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.1.6](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.1.6)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.1.6/multi-point-token-vision-1.1.6.zip) · [Changelog](CHANGELOG.md)
 
-## Update 1.1.5
+## Update 1.1.6
+
+- **Seek/Search visual candidates beyond hearing range:** build scene-wide native wall/window polygons once per action, instead of reusing a potentially distance-capped token polygon. A visible target at 45 feet is included independently of 30-foot hearing. Search Update builds current geometry without new dice. Strict Seek areas and the configured Search radius still apply. The extra calculation polygons are never installed as vision sources and do not reveal terrain or fog.
+- **Roof Vision occlusion:** native roof masks also draw the accepted corner polygons in the same native style/elevation as their center source. This affects only native vision cutouts. A roof set to **Occlusion Mode: None stays opaque**. To see through a window beneath a roof, change that roof tile to **Vision** occlusion; leave its elevation above the building. Radial/Fade remain their configured modes. The adapter targets native v13/v14 polygon mask drawing; live GPU/third-party behavior still needs acceptance testing.
+- **Exploration compatibility:** PF2e Automations **1.4.13** (also reviewed: 1.3.11) activity markers for Avoid Notice/Search are adopted by this module. New markers run the correctly tagged blind check once; duplicate markers do not reroll other activities. Existing markers are adopted on reload without rolling. Their names, speed rules and durations are preserved, and their original compendium reference is stored in this module's flags so the provider cannot delete/recreate them on every activity-list change. Only adopted markers for deselected activities are removed. Duplicate Scout effects from the same origin are rejected; different origins and unrelated effects remain native. Generic Stealth rolls remain generic; no blanket skill interception was added.
+- **Clear GM overrides:** per-creature Clear override buttons and a Clear all GM overrides button in Stealth Management restore automatic states using the saved roll and current scene, without new dice. Clearing one preserves the other observers' states. Without a saved roll, clearing returns to ordinary native detection.
+
+Live checks: reload all clients, Seek a visible target at 45 feet, repeat with Search using a sufficient configured Search radius, then try Search Update. Set the roof to Vision and compare center/corner window cutouts with the module enabled/disabled. Toggle Avoid Notice, then Search, then Scout in the character's Exploration tab: only the newly added activity should roll; Avoid Notice and Search should use Blind GM. Clear a single GM override and verify other overrides stay marked. Existing duplicate external effects are not mass-deleted by this update.
+
+### Previous update 1.1.5
 
 - Seek visual reach no longer calls native token detection or requests a native-reach review. It samples the target footprint against the center/corner sight polygons, retaining native window restrictions. A missing source can use a native sight polygon; Blinded and native scene levels remain respected. This geometric Seek policy removes the native illumination/range detector gate; ordinary token rendering and fog still use Foundry/PF2e's native visibility rules.
 - Seek hearing uses a **30-foot shortest physical path**, including around walls. It shares scent's closed-door mode, per-door penalty, adjacent penalty exemption and wall override. Open doors pass. The shared settings remain in the Scent category. Hearing is imprecise and cannot improve detection beyond Hidden. This fixed distance and door policy are table automation rules, not a universal PF2e hearing range.
@@ -39,7 +48,7 @@ Fixed deprecated CanvasVisibilityTest elevation access during footprint visibili
 
 See [Scent setup, testing and limitations](SCENT.md). Distances round down to 5 feet without snapping tokens. Scent uses a square-grid path approximation, including an internal lattice on gridless scenes; hex grids and vertical airflow are unsupported.
 
-**Validation:** 301 automated tests pass. A synthetic wall-aware benchmark reduced 400 repeated searches to 4 (about 485 ms to 8 ms); this is not a live Foundry performance guarantee. Targets remain **Foundry VTT 13.351 / PF2e 7.12.2** and **Foundry VTT 14.370 / PF2e 8.7.1**. Independent live acceptance for this update remains outstanding; the manifest's verified field identifies the API target.
+**Validation:** 313 automated tests pass. A synthetic wall-aware benchmark reduced 400 repeated searches to 4 (about 485 ms to 8 ms); this is not a live Foundry performance guarantee. Targets remain **Foundry VTT 13.351 / PF2e 7.12.2** and **Foundry VTT 14.370 / PF2e 8.7.1**. Independent live acceptance for this update remains outstanding; the manifest's verified field identifies the API target.
 
 The module ID and installation manifest remain unchanged, so existing worlds update normally. Source history and development instructions: [VERSION-CONTROL.md](VERSION-CONTROL.md).
 
@@ -55,7 +64,7 @@ The module ID and installation manifest remain unchanged, so existing worlds upd
 3. Open your world and enable **Karses Wonderful Module** in Manage Modules.
 4. The GM opens **Game Settings → Configure Settings → Module Settings → Karses Wonderful Module** and configures the grouped world settings. Vision and cover default on; automatic scent checks after movement default off. No player-specific configuration is needed.
 
-**Updating:** return to Setup → Add-on Modules → Check for Updates, install 1.1.5, then reload all connected clients. If GitHub temporarily serves an older manifest, wait a few minutes and retry.
+**Updating:** return to Setup → Add-on Modules → Check for Updates, install 1.1.6, then reload all connected clients. If GitHub temporarily serves an older manifest, wait a few minutes and retry.
 
 Foundry can check for subsequent releases using the manifest URL. Only advance the main-branch manifest after its referenced release assets have been uploaded. This module is not yet listed in Foundry's searchable package directory. As an alternative, download the release ZIP and extract it under `Data/modules`, preserving `multi-point-token-vision/module.json`, then restart Foundry.
 

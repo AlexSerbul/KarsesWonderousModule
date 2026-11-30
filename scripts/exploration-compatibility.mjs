@@ -1,0 +1,61 @@
+import {MODULE_ID as ID} from "./settings.mjs";
+const sourceOf = item => item.getFlag?.(ID, "explorationSource") ?? item.flags?.[ID]?.explorationSource ?? item.sourceId ?? item._stats?.compendiumSource ?? item.flags?.core?.sourceId ?? "";
+const slugOf = item => item.slug ?? item.system?.slug;
+const managed = new Map([["action-effect-avoid-notice", "avoid-notice"], ["action-effect-search", "search"]]);
+const originOf = item => item.system?.context?.origin?.actor ?? null;
+function enabled() {return game.settings.get(ID, "stealthEnabled") && game.modules.get("pf2e-automations")?.active;}
+/** Adapt the reviewed Automations activity-effect producer; never react to arbitrary skill rolls or actor list changes. */
+export function installExplorationCompatibility() {
+  const reviewed = new Set(["1.3.11", "1.4.13"]);
+  const supported = () => reviewed.has(game.modules.get("pf2e-automations")?.version);
+  const adoption = (source, action) => ({"system.slug": "kwm-activity-" + action,
+    "_stats.compendiumSource": null, "flags.core.-=sourceId": null,
+    [`flags.${ID}.explorationSource`]: source, [`flags.${ID}.explorationActivity`]: action});
+  Hooks.once("ready", async () => {
+    if (!enabled() || !supported() || !game.user.isGM || game.users.activeGM?.id !== game.user.id) return;
+    for (const actor of game.actors ?? []) for (const effect of actor.itemTypes?.effect ?? []) {
+      const source = sourceOf(effect), action = managed.get(slugOf(effect));
+      if (action && (action !== "search" || game.settings.get(ID, "searchEnabled") !== false && game.settings.get(ID, "seekEnabled") !== false)
+        && source.startsWith("Compendium.pf2e-automations.effects.")) await effect.update(adoption(source, action));
+    }
+  });
+  Hooks.on("preCreateItem", item => {
+    if (!enabled() || !supported() || item.type !== "effect" || !item.parent) return;
+    const source = sourceOf(item), slug = slugOf(item);
+    const automationActivity = source.startsWith("Compendium.pf2e-automations.effects.") && slug?.startsWith("action-effect-");
+    const scout = source === "Compendium.pf2e.other-effects.Item.EMqGwUi3VMhCjTlF";
+    if (!automationActivity && !scout) return;
+    // The same activity may be emitted again when another activity is selected.
+    const existing = (item.parent.itemTypes?.effect ?? []).some(effect => sourceOf(effect) === source && originOf(effect) === originOf(item));
+    if (existing) return false;
+    const action = managed.get(slug);
+    if (!action || action === "search" && (game.settings.get(ID, "searchEnabled") === false || game.settings.get(ID, "seekEnabled") === false)) return;
+    // Preserve the provider source reference in our flags, duration, speed rules and name; own the roll trigger.
+    item.updateSource(adoption(source, action));
+  });
+  Hooks.on("updateActor", (actor, change, _options, userId) => {
+    if (!enabled() || !supported() || userId !== game.user.id
+      || !Object.hasOwn(change, "system.exploration") && !Object.hasOwn(change.system ?? {}, "exploration")) return;
+    const active = new Set((actor.system?.exploration ?? []).map(id => slugOf(actor.items.get(id))));
+    const removed = (actor.itemTypes?.effect ?? []).filter(effect => {
+      const activity = effect.getFlag?.(ID, "explorationActivity");
+      return activity && !active.has(activity);
+    });
+    if (removed.length) return actor.deleteEmbeddedDocuments("Item", removed.map(effect => effect.id));
+  });
+  Hooks.on("createItem", (item, _options, userId) => {
+    if (!enabled() || !supported() || userId !== game.user.id) return;
+    const action = item.getFlag?.(ID, "explorationActivity");
+    if (!["avoid-notice", "search"].includes(action)) return;
+    const actor = item.actor ?? item.parent;
+    const matches = Array.from(canvas.scene?.tokens ?? []).filter(token => token.actor?.uuid === actor?.uuid);
+    const selected = (canvas.tokens?.controlled ?? []).map(token => token.document).filter(token => matches.includes(token));
+    const token = selected.length === 1 ? selected[0] : matches.length === 1 ? matches[0] : null;
+    if (!token) {ui.notifications.warn("Select this character's token in the current scene, then roll " + (action === "search" ? "Search" : "Avoid Notice") + "."); return;}
+    if (action === "search") return game.modules.get(ID).api.rollSearch(token);
+    const statistic = actor.getStatistic?.("stealth") ?? actor.skills?.stealth;
+    if (!statistic?.check?.roll) return;
+    return statistic.check.roll({token, title: "Avoid Notice", extraRollOptions: ["action:avoid-notice"],
+      traits: ["exploration", "secret"], rollMode: "blindroll", messageMode: "blind"});
+  });
+}
