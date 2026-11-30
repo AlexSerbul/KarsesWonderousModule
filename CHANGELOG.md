@@ -1,3 +1,8 @@
+# 1.1.3 — 2026-11-30
+
+- Fixed Seek visibility sample point.elevation, preventing modern native sight checks from losing their elevation context.
+- Added an unlimited vision/hearing regression: confirmed visual reach resolves Observed without review despite uncertain secondary scent. Actual live review reasons still require verification.
+
 # 1.1.2 — 2026-11-30
 
 - Fixed v14 deprecated wall-direction constant/configuration in Seek hearing and special-sense echolocation. Uses CONST.EDGE_DIRECTION_MODES and edgeDirectionMode on v14, retaining v13 options.

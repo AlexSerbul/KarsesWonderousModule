@@ -132,3 +132,17 @@ for (const generation of [13, 14]) test(`v${generation}: hearing and echolocatio
     seekReach(seeker, target); assert.ok(calls >= 2);
   } finally {globalThis.foundry = oldFoundry; globalThis.CONST = oldConst;}
 });
+
+test("native point elevation confirms unlimited vision despite uncertain secondary senses", () => {
+  const {seeker, target} = setup(); target.elevation = 15;
+  seeker.detectionModes[0].range = Infinity;
+  seeker.detectionModes.push({id: "hearing", enabled: true, range: Infinity});
+  seeker.actor.system.perception.senses = [{type: "scent", acuity: "precise", range: undefined}];
+  CONFIG.Canvas.detectionModes.basicSight.testVisibility = (_source, _mode, {tests}) => {
+    assert.ok(tests.length); for (const sample of tests) assert.equal(sample.point.elevation, 15);
+    return true;
+  };
+  const reach = seekReach(seeker, target);
+  assert.equal(reach.nativeVisualState, "observed"); assert.equal(reach.ceiling, "observed");
+  assert.equal(reach.reachable, true); assert.equal(reach.review, false);
+});

@@ -110,7 +110,7 @@ export function seekReach(seeker, target) {
         const detector = CONFIG.Canvas.detectionModes[mode.id ?? key];
         if (!detector?.testVisibility) continue;
         const elevation = target.object?.losHeight ?? target.elevation ?? 0;
-        const tests = targetPoints(target).map(point => ({point: {...point, z: elevation}, elevation, level: target.level, los: new Map()}));
+        const tests = targetPoints(target).map(point => ({point: {...point, z: elevation, elevation}, level: target.level, los: new Map()}));
         if (!tests.length) continue;
         const levels = game.release?.generation === 13 && game.modules.get("levels")?.active ? CONFIG.Levels : null;
         const previous = levels?.visibilityTestObject;
