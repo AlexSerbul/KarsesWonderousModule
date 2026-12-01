@@ -2,11 +2,11 @@
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.2.1](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.1)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.1/multi-point-token-vision-1.2.1.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.2.2](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.2)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.2/multi-point-token-vision-1.2.2.zip) · [Changelog](CHANGELOG.md)
 
 ## Local development 1.3.0 — unpublished
 
-The 1.3 source and installable ZIP are local only. GitHub and its stable installation manifest remain on 1.2.1. Nothing in this development update has been pushed or released.
+The 1.3 source and installable ZIP are local only. GitHub and its stable installation manifest remain on 1.2.2. Nothing in this development update has been pushed or released.
 
 - Optional **Vision and cover geometry → 3D** under Vision settings; **2D remains default**.
 - Creature-size dimensions, GM Token/Prototype Token overrides, five eye-height origins, and nine weighted samples per occupied full-height grid column. Shared column vertices are tested once with their original weights.
@@ -15,9 +15,17 @@ The 1.3 source and installable ZIP are local only. GitHub and its stable install
 - Attack cover is separate from event-prepared ordinary sight. Seek/Search use early-out 3D sight; existing Hide/Sneak cover eligibility/bonuses retain their established 2D path.
 - 3D samples, heights, weighted counts, hierarchy/interval metrics, ray/inclusion cache hits and timings are available in the existing GM debugger.
 
-**371 automated tests pass**, including exhaustive sampling comparisons. See [3D behavior, benchmark and test instructions](GEOMETRY-3D.md) before testing. This is a locally tested development build, not live Foundry/PF2e certification.
+**375 automated tests pass**, including exhaustive sampling comparisons. See [3D behavior, benchmark and test instructions](GEOMETRY-3D.md) before testing. This is a locally tested development build, not live Foundry/PF2e certification.
 
-## Hotfix 1.2.1 — special senses and invisibility
+## Hotfix 1.2.2 — immediate Invisible appearance
+
+- Repair missed native Invisible filter notifications after applying/removing a condition or spell effect, including in-memory grants from Invisibility/Disappearance.
+- Refresh the existing native status-effect handler on every client after actor preparation. Linked tokens, expiry and mesh replacement are covered; duplicate notifications are coalesced.
+- No custom filter, opacity edit, document write, new detection state or extra roll. Native PF2e rules-based-vision/status settings remain authoritative.
+
+**358 automated tests pass.** Reload clients once to load this update, then test applying/removing Invisible without another reload. The token should immediately gain/lose its native translucent appearance when visible to that client. Live browser/GPU acceptance is still pending. 3D remains local and is not included.
+
+## Previous hotfix 1.2.1 — special senses and invisibility
 
 - Disappearance no longer removes precise scent's cached physical path. Seek can use indirect signs to find the creature as Hidden; the spell still prevents automatic precise-sense observation.
 - Precise scent without geometric line of sight stays Hidden against an invisible target. Blinded observers retain their usable precise scent; visual blindness does not block air or the geometric path.

@@ -1,3 +1,4 @@
+import {installInvisibleAppearance} from "./invisible-appearance.mjs";
 import {installDebugger} from "./detection-debug.mjs";
 import {geometry3D, threeDEnabled, installGeometry3D} from "./vision-3d.mjs";
 import {installGeometryControls} from "./geometry-controls.mjs";
@@ -378,6 +379,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     Hooks.once("ready", () => ui.notifications.warn("Karses Wonderful Module: PF2e attack-roll integration unavailable; cover remains report-only."));
   }
   installStealth({calculateCover});
+  installInvisibleAppearance();
   installScent({
     visualLOS: (observer, target) => {
       if (threeDEnabled()) return geometry3D.visible(observer.object, target.object);

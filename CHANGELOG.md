@@ -6,8 +6,16 @@
 - Migrated five-point cover choices to positive visibility bands in 20% increments plus exact zero. Preserved all five outcomes and custom mappings.
 - Added adaptive weighted sampling, provable hierarchical region classification (optional/off), visibility intervals/early category decisions, ordinary-sight early termination, bounded geometry/ray/inclusion caches, and animation-aware batched updates. Native render-time queries read prepared results only.
 - Extended debugging with 3D points/elevations, ray/cache statistics and optimization metrics. Added reproducible 2D/3D synthetic benchmark and exhaustive-oracle regression tests.
-- 371 automated tests pass, including exhaustive sampling comparisons.
+- 375 automated tests pass, including exhaustive sampling comparisons.
 - Not pushed, tagged or published. Native browser/third-party integration and acceptance checks remain pending; see GEOMETRY-3D.md.
+
+# 1.2.2 — 2026-12-01
+
+- Added an all-client repair for missed native Invisible token-filter updates after direct conditions and in-memory spell grants. Applies/removes the native appearance without requiring a page reload.
+- Coalesces actor/item/effect notifications after preparation and skips unchanged statuses. Handles linked tokens, expiry, mesh replacement and synthetic actors; cancels old-scene work and ignores previews/destroyed meshes.
+- Respects native token status and PF2e rules-based-vision settings. No custom shader/filter, alpha/document changes or detection/roll logic changes.
+- 358 automated tests pass, including player-client, lifecycle and batching fixtures. Native callback verified against Foundry v14 source; live GPU/third-party acceptance remains pending.
+- Based on the published 1.2 branch; no 3D functionality is included.
 
 # 1.2.1 — 2026-12-01
 
