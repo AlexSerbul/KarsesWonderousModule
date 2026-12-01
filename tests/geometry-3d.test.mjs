@@ -138,7 +138,7 @@ test('hierarchy matches exhaustive sampling in randomized finite-wall scenes and
   }
 });
 
-test('3D event batching waits for movement and native mode rendering never queries walls', async () => {
+test('3D event batching updates during movement and native mode rendering never queries walls', async () => {
   const hooks = new Map(), old = {game: globalThis.game, canvas: globalThis.canvas, CONFIG: globalThis.CONFIG, Hooks: globalThis.Hooks};
   const observer = token('a'), target = token('t', 250, 50), {c} = system();
   c.ready = true; c.scene = {tokens: [observer.document, target.document]}; c.perception = {update() {}};
@@ -151,19 +151,65 @@ test('3D event batching waits for movement and native mode rendering never queri
   geometry3D.clear(); const before = geometry3D.stats.batches;
   try {
     installGeometry3D(); hooks.get('updateToken')(observer.document, {x: 1}); hooks.get('updateToken')(target.document, {y: 1});
-    await new Promise(resolve => setTimeout(resolve, 5)); assert.equal(geometry3D.stats.batches, before);
+    await new Promise(resolve => setTimeout(resolve, 5)); assert.equal(geometry3D.stats.batches, before + 1);
     finish(); await new Promise(resolve => setTimeout(resolve, 15));
     assert.equal(geometry3D.stats.batches, before + 1);
     const source = {...geometry3D.peekGeometry(observer).origins[0], object: observer};
     const point = geometry3D.peekGeometry(target).points[0], queries = geometry3D.stats.queries;
     for (let i = 0; i < 40; i++) assert.equal(mode._testLOS(source, {}, target, {point}), true);
     assert.equal(mode._testLOS(source, {}, null, {point, _kwm3DTarget: target}), true);
+    assert.notEqual(mode._testLOS(source, {}, target, {point}), 'native', 'no horizontal fallback during movement');
+    assert.equal(mode._testLOS(source, {}, target, {point: {...point, x: -999}}), false,
+      'missing or blocked 3D samples must not become native 2D visibility');
     assert.equal(geometry3D.stats.queries, queries);
     const batches = geometry3D.stats.batches;
     hooks.get('updateToken')(target.document, {flags: {[ID]: {stealth: {state: 'hidden'}}}});
     await new Promise(resolve => setTimeout(resolve, 5)); assert.equal(geometry3D.stats.batches, batches);
+    const oldPair = geometry3D.native.get('a|t'); target.center.x += 7.25;
+    hooks.get('refreshToken')(target, {refreshPosition: true});
+    assert.notEqual(geometry3D.native.get('a|t'), oldPair, 'animated position refresh prepares new 3D samples synchronously');
     hooks.get('canvasTearDown')();
   } finally {geometry3D.clear(); for (const [name, value] of Object.entries(old)) if (value === undefined) delete globalThis[name]; else globalThis[name] = value;}
+});
+
+test('native-rounded fractional origins and native center wall offsets match prepared 3D cache keys', () => {
+  const {engine} = system(), observer = token('a', 50.35, 51.7, 'sm'), target = token('t', 251.25, 52.4);
+  observer.vision = {x: 51, y: 52, active: true};
+  engine.prepareNative(observer, [target]);
+  const sample = engine.peekGeometry(observer), point = engine.peekGeometry(target).points[0];
+  assert.ok(sample.origins.every(p => Number.isInteger(p.x) && Number.isInteger(p.y)));
+  assert.equal(sample.origins[0].x, 51, 'retain native adjusted center, not just rounded token center');
+  for (const origin of engine.cachedSafeOrigins(observer)) assert.equal(engine.nativeLOS({...origin, object: observer}, target, point), true);
+});
+
+test('moving-target events update only affected 3D pairs, retaining unrelated and unchanged caches', () => {
+  const {engine} = system(), a = token('a'), b = token('b', 60, 60), moving = token('t', 250, 50), other = token('u', 300, 50);
+  a.vision = {active: true}; b.vision = {active: true}; const tokens = [a, b, moving, other];
+  engine.prepareChanged(tokens);
+  const untouched = engine.native.get('a|u'), oldTarget = engine.native.get('a|t');
+  const queries = engine.stats.queries, rays = engine.stats.rays;
+  engine.prepareChanged(tokens, moving);
+  assert.equal(engine.stats.queries, queries); assert.equal(engine.stats.rays, rays);
+  moving.center.x += 10.25; moving.movementAnimationPromise = Promise.resolve();
+  engine.prepareChanged(tokens, moving);
+  assert.equal(engine.native.get('a|u'), untouched);
+  assert.notEqual(engine.native.get('a|t'), oldTarget);
+  assert.equal(engine.nativeLOS({...engine.peekGeometry(a).origins[0], object: a}, moving, engine.peekGeometry(moving).points[0]), true);
+  assert.ok(engine.stats.queries - queries <= 2, 'one broad-phase query per affected pair, not per ray');
+});
+
+test('batched wall candidates preserve finite-height visibility through an animated wall crossing', () => {
+  const {engine} = system([{c: [150, -100, 150, 200], sight: 20, flags: {'wall-height': {bottom: 0, top: 20}}}]);
+  const observer = token('a'), target = token('t', 250, 50); observer.vision = {active: true};
+  const check = expected => {engine.prepareChanged([observer, target], target);
+    const origin = engine.peekGeometry(observer).origins[0], point = engine.peekGeometry(target).points.find(p => p.central);
+    assert.equal(engine.nativeLOS({...origin, object: observer}, target, point), expected);};
+  check(false); target.movementAnimationPromise = Promise.resolve(); target.center.x = 100; check(true);
+  target.center.x = 250; check(false);
+  target.center.x = 100; check(true); target.document.level = 'upper'; engine.prepareChanged([observer, target], target);
+  assert.equal(engine.native.size, 0, 'changing levels removes a previously visible pair');
+  target.document.level = undefined; check(true); engine.prepareChanged([observer]);
+  assert.equal(engine.native.size, 0, 'deleted targets do not leave stale native entries');
 });
 
 test('native scene levels remain separated and reversed wall bounds fail closed', () => {

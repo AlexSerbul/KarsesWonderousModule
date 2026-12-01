@@ -1,6 +1,6 @@
-# Optional 3D geometry — 1.3.0
+# Optional 3D geometry — 1.3.1
 
-Available in the 1.3.0 release through the existing stable manifest. 2D remains the default. Keep a test-world backup and reload every client after switching builds/modes. Start live acceptance in a test scene before enabling 3D in an active session.
+Available in the 1.3.1 release through the existing stable manifest. 2D remains the default. Keep a test-world backup and reload every client after switching builds/modes. Start live acceptance in a test scene before enabling 3D in an active session.
 
 ## Settings and dimensions
 
@@ -17,7 +17,7 @@ GM Token Configuration and Prototype Token Configuration expose width, length, h
 | Huge | 15 × 15 × 15 ft |
 | Gargantuan | At least 20 × 20 ft footprint; 20 ft height |
 
-A larger Gargantuan native footprint expands the default horizontal dimensions; GM overrides can increase any dimension, including height. Feet are PF2e scene units; other measurement units are not converted. Footprints are axis-aligned and ignore artwork rotation/texture scaling. Committed document positions, rather than animated sprite positions, determine geometry.
+A larger Gargantuan native footprint expands the default horizontal dimensions; GM overrides can increase any dimension, including height. Feet are PF2e scene units; other measurement units are not converted. Footprints are axis-aligned and ignore artwork rotation/texture scaling. Native Token document geometry determines positions. Foundry v14 updates those values along the animated path, so vision follows its animation positions; the module does not independently interpolate the artwork. Source coordinates use Foundry’s integer rounding and actual native center wall offset.
 
 Five vision origins are the horizontal center and four slightly inset corners at base token elevation + 90% of height (or the chosen eye percentage). Origins on/across a blocking wall are rejected using bidirectional sight and physical checks at eye elevation. Native center-source terrain rendering remains native; corner sources are native sources at the configured eye elevation.
 
@@ -60,9 +60,9 @@ Full 3D percentage cover runs only when attack cover is requested. Ordinary/even
 - Previously visible points are prioritized, followed by central and nearby 3D samples. Priority affects work order, not weights or outcomes.
 - Cover retains a lower/upper bound on the best-origin visible percentage. It can stop when every category band intersecting that interval has the same category, including with nonmonotonic GM settings. An early stop reports the interval, with exact percentage/count left null; it never presents an unmeasured percentage as exact.
 - Optional hierarchy proves empty swept regions clear only when no native surface can intervene. It proves blocked regions only when the same normal two-way rectangular wall blocks every corner of the enclosing region. Ambiguous regions subdivide; remaining ambiguity uses individual rays. Limited/proximity/directional walls are not guessed into whole-region proofs.
-- Ordinary boolean sight stops once a visible point is found. Preparing native lighting-compatible body tests may need all point/source LOS entries so that a geometrically visible but unlit point cannot hide a different lit point. This preparation is event-time work, not frame-time raycasting.
+- Ordinary boolean sight stops once a visible point is found. Preparing native lighting-compatible body tests may need all point/source LOS entries so that a geometrically visible but unlit point cannot hide a different lit point. This preparation runs on native source/position events, including animation updates; detection/render queries themselves cast no rays.
 - Geometry persists until its token/dimensions/grid signature changes. Collision and native-inclusion caches are bounded at 20,000 entries each; adaptive pair preferences are bounded at 1,000 pairs. Unchanged rays survive movement-only updates. Wall/environment changes invalidate collision context; stale native entries fail closed until rebuilt.
-- Simultaneous changes are coalesced. Preparation waits for completed/replaced movement animations and cancels on scene teardown. Sources do not cast corner-safety rays during animation or rendering; they consume prepared safe origins. Unrelated Stealth flag writes/HP changes do not rebuild 3D geometry.
+- Simultaneous document changes are coalesced. Native source/position animation events prepare current 3D safe origins and LOS for affected observer-target pairs; unchanged pairs retain their results. Corner sources stay active, and 3D does not switch to horizontal LOS during movement. Wall candidates are gathered once per safety region or body pair and reused across its rays. Detection/render queries do no new geometry queries. Unrelated Stealth flag writes/HP changes do not rebuild 3D geometry.
 
 The existing GM debugger now collects 3d-attack-cover, 3d-vision and 3d-native-preparation profiles, including elevations, weighted/raw/unique counts, raycasts, subdivisions, classified samples, interval stops, collision cache hits/misses and timings. The overlay is a 2D projection of samples/rays; export retains elevations. Debugging remains off by default.
 
@@ -82,5 +82,11 @@ Automated tests compare duplicate/weighted sampling, 800 randomized interval/ada
 4. Test transparent, proximity and one-way windows, limited walls, exact wall contacts and sealed diagonal corners. Verify sight respects light, cones, invisibility and native Hidden filters.
 5. Exercise partial/off-grid footprints and a 2×2-column body. Debug output should show 36 logical points and 22 unique points for an aligned 2×2 body.
 6. Enable/disable hierarchy. Categories must agree; debug intervals may differ. Try customized category mappings and percentage boundaries.
-7. Move several tokens together and edit walls/doors/regions. Verify preparation waits for animation completion, does no raycasting while rendering/dragging, and does not create new cover rolls during movement.
+7. Move several tokens together and edit walls/doors/regions. Verify 3D vision follows the animation, normal visible tokens retain normal rendering, detection/render reads cast no rays, and movement does not create new cover rolls.
 8. Check fog, roofs, Seek/Search, per-observer Stealth, flat checks and Mirror Image. Then switch back to 2D and reload to check fallback behavior. GM adjudicates vertically unusual Hide/Sneak eligibility until that separate path is upgraded.
+
+## 1.3.1 animated-vision benchmark
+
+Run npm run benchmark:3d-motion. It compares 24 fractional-position movement steps with 2 active vision observers, 8 targets and 18 finite-height walls, using the median of three runs. Every observer-target sample visibility set must match the full-scene/per-ray-query reference. One measured run took 132 ms for the reference and 45 ms for affected-pair/batched-query preparation across all 24 steps. Spatial queries fell from 16,620 to 156; both performed 16,176 uncached rays. This is an algorithm comparison, not a measurement of the old build's browser FPS. The report is saved under ignored dist/geometry-3d-motion-benchmark.json.
+
+Current animated preparation deliberately replaces the earlier end-of-movement-only policy: staying in 3D during motion requires work when the position changes. Expensive percentage cover remains attack-only. Native source/fog rendering is retained; this is not volumetric terrain rendering.

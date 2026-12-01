@@ -131,6 +131,7 @@ export function install({Base, enabled, backend, clone, report, generation = 14,
         data = {...data, elevation: sample.origins[0].elevation};
       }
       const result = super.initialize(data, options);
+      if (threeDEnabled() && this.object?.document && !this.object.isPreview) geometry3D.alignSource(this.object, this);
       this.syncCorners();
       return result;
     }
@@ -166,9 +167,6 @@ export function install({Base, enabled, backend, clone, report, generation = 14,
           return;
         }
         this._mpvChildren ??= [];
-        if (threeDEnabled() && (token.isDragged || token.movementAnimationPromise)) {
-          this.clearCorners(); return;
-        }
         const windowPolicy = !!singleWindowCone();
         if (this._mpvWindowPolicy !== windowPolicy) {this.clearCorners(); this._mpvWindowPolicy = windowPolicy;}
         const physical = globalThis.CONFIG?.Canvas?.polygonBackends?.move;
@@ -436,6 +434,10 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   proto.initializeVisionSource = function (...args) {
     const result = original.apply(this, args);
     if (this.vision instanceof MultiPoint) this.vision.syncCorners();
+    if (threeDEnabled() && canvas.ready && canvas.scene) {
+      const tokens = Array.from(canvas.scene.tokens).filter(t => t.actor?.isOfType?.("creature") && t.object && !t.object.isPreview);
+      geometry3D.prepareChanged(tokens, this);
+    }
     return result;
   };
   installCornerOcclusion({enabled: () => game.settings.get(ID, key),

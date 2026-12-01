@@ -1,8 +1,14 @@
-# Karses Wonderful Module 1.3.0
+# Karses Wonderful Module 1.3.1
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.3.0](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.3.0)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.3.0/multi-point-token-vision-1.3.0.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.3.1](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.3.1)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.3.1/multi-point-token-vision-1.3.1.zip) · [Changelog](CHANGELOG.md)
+
+## Hotfix 1.3.1 — normal rendering and animated 3D sight
+
+Fixed fractional/off-grid source positions and native center wall offsets failing to match the 3D cache, which could leave normally visible tokens rendered with the native Hidden outline. Five corner/center sources now remain active during movement. 3D stays in use throughout movement: native animation/source events update only affected pairs, batched wall queries replace per-ray queries, and unchanged pairs reuse their cache. No automatic switch to 2D and no cover calculation during movement. 2D remains selectable and remains the default.
+
+**400 tests pass.** Reload every client. In 3D, compare stationary normal/invisible/Hidden targets, move observers and targets through walls/corners, and test fractional positions and low-wall elevations. Actual Hidden/Undetected states still apply; this fix does not erase valid Stealth or GM overrides. Live GPU/third-party acceptance remains pending.
 
 ## Update 1.3.0 — optional 3D vision and cover
 

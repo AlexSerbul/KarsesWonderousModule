@@ -548,7 +548,7 @@ test('3D sources use eye height and cached wall-safe corners; animation updates 
     assert.equal(source.elevation, 19); assert.equal(source._mpvChildren.length, 4);
     assert.ok(source._mpvChildren.every(child => child.elevation === 19));
     const rays = geometry3D.stats.rays; token.movementAnimationPromise = Promise.resolve();
-    source.syncCorners(); assert.equal(source._mpvChildren.length, 0); assert.equal(geometry3D.stats.rays, rays);
+    source.syncCorners(); assert.equal(source._mpvChildren.length, 4); assert.equal(geometry3D.stats.rays, rays);
     token.movementAnimationPromise = null; source.syncCorners();
     assert.equal(source._mpvChildren.length, 4); assert.equal(geometry3D.stats.rays, rays);
     const config = targetVisionTests({tests: [{point: {x: 0, y: 0, elevation: 0}, los: new Map()}]}, token);

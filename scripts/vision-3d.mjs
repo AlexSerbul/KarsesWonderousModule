@@ -35,6 +35,9 @@ export class Geometry3DSystem {
     if (!square && !c.grid.isGridless) throw Error('3D geometry currently supports square and gridless scenes');
     const gridOrigin = c.grid.getTopLeftPoint?.({i: 0, j: 0});
     const sample = sampleCreature3D(dimensions3D(token, this.scale(), c.grid.size), {size: square ? c.grid.size : this.scale() * 5, x: gridOrigin?.x ?? c.dimensions?.sceneX ?? 0, y: gridOrigin?.y ?? c.dimensions?.sceneY ?? 0});
+    // Foundry PointSource._initialize rounds x/y, including for off-grid tokens.
+    // Safety rays and native cache keys must use the same actual source positions.
+    sample.origins = sample.origins.map(p => ({...p, x: Math.round(p.x), y: Math.round(p.y)}));
     this.geometry.set(key(token), {signature: sig, sample}); return sample;
   }
   peekGeometry(token) {return this.geometry.get(key(token))?.sample;}
@@ -69,14 +72,14 @@ export class Geometry3DSystem {
     if (![0, 10, 20].includes(d[type] ?? 20)) throw Error('Native proximity/window inclusion API unavailable');
     return true;
   }
-  blocked(a, b, observer, profile = null, type = 'sight') {
+  blocked(a, b, observer, profile = null, type = 'sight', candidates = null) {
     const d = doc(observer), cacheKey = [d.parent?.id, d.level?.id ?? d.level, this.wallEpoch, type, externalRadius(observer), pointKey3D(a), pointKey3D(b)].join('|');
     if (this.rays.has(cacheKey)) {this.stats.hits++; cacheSample('3d-rays', true); return profileRay(profile, a, b, this.rays.get(cacheKey), '3d');}
     cacheSample('3d-rays', false); this.stats.rays++;
     const c = this.canvasOf(), nativeLevel = sourceOf(observer)?.level ?? d.level ?? c.level;
     let blocked = typeof c.scene?.testSurfaceCollision === 'function' && !!c.scene.testSurfaceCollision(a, b, {type, mode: 'any', level: nativeLevel});
     const limited = new Set();
-    for (const wall of blocked ? [] : this.query(a, [b])) {
+    for (const wall of blocked ? [] : candidates ?? this.query(a, [b])) {
       const t = wallIntersection3D(a, b, wall); if (t === null || !this.applies(wall, a, observer, type)) continue;
       if (wall.document[type] === (globalThis.CONST?.WALL_SENSE_TYPES?.LIMITED ?? 10)) {limited.add(t.toFixed(9)); if (limited.size < 2) continue;}
       blocked = true; break;
@@ -87,16 +90,26 @@ export class Geometry3DSystem {
   safeOrigins(sample, observer) {
     if (sample.safeEpoch === this.wallEpoch) return sample.safe;
     const center = sample.origins[0];
+    const probes = sample.origins.flatMap(p => [{...p, x: p.x - 2, y: p.y - 2}, {...p, x: p.x + 2, y: p.y + 2}]);
+    const candidates = this.query(center, probes);
+    const blocked = (a, b, type = 'sight') => this.blocked(a, b, observer, null, type, candidates);
     // A small bidirectional probe prevents origins on walls and relocation across walls.
     const safe = p => [[1, 0], [0, 1], [1, 1], [1, -1]].every(([dx, dy]) => {
       const a = {...p, x: p.x - dx, y: p.y - dy}, b = {...p, x: p.x + dx, y: p.y + dy};
-      return !this.blocked(a, b, observer) && !this.blocked(b, a, observer) && !this.blocked(a, b, observer, null, 'move') && !this.blocked(b, a, observer, null, 'move');
+      return !blocked(a, b) && !blocked(b, a) && !blocked(a, b, 'move') && !blocked(b, a, 'move');
     });
-    sample.safe = !safe(center) ? [] : sample.origins.filter(p => safe(p) && !this.blocked(center, p, observer) && !this.blocked(p, center, observer) && !this.blocked(center, p, observer, null, 'move') && !this.blocked(p, center, observer, null, 'move'));
+    sample.safe = !safe(center) ? [] : sample.origins.filter(p => safe(p) && !blocked(center, p) && !blocked(p, center) && !blocked(center, p, 'move') && !blocked(p, center, 'move'));
     sample.safeEpoch = this.wallEpoch;
     return sample.safe;
   }
   cachedSafeOrigins(token) {const sample = this.peekGeometry(token); return sample?.safeEpoch === this.wallEpoch ? sample.safe : [];}
+  alignSource(token, source) {
+    const sample = this.prepareGeometry(token), center = sample.origins[0];
+    if (Number.isFinite(source?.x) && Number.isFinite(source?.y) && (center.x !== source.x || center.y !== source.y)) {
+      sample.origins[0] = {...center, x: source.x, y: source.y}; delete sample.safeEpoch;
+    }
+    this.safeOrigins(sample, token); return sample;
+  }
   classifier(observer) {
     return (origin, points) => {
       const walls = this.query(origin, points);
@@ -135,19 +148,40 @@ export class Geometry3DSystem {
   }
   prepareNative(observer, targets) {
     const profile = beginProfile('3d-native-preparation');
-    const a = this.prepareGeometry(observer), origins = this.safeOrigins(a, observer);
+    let prepared = 0;
+    const a = this.alignSource(observer, sourceOf(observer)), origins = this.safeOrigins(a, observer);
+    const originKey = origins.map(pointKey3D).join('|');
     for (const target of targets) {
-      if (key(target) === key(observer) || !sameLevel(observer, target)) continue;
-      const t = this.prepareGeometry(target), hits = new Set();
-      for (const origin of origins) for (const p of t.points) if (!this.blocked(origin, p, observer, profile)) hits.add(pointKey3D(origin) + '|' + pointKey3D(p));
-      this.native.set(key(observer) + '|' + key(target), {hits, epoch: this.epoch});
+      if (key(target) === key(observer) || !sameLevel(observer, target)) {this.native.delete(key(observer) + '|' + key(target)); continue;}
+      const t = this.prepareGeometry(target), pair = key(observer) + '|' + key(target), previous = this.native.get(pair);
+      if (previous?.epoch === this.epoch && previous.targetSample === t && previous.originKey === originKey) continue;
+      const hits = new Set(), candidates = origins.length ? this.query(origins[0], [...origins, ...t.points]) : [];
+      for (const origin of origins) for (const p of t.points) if (!this.blocked(origin, p, observer, profile, 'sight', candidates)) hits.add(pointKey3D(origin) + '|' + pointKey3D(p));
+      this.native.set(pair, {hits, epoch: this.epoch, targetSample: t, originKey});
+      prepared++;
     }
-    if (profile) profile.points = a.origins; finishProfile(profile, {targets: targets.length, ...this.stats});
+    if (profile) profile.points = a.origins; finishProfile(profile, {targets: targets.length, preparedPairs: prepared, ...this.stats});
+    return prepared;
   }
   nativeLOS(source, target, point) {
+    if (!sameLevel(source.object, target)) return false;
     const entry = this.native.get(key(source.object) + '|' + key(target));
     if (!entry || entry.epoch !== this.epoch) return false;
     return entry.hits.has(pointKey3D({x: source.x, y: source.y, elevation: source.elevation}) + '|' + pointKey3D(point));
+  }
+  prepareChanged(tokens, changed = null) {
+    let prepared = 0;
+    if (!changed) {
+      const active = new Set(tokens.map(key));
+      for (const pair of this.native.keys()) if (pair.split('|').some(id => !active.has(id))) this.native.delete(pair);
+    }
+    const list = changed ? tokens.filter(t => key(t) === key(changed)) : tokens;
+    for (const token of list) if (sourceOf(token)?.active) {
+      this.alignSource(token, sourceOf(token)); sourceOf(token).syncCorners?.();
+    }
+    for (const observer of tokens) if (sourceOf(observer)?.active)
+      prepared += this.prepareNative(observer, changed && key(observer) !== key(changed) ? list : tokens);
+    return prepared;
   }
 }
 export const geometry3D = new Geometry3DSystem();
@@ -155,7 +189,7 @@ export function installGeometry3D() {
   let scheduled = false, dirtyWalls = false, epoch = 0, requests = 0;
   const schedule = (walls = false) => {
     if (!threeDEnabled() || !globalThis.canvas?.ready) return;
-    requests++; geometry3D.native.clear();
+    requests++;
     if (walls && !dirtyWalls) geometry3D.invalidate({walls: true});
     dirtyWalls ||= walls;
     if (scheduled) return; scheduled = true; const runEpoch = epoch;
@@ -163,19 +197,9 @@ export function installGeometry3D() {
       const request = requests;
       try {
         const c = canvas, scene = c.scene, tokens = Array.from(scene.tokens).filter(t => t.actor?.isOfType?.('creature') && t.object && !t.object.isPreview);
-        await Promise.all(tokens.map(async t => {
-          let animation;
-          do {
-            animation = t.object.movementAnimationPromise; try {await animation;} catch {}
-            while (t.object.isDragged && runEpoch === epoch && threeDEnabled()) await new Promise(resolve => setTimeout(resolve, 16));
-          }
-          while (t.object.movementAnimationPromise && t.object.movementAnimationPromise !== animation);
-        }));
         if (runEpoch !== epoch || !threeDEnabled() || canvas.scene !== scene) return;
-        geometry3D.invalidate(); dirtyWalls = false; geometry3D.stats.batches++;
-        for (const token of tokens) geometry3D.safeOrigins(geometry3D.prepareGeometry(token), token);
-        for (const token of tokens) if (token.object.vision?.active) token.object.vision.syncCorners?.();
-        for (const token of tokens) if (token.object.vision?.active) geometry3D.prepareNative(token.object, tokens);
+        dirtyWalls = false; geometry3D.stats.batches++;
+        geometry3D.prepareChanged(tokens);
         c.perception.update({refreshVision: true});
       } catch (e) {console.warn(ID + ' | 3D geometry unavailable', e);}
       finally {if (runEpoch === epoch) {scheduled = false; if (request !== requests) schedule(dirtyWalls);}}
@@ -184,6 +208,13 @@ export function installGeometry3D() {
   Hooks.on('canvasTearDown', () => {epoch++; scheduled = false; geometry3D.clear();});
   Hooks.on('canvasReady', () => schedule(true));
   Hooks.on('initializeVisionSources', () => schedule());
+  // Foundry refreshes interpolated Token document data before this hook. Process
+  // only affected pairs, before detection consumes them; no ray work in _testLOS.
+  Hooks.on('refreshToken', (token, flags = {}) => {
+    if (!threeDEnabled() || !canvas.ready || token.isPreview || !flags.refreshPosition && !flags.refreshElevation) return;
+    const tokens = Array.from(canvas.scene.tokens).filter(t => t.actor?.isOfType?.('creature') && t.object && !t.object.isPreview);
+    if (geometry3D.prepareChanged(tokens, token)) canvas.perception.update({refreshVision: true});
+  });
   Hooks.on('updateToken', (_token, change) => {if (['x', 'y', 'elevation', 'width', 'height', 'level', 'sight'].some(k => Object.hasOwn(change, k))
     || change.flags?.[ID]?.dimensions3D || Object.keys(change).some(k => k.startsWith(`flags.${ID}.dimensions3D`))) schedule();});
   Hooks.on('createToken', () => schedule());
@@ -200,7 +231,8 @@ export function installGeometry3D() {
       if (!threeDEnabled() || !creature?.actor || !source.object?.actor) return original.call(this, source, config, target, test);
       if (this.walls === false) return original.call(this, source, config, target, test);
       const p = test.point;
-      if (!geometry3D.nativeLOS(source, creature, {x: p.x, y: p.y, elevation: p.elevation})) return false;
+      const visible = geometry3D.nativeLOS(source, creature, {x: p.x, y: p.y, elevation: p.elevation});
+      if (!visible) return false;
       return !this.angle || typeof this._testAngle !== 'function' || this._testAngle(source, config, target, test);
     };
   }

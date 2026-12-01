@@ -1,3 +1,11 @@
+# 1.3.1 — 2026-12-01
+
+- Match 3D ray origins to Foundry's integer-rounded source positions and actual native wall-offset center; prevent normal visual detection falling back to Hidden outlines because cache keys differ.
+- Keep corner sources during movement and prepare current animated 3D LOS from native source/position events. No movement-time horizontal LOS fallback; rendering reads cached 3D results.
+- Refresh only pairs involving changed tokens; reuse unchanged pairs. Gather wall candidates once per origin-safety region or observer-target body instead of once per ray, preserving exact wall intersection results.
+- Add fractional-position, native-center-offset, animated wall-crossing, affected-pair caching and strict 3D rendering regressions. 400 automated tests pass.
+- Add reproducible 3D motion benchmark with full visibility-set comparisons against a full-scene/per-ray-query reference; see GEOMETRY-3D.md. Native browser/GPU acceptance remains pending.
+
 # 1.3.0 — 2026-12-01
 
 - Added opt-in 3D token sight and attack cover. 2D remains the default, including the established Hide/Sneak cover eligibility and bonus path.
