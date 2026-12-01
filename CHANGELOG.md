@@ -1,3 +1,13 @@
+# 1.2.0 — 2026-12-01
+
+- Fixed Global Stealth Update restoring obsolete Hidden/Undetected states. Natural observation permanently invalidates that saved Stealth result for that observer; returning to cover requires a new action. Seek discovery remains per observer.
+- Separated calculated states from persistent GM overrides. Updates and relevant visibility/sense changes continue beneath overrides; clearing uses the current calculation immediately.
+- Replaced bulky chat reviews with a GM-only clickable label and detailed popup. Added individual/bulk correction and dismissal, resolved markers and revision guards. Corrections update underlying detection/Stealth records and are not overrides. Computable results remain automatic.
+- Added simultaneous detection causes and latest effective/calculated transitions with timestamps. Retained report-only behavior and migrated legacy records without deleting world data.
+- Added opt-in global updates after completed creature movement: active GM/current scene, animation-aware coalescing, no new rolls, excludes loot/hazards/previews and cancels on scene changes.
+- Added opt-in GM-only local debugging/profiling with bounded samples, cover rays/points, cache statistics, timings, overlay and export. Default off; inactive collection performs no timing/buffer work.
+- 343 automated tests pass. Synthetic cached scent benchmark retained identical wall-correct results with four area builds versus 400 repeated builds; no live-browser performance certification. See DETECTION.md for test procedure and limitations.
+
 # 1.1.7 — 2026-11-30
 
 - Fixed v14 visual Seek/Search polygon creation by retaining native Level objects rather than token level IDs. Verified the initializer requirement against the user's served Foundry code; added diagnostic logging and a matching regression fixture.

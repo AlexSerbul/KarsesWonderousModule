@@ -1,3 +1,5 @@
+import {calculatedState} from "./detection-records.mjs";
+import {beginProfile, finishProfile} from "./detection-debug.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
 import {visionObserves, prepareVisualSeek, seekAction, seekReach, inSeekArea, resolveSeek} from "./seek.mjs";
 import {chatReportHTML, nativeStealthDetails, bindObserverHover} from "./stealth-ui.mjs";
@@ -57,9 +59,21 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
       const calculated = result.status === "resolved" || Number.isInteger(result.degree) && result.proposedState != null;
       // An explicit Seek contests the stored state, including a GM's initial placement.
       // Passive scent movement still preserves manual overrides in scentDetection.
+      const preserveManual = recheck && target.getFlag?.(ID, "stealth")?.observers?.[seeker.id]?.manual;
+      if (preserveManual) result.reasons = [...(result.reasons ?? []), "GM override retained during saved Search update"];
       const apply = calculated && get("stealthApplyResults") !== false;
-      if (creature && apply && computed !== current) await applyState(target, seeker, computed);
-      rows.push({...result, state: apply ? computed : current, applied: apply, review: result.status === "review" || !apply, observer: target.id, uuid: target.uuid, name: target.name,
+      let pair;
+      if (creature && calculated) pair = await applyState(target, seeker, computed, {apply, review: result.status === "review",
+        reviewFingerprint: JSON.stringify([message.id, total, dc, issues, seeker.x, seeker.y, target.x, target.y, reach.reasons]),
+        causes: [
+          ...(target.actor.hasCondition?.("invisible") ? [{type: "invisibility"}] : []),
+          ...(!reach.visualLOS ? [{type: "geometry", visualReach: false}] : [{type: "visual-observation"}]),
+          ...(reach.hearing ? [{type: "sensory-limitation", sense: "hearing", acuity: "imprecise"}] : []),
+          ...(reach.senses ?? []).filter(sense => sense.inRange === true && sense.applicable !== false).map(sense =>
+            ({type: sense.acuity === "precise" ? "special-sense" : "sensory-limitation", sense: sense.type, acuity: sense.acuity, range: sense.range, distance: sense.distance}))
+        ]});
+      pair ??= target.getFlag?.(ID, "stealth")?.observers?.[seeker.id];
+      rows.push({...result, status: pair?.review === false ? "resolved" : result.status, state: stateOf(target, seeker), calculatedState: pair ? calculatedState(pair) : computed, pairRevision: pair?.revision ?? 0, applied: apply, review: (pair ? pair.review : result.status === "review") || !apply && !preserveManual, observer: target.id, uuid: target.uuid, name: target.name,
         previous, dc, dcLabel: "Stealth DC", total, senses: reach.senses, reasons: [...(result.reasons ?? []), ...reach.reasons]});
     }
     const data = {source: message.id, subject: seeker.uuid, actor: seeker.actor.uuid, scene: seeker.parent.id, action, rows, total: roll.total, area};
@@ -93,16 +107,53 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
       title: "Search", rollMode: "blindroll", messageMode: "blind"});
   }
   let updating = false;
-  async function updateScene() {
+  async function updateScene({notify = true} = {}) {
     if (!game.user.isGM || updating || !canvas.ready) return;
     updating = true;
+    const profile = beginProfile("global-stealth-update");
     try {
       await recheckScene();
       for (const token of canvas.scene.tokens) if (token.actor?.getFlag?.(ID, "searchRoll")?.active) await updateSearch(token);
       await refresh();
-      ui.notifications.info("Stealth system updated for this scene using saved checks. No new dice rolled.");
-    } finally {updating = false;}
+      if (notify) ui.notifications.info("Stealth system updated for this scene using saved checks. No new dice rolled.");
+    } finally {finishProfile(profile); updating = false;}
   }
+  let movementRevision = 0, movementEpoch = 0, movementTask = null;
+  const moved = new Set();
+  Hooks.on("canvasTearDown", () => {movementEpoch++; moved.clear(); movementTask = null;});
+  Hooks.on("updateToken", (token, change) => {
+    if (!authority() || !get("stealthEnabled") || !get("stealthUpdateOnMovement") || !canvas.ready
+      || token.parent?.id !== canvas.scene?.id || !token.actor?.isOfType?.("creature") || token.object?.isPreview
+      || !["x", "y", "elevation", "level"].some(key => Object.hasOwn(change, key))) return;
+    moved.add(token); movementRevision++;
+    if (movementTask) return movementTask;
+    const epoch = movementEpoch, sceneId = canvas.scene.id;
+    const currentScene = () => epoch === movementEpoch && canvas.ready && canvas.scene?.id === sceneId;
+    movementTask = (async () => {
+      let revision;
+      do {
+        await enqueue(async () => {
+        // Yield beyond the document update so native movement animation/drag completion can initialize.
+        await new Promise(resolve => setTimeout(resolve, 0));
+        if (!currentScene()) return;
+        while (moved.size) for (const document of [...moved]) {
+          const object = document.object;
+          let animation;
+          do {animation = object?.movementAnimationPromise; try {await animation;} catch { /* A replaced animation is checked below. */ }}
+          while (object?.movementAnimationPromise && animation !== object.movementAnimationPromise);
+          if (!currentScene()) return;
+          while (object?.isDragged && !object.destroyed && currentScene() && get("stealthUpdateOnMovement")) await new Promise(resolve => setTimeout(resolve, 16));
+          moved.delete(document);
+        }
+        if (!currentScene()) return;
+        revision = movementRevision;
+        if (authority() && canvas.ready && get("stealthEnabled") && get("stealthUpdateOnMovement"))
+          await updateScene({notify: false});
+        });
+      } while (currentScene() && revision !== movementRevision && get("stealthUpdateOnMovement"));
+    })().catch(error => console.error(ID + " | Movement stealth update", error)).finally(() => {if (epoch === movementEpoch) {movementTask = null; moved.clear();}});
+    return movementTask;
+  });
   Hooks.on("preCreateChatMessage", message => {
     if (get("seekEnabled") === false) return;
     const context = message.flags?.pf2e?.context;

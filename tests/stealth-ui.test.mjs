@@ -42,6 +42,7 @@ test("chat uses read-only Target/Result summaries with native-style degree and m
 });
 
 test("chat respects stored natural-die degrees and marks reviews/ineligible actions instead of inventing success", () => {
+  globalThis.game = {user: {isGM: true}};
   const html = chatReportHTML({name: "PC"}, "hide", 20, [
     {observer: "one", name: '<script>bad</script>', total: 19, dc: 20, degree: 2, state: "hidden"},
     {observer: "two", name: "Two", total: 30, dc: 20, state: "observed", status: "review"},
@@ -142,17 +143,28 @@ test("unnoticed supplies Undetected for native automations; observed removes onl
 });
 
 
-test("GM review cards retain the check total, DC, numeric degree, state, and range evidence", () => {
+test("GM review cards keep a compact clickable label with degree, DC and state", () => {
+  globalThis.game = {user: {isGM: true}};
   const html = chatReportHTML({name: "PC"}, "seek", 28, [{observer: "guard", name: "Guard", dcLabel: "Stealth DC", total: 28, dc: 20,
     degree: 2, state: "undetected", status: "review", reasons: ["Confirm surface"],
     senses: [{label: "tremorsense", acuity: "imprecise", distance: 20, range: 30, inRange: true}]}]);
-  for (const text of ["Check 28 vs DC 20", "Success", "margin +8", "GM review required", "Stealth DC 20", "tremorsense", "20 / 30", "in range"]) assert.ok(html.includes(text), text);
+  for (const text of ["Success", "by +8", "GM review required", "Stealth DC 20"]) assert.ok(html.includes(text), text);
 });
 
 
 test("applied advisory outcomes notify the GM without asking for approval or claiming the state was held", () => {
   const html = chatReportHTML({name: "PC"}, "sneak", 25, [{observer: "guard", name: "Guard", total: 25, dc: 20,
     degree: 2, state: "undetected", status: "review", applied: true, review: true, reasons: ["Confirm surface"]}]);
-  assert.ok(html.includes("Applied; GM attention suggested")); assert.ok(html.includes("undetected"));
-  assert.equal(html.includes("GM review required"), false);
+  assert.ok(html.includes("GM review required")); assert.ok(html.includes("undetected"));
+  assert.equal(html.includes("current state held"), false);
+});
+
+test("the compact review link is GM-only and exposes no bulky review details in chat", () => {
+  globalThis.game = {user: {isGM: false}};
+  const rows = [{observer: "one", name: "One", state: "hidden", status: "review", reasons: ["Private review evidence"], total: 25, dc: 20, degree: 2}];
+  const player = chatReportHTML({name: "PC"}, "hide", 25, rows);
+  assert.doesNotMatch(player, /GM review required|Private review evidence/);
+  game.user.isGM = true; const gm = chatReportHTML({name: "PC"}, "hide", 25, rows);
+  assert.match(gm, /<strong>GM review required<\/strong>/); assert.match(gm, /data-kwm-review="one"/);
+  assert.doesNotMatch(gm, /Private review evidence/);
 });

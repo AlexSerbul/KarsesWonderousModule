@@ -479,10 +479,12 @@ test("the token Stealth manager opens a live GM popup, saves overrides while ope
   assert.equal(detectionState(f.subject, f.first), "unnoticed");
   assert.equal(dialog.element.selects[0].value, "unnoticed");
   await dialog.element.update.events.click();
-  assert.equal(detectionState(f.subject, f.first), "hidden", "Update replaces the override with a fresh comparison of the existing roll");
+  assert.equal(detectionState(f.subject, f.first), "unnoticed", "Update preserves an active override");
+  assert.equal(f.subject.getFlag(ID, "stealth").observers[f.first.id].calculated.state, "hidden");
   await dialog.element.reveal.events.click();
   assert.equal(f.subject.getFlag(ID, "stealth").active, false);
-  assert.equal(dialog.element.selects[0].value, "observed");
+  assert.equal(dialog.element.selects[0].value, "unnoticed");
+  assert.equal(f.subject.getFlag(ID, "stealth").observers[f.first.id].calculated.state, "observed");
   const reopened = await game.modules.get(ID).api.manageDetection(f.subject);
   assert.equal(dialog.rendered, false); assert.equal(reopened.rendered, true);
   assert.equal(f.created.length, 1); await reopened.close();
@@ -820,16 +822,16 @@ test("GM-only scene control is registered for records/legacy arrays and cannot r
   assert.equal(f.newMessages.length, 0);
 });
 
-test("manual GM visibility rulings can resolve counteract review but expire when the status/sense context changes", async () => {
+test("GM overrides remain active across status changes while calculations remain separate", async () => {
   const f = fixture(); installStealth({calculateCover: () => ({})});
   await game.modules.get(ID).api.setDetection(f.subject, f.first, "observed");
   f.subject.actor.statuses = new Set(["invisible"]);
-  assert.equal(detectionState(f.subject, f.first), "hidden", "An old Observed override cannot defeat newly applied invisibility");
+  assert.equal(detectionState(f.subject, f.first), "observed", "An active override stays authoritative until disabled");
   await game.modules.get(ID).api.setDetection(f.subject, f.first, "observed");
   assert.equal(detectionState(f.subject, f.first), "observed", "A deliberate current GM counteract ruling applies");
   f.subject.actor.statuses.clear(); await f.hooks.get("updateActor")[0](f.subject.actor, {});
   f.subject.actor.statuses.add("invisible");
-  assert.equal(detectionState(f.subject, f.first), "hidden", "The old ruling does not resurrect on a later casting");
+  assert.equal(detectionState(f.subject, f.first), "observed", "Overrides are not implicitly removed by a status change");
 });
 
 for (const rank of [8, 9, 10]) test("Disappearance " + rank + " auto-applies a timed effect and tied Invisible condition", async () => {
@@ -855,7 +857,7 @@ test("scene refresh preserves a later Seek discovery instead of letting an old H
   assert.equal(detectionState(f.first, f.subject), "observed");
   await game.modules.get(ID).api.updateScene();
   assert.equal(detectionState(f.first, f.subject), "observed");
-  assert.equal(f.first.getFlag(ID, "stealth").observers[f.subject.id].source, "seek");
+  assert.equal(f.first.getFlag(ID, "stealth").observers[f.subject.id].discoveryState, "observed");
 });
 
 
@@ -948,7 +950,7 @@ test("advisory automatic mode still retains awareness when no DC exists to compu
 test("explicit Seek resolves ordinary sight, ignores empty native adjustments, and progresses each new check", async () => {
   const f = detectionFixture();
   f.subject.actor.system.perception = {details: "General perception notes", senses: []};
-  await f.first.setFlag(ID, "stealth", {active: true, observers: {[f.subject.id]: {state: "undetected", manual: true}}});
+  await f.first.setFlag(ID, "stealth", {active: true, observers: {[f.subject.id]: {state: "undetected", manual: false}}});
   installStealth({calculateCover: () => ({})});
   const critical = f.roll("seek", 28); critical.rolls[0].naturalResult = 20;
   critical.flags.pf2e.context.dosAdjustments = {success: [], failure: []};
@@ -1044,7 +1046,7 @@ test("clearing an override without a saved roll removes the manual state and ret
   await api.setDetection(f.subject, f.first, "undetected");
   await api.clearDetectionOverrides(f.subject, f.first.id);
   assert.equal(detectionState(f.subject, f.first), "observed");
-  assert.equal(f.subject.getFlag(ID, "stealth").observers[f.first.id], undefined);
+  assert.equal(f.subject.getFlag(ID, "stealth").observers[f.first.id].calculated.state, "observed");
 });
 
 test("Avoid Notice activity marker becomes the sole tracking effect, preserving speed rules and later combat state", async () => {
@@ -1060,4 +1062,136 @@ test("Avoid Notice activity marker becomes the sole tracking effect, preserving 
   await f.hooks.get("createCombatant")[0]({token: f.subject, parent: combat});
   assert.equal(f.subject.actor.itemTypes.effect.length, 1); assert.equal(marker.system.rules.length, 0);
   assert.equal(f.subject.getFlag(ID, "stealth").phase, "combat");
+});
+
+test("global update exposes stale Seek Hidden/Undetected before one state write and never restores them afterward", async () => {
+  const f = detectionFixture(); let cover = "standard";
+  installStealth({calculateCover: () => ({status: "calculated", coverType: cover})});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 35));
+  const api = game.modules.get(ID).api;
+  await api.setDetection(f.subject, f.first, "hidden", {manual: false, source: "seek"});
+  await api.setDetection(f.subject, f.second, "undetected", {manual: false, source: "seek"});
+  const writes = [], setFlag = f.subject.setFlag.bind(f.subject);
+  f.subject.setFlag = async (namespace, key, data) => {if (key === "stealth") writes.push(Object.values(data.observers).map(entry => entry.state)); return setFlag(namespace, key, data);};
+  cover = "none"; await api.updateScene();
+  assert.equal(detectionState(f.subject, f.first), "observed"); assert.equal(detectionState(f.subject, f.second), "observed");
+  assert.equal(writes.length, 1); assert.deepEqual(writes[0], ["observed", "observed"]);
+  await api.updateScene(); assert.ok(writes.every(states => states.every(state => state === "observed")));
+});
+test("global update revalidates Seek-only sessions, preserves manual overrides, and cannot resurrect ended stealth", async () => {
+  const f = detectionFixture(); installStealth({calculateCover: () => ({status: "calculated", coverType: "none"})});
+  const api = game.modules.get(ID).api;
+  await api.setDetection(f.subject, f.first, "hidden", {manual: false, source: "seek"});
+  await api.setDetection(f.subject, f.second, "undetected");
+  await api.updateScene();
+  assert.equal(detectionState(f.subject, f.first), "observed"); assert.equal(detectionState(f.subject, f.second), "undetected");
+  assert.equal(f.subject.getFlag(ID, "stealth").observers[f.second.id].manual, true);
+  await api.reveal(f.subject); await api.updateScene();
+  assert.equal(f.subject.getFlag(ID, "stealth").active, false);
+  assert.equal(f.subject.getFlag(ID, "stealth").observers[f.second.id].calculated.state, "observed");
+  await api.clearDetectionOverrides(f.subject); assert.equal(detectionState(f.subject, f.second), "observed");
+});
+test("movement scene updates wait for both animations, combine overlapping movement and never roll dice", async () => {
+  const f = detectionFixture(); let checks = 0;
+  installStealth({calculateCover: () => {checks++; return {status: "calculated", coverType: "standard"};}});
+  const message = f.rollMessage("hide", 35); await f.hooks.get("createChatMessage")[0](message);
+  checks = 0; f.settings.stealthUpdateOnMovement = true;
+  let finishFirst, finishSecond;
+  f.first.object.movementAnimationPromise = new Promise(resolve => {finishFirst = resolve;});
+  f.second.object.movementAnimationPromise = new Promise(resolve => {finishSecond = resolve;});
+  const hooks = f.hooks.get("updateToken");
+  const first = hooks.map(hook => hook(f.first, {x: 100})); const second = hooks.map(hook => hook(f.second, {y: 100}));
+  await new Promise(resolve => setTimeout(resolve, 5)); assert.equal(checks, 0);
+  finishFirst(); await new Promise(resolve => setTimeout(resolve, 0)); assert.equal(checks, 0);
+  finishSecond(); await Promise.all([...first, ...second]);
+  assert.equal(checks, 2, "one global assessment, two observers, no duplicate pass");
+  assert.equal(message.rolls[0].total, 35); assert.equal(f.newMessages.length, 0);
+});
+test("movement updates are opt-in, active-GM-only, creature-only and ignore previews/nonmovement changes", async () => {
+  const f = detectionFixture(); let checks = 0;
+  installStealth({calculateCover: () => {checks++; return {status: "calculated", coverType: "standard"};}});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 35)); checks = 0;
+  const move = async (token, change) => Promise.all(f.hooks.get("updateToken").map(hook => hook(token, change)));
+  await move(f.first, {x: 100}); assert.equal(checks, 0);
+  f.settings.stealthUpdateOnMovement = true;
+  for (const type of ["loot", "hazard"]) await move({parent: f.scene, actor: {type, isOfType: () => false}, object: {}}, {x: 100});
+  await move(f.first, {rotation: 90});
+  f.first.object.isPreview = true; await move(f.first, {x: 100}); f.first.object.isPreview = false;
+  game.user.isGM = false; await move(f.first, {x: 100}); assert.equal(checks, 0);
+});
+
+test("automatic global Search refresh cannot overwrite a manual detection override", async () => {
+  const f = detectionFixture(); installStealth({calculateCover: () => ({status: "calculated", coverType: "none"})});
+  const api = game.modules.get(ID).api;
+  await f.hooks.get("createChatMessage")[2](f.roll("search", 35));
+  await api.setDetection(f.first, f.subject, "hidden");
+  await api.updateScene();
+  assert.equal(detectionState(f.first, f.subject), "hidden");
+  assert.equal(f.first.getFlag(ID, "stealth").observers[f.subject.id].manual, true);
+});
+test("a movement-triggered global update is cancelled if the GM changes scene before animation completes", async () => {
+  const f = detectionFixture(); let checks = 0;
+  installStealth({calculateCover: () => {checks++; return {status: "calculated", coverType: "standard"};}});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 35)); checks = 0;
+  f.settings.stealthUpdateOnMovement = true;
+  let finish; f.first.object.movementAnimationPromise = new Promise(resolve => {finish = resolve;});
+  const pending = f.hooks.get("updateToken").map(hook => hook(f.first, {x: 100}));
+  await new Promise(resolve => setTimeout(resolve, 2));
+  for (const hook of f.hooks.get("canvasTearDown")) hook();
+  canvas.scene = {id: "another-scene", tokens: []}; finish();
+  await Promise.all(pending); assert.equal(checks, 0);
+});
+
+test("exposure invalidates an old stealth roll per observer; returning to cover cannot restore it", async () => {
+  const f = detectionFixture(); let firstCover = "standard";
+  installStealth({calculateCover: observer => ({status: "calculated", coverType: observer.document.id === f.first.id ? firstCover : "standard"})});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 35)); const api = game.modules.get(ID).api;
+  firstCover = "none"; await api.updateScene();
+  assert.equal(detectionState(f.subject, f.first), "observed"); assert.equal(detectionState(f.subject, f.second), "hidden");
+  assert.equal(f.subject.getFlag(ID, "stealth").observers[f.first.id].stealth.valid, false);
+  firstCover = "standard"; await api.updateScene(); await api.updateDetection(f.subject);
+  assert.equal(detectionState(f.subject, f.first), "observed"); assert.equal(detectionState(f.subject, f.second), "hidden");
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 35));
+  assert.equal(detectionState(f.subject, f.first), "hidden", "a new valid action establishes stealth again");
+});
+test("an override masks a live calculated state and clearing it applies that calculation without rerolling", async () => {
+  const f = detectionFixture(); let cover = "standard", traces = 0;
+  installStealth({calculateCover: () => {traces++; return {status: "calculated", coverType: cover};}});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 35)); const api = game.modules.get(ID).api;
+  await api.setDetection(f.subject, f.first, "undetected"); cover = "none"; await api.updateScene();
+  const entry = f.subject.getFlag(ID, "stealth").observers[f.first.id];
+  assert.equal(entry.calculated.state, "observed"); assert.equal(entry.override.state, "undetected");
+  const before = traces; await api.clearDetectionOverrides(f.subject, f.first.id);
+  assert.equal(traces, before); assert.equal(detectionState(f.subject, f.first), "observed");
+});
+test("authoritative GM corrections survive valid cover but cannot resurrect after exposure, and stale revisions are rejected", async () => {
+  const f = detectionFixture(); let cover = "standard";
+  installStealth({calculateCover: () => ({status: "calculated", coverType: cover})});
+  await f.hooks.get("createChatMessage")[0](f.rollMessage("hide", 35)); const api = game.modules.get(ID).api;
+  const initial = f.subject.getFlag(ID, "stealth").observers[f.first.id].revision;
+  await api.correctDetection(f.subject, f.first, "undetected", initial);
+  assert.equal((await api.correctDetection(f.subject, f.first, "observed", initial)).stale, true);
+  await api.updateScene(); assert.equal(detectionState(f.subject, f.first), "undetected");
+  assert.equal(f.subject.getFlag(ID, "stealth").observers[f.first.id].manual, false);
+  cover = "none"; await api.updateScene(); cover = "standard"; await api.updateScene();
+  assert.equal(detectionState(f.subject, f.first), "observed");
+});
+
+test("visibility changes update calculations beneath an override without waiting for Global Update", async () => {
+  const f = detectionFixture(); let traces = 0;
+  installStealth({calculateCover: () => {traces++; return {status: 'calculated', coverType: 'none'};}});
+  const api = game.modules.get(ID).api;
+  await api.setDetection(f.subject, f.first, 'observed', {manual: false, source: 'seek'});
+  await api.setDetection(f.subject, f.first, 'undetected');
+  f.subject.actor.statuses = new Set(['invisible']);
+  await f.hooks.get('updateActor')[0](f.subject.actor, {});
+  assert.equal(f.subject.getFlag(ID, 'stealth').observers[f.first.id].calculated.state, 'hidden');
+  assert.equal(detectionState(f.subject, f.first), 'undetected');
+  f.subject.actor.statuses.clear(); await f.hooks.get('updateActor')[0](f.subject.actor, {});
+  assert.equal(f.subject.getFlag(ID, 'stealth').observers[f.first.id].calculated.state, 'observed');
+  const before = traces;
+  await f.hooks.get('updateActor')[0](f.subject.actor, {'system.attributes.hp.value': 5});
+  assert.equal(traces, before, 'unrelated actor changes do not run geometry');
+  await api.clearDetectionOverrides(f.subject, f.first.id);
+  assert.equal(detectionState(f.subject, f.first), 'observed');
 });

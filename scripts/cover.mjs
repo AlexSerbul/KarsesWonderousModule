@@ -1,3 +1,4 @@
+import {beginProfile, finishProfile, profileRay} from "./detection-debug.mjs";
 import {applyTakeCover, attackIsRanged} from "./take-cover.mjs";
 import {MODULE_ID as ID, COVER_TYPES, DEFAULT_COVER_RULES, coverRule} from "./settings.mjs";
 
@@ -92,19 +93,22 @@ export function measureCover(attacker, target, {generation, backend, levels, lev
   if (generation === 14 && attacker.document.level !== target.document.level) {
     return {status: "unavailable", reason: "Cross-level cover is not supported"};
   }
+  const profile = beginProfile("cover", {attacker: attacker.document?.id, target: target.document?.id});
   const a = tokenPoints(attacker), t = tokenPoints(target);
+  if (profile) profile.points = [a.center, ...a.corners, t.center, ...t.corners];
   const blocked = coverCollision({attacker, target, generation, backend, levels, level});
   // Origin relocation remains at attacker height, using attacker as both endpoints' token context.
-  const relocation = coverCollision({attacker, target: attacker, generation, backend, levels, level});
+  const relocate = coverCollision({attacker, target: attacker, generation, backend, levels, level});
+  const relocation = profile ? (from, to) => profileRay(profile, from, to, relocate(from, to), "origin-safety") : relocate;
   const origins = a.corners.filter(corner => wallSafeCorner(a.center, corner, relocation));
   const targetPoints = [t.center, ...t.corners];
-  const trace = (origin, point) => blocked(origin, targetRayEnd(origin, point));
+  const trace = (origin, point) => {const end = targetRayEnd(origin, point); return profileRay(profile, origin, end, blocked(origin, end));};
   const baseline = evaluateCover(origins, targetPoints, trace, rules);
-  if (mode !== "relaxed") return {...baseline, calculationMode: "strict"};
+  if (mode !== "relaxed") {finishProfile(profile, baseline); return {...baseline, calculationMode: "strict"};}
   const margin = relaxedMargin(attacker, target, gridSize);
   let best = {...baseline, calculationMode: "relaxed", marginPixels: margin,
     strictVisible: baseline.visible ?? null, sampleOffset: {x: 0, y: 0}};
-  if (best.visible === 5) return best;
+  if (best.visible === 5) {finishProfile(profile, best); return best;}
   // One consistent translation per trial, shared by all five target points.
   // Each trial still chooses ONE attacker corner; never union rays from different trials.
   for (const [sx, sy] of [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
@@ -120,6 +124,7 @@ export function measureCover(attacker, target, {generation, backend, levels, lev
       if (best.visible === 5) break;
     }
   }
+  finishProfile(profile, best);
   return best;
 }
 

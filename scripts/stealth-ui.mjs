@@ -16,19 +16,13 @@ export function chatReportHTML(subject, action, _total, rows, {heading = true} =
     const delta = Number.isFinite(row.total) && Number.isFinite(row.dc) ? row.total - row.dc : null;
     const reason = (row.reasons?.length ? row.reasons : [row.reason]).filter(Boolean).join("; ");
     let result = escapeHTML(state[0].toUpperCase() + state.slice(1));
-    if (review) {
-      const check = Number.isFinite(row.total) ? "Check " + row.total + (Number.isFinite(row.dc) ? " vs DC " + row.dc : "") : "Check result unavailable";
-      const outcome = hasDegree ? '<span class="kwm-result ' + classes[row.degree] + '">' + labels[row.degree] + '</span>' : "";
-      result = check + (outcome ? " — " + outcome : "") + (delta === null ? "" : " (margin " + (delta >= 0 ? "+" : "") + delta + ")")
-        + (row.applied ? " — Applied; GM attention suggested; state: " : " — GM review required; current state: ") + escapeHTML(state);
-    }
-    else if (hasDegree) result = `<span class="kwm-result ${classes[row.degree]}">${labels[row.degree]}</span>${delta === null ? "" : ` by ${delta >= 0 ? "+" : ""}${delta}`} — ${escapeHTML(state)}`;
+    if (hasDegree) result = `<span class="kwm-result ${classes[row.degree]}">${labels[row.degree]}</span>${delta === null ? "" : ` by ${delta >= 0 ? "+" : ""}${delta}`} — ${escapeHTML(state)}`;
     else if (row.reason) result += " (ineligible)";
     return `<div class="kwm-creature-result">
       <div class="target-dc">Target: <a class="kwm-observer-name" tabindex="0" data-kwm-token="${escapeHTML(row.observer)}"${row.uuid ? ` data-kwm-uuid="${escapeHTML(row.uuid)}"` : ""} title="Hover to highlight this token on the scene">${escapeHTML(row.name)}</a>${Number.isFinite(row.dc) ? ` <span class="dc">(${escapeHTML(row.dcLabel ?? "Perception DC")} ${row.dc})</span>` : ""}</div>
-      <div class="degree-of-success" title="${escapeHTML(reason)}">Result: ${result}</div>
-      ${review && reason ? `<div class="kwm-review-reason">GM attention: ${escapeHTML(reason)}</div>` : ""}
-      ${row.senses?.length ? `<div class="kwm-sense-summary" title="${escapeHTML(reason)}">Senses: ${row.senses.map(sense => escapeHTML(sense.label) + " (" + escapeHTML(sense.acuity ?? "unknown") + "; " + (Number.isFinite(sense.distance) ? escapeHTML(sense.distance) : "?") + " / " + (sense.unlimited ? "∞" : Number.isFinite(sense.range) ? escapeHTML(sense.range) : "?") + "; " + (sense.suppressedBy ? "blocked by " + escapeHTML(sense.suppressedBy) : sense.applicable === false ? "not applicable" : sense.inRange === false ? "out of range" : sense.inRange === true ? "in range" : "range unknown") + ")").join(", ")}</div>` : ""}
+      <div class="degree-of-success">Result: ${result}</div>
+      ${review && globalThis.game?.user?.isGM ? `<button type="button" class="kwm-review-link" data-kwm-review="${escapeHTML(row.observer)}"><strong>GM review required</strong></button>` : ""}
+
     </div>`;
   }).join("")}</section>`;
 }
@@ -62,13 +56,14 @@ export function reportHTML(subject, action, total, rows) {
       const reasons = (row.reasons ?? [row.reason]).filter(Boolean).join("; ");
       return `<article class="kwm-observer${row.gmOverride ? " kwm-gm-override" : ""}">
         <div class="kwm-observer-name-row"><a class="kwm-observer-name" tabindex="0" data-kwm-token="${escape(row.observer)}" title="Hover to highlight this token on the scene">${escape(row.name)}</a>${row.gmOverride ? ` <span class="kwm-gm-override-label">GM override</span><button type="button" class="kwm-clear-override" data-kwm-clear-override="${escape(row.observer)}" title="Clear this GM override and use automatic detection">Clear override</button>` : ""}</div>
-        <div class="kwm-observer-check" title="${escape(reasons)}">Result <strong>${escape(row.total)}</strong> vs DC <strong>${escape(row.dc)}</strong>${row.cover == null ? "" : ` · ${escape(row.cover)}${row.coverBonus ? ` (+${row.coverBonus})` : ""}`}</div>
+        <div class="kwm-observer-check" title="${escape(reasons)}">Result <strong>${escape(row.total)}</strong> vs DC <strong>${escape(row.dc)}</strong>${row.calculatedState ? ` · Calculated: ${escape(row.calculatedState)}` : ""}${row.cover == null ? "" : ` · ${escape(row.cover)}${row.coverBonus ? ` (+${row.coverBonus})` : ""}`}</div>
         <div class="kwm-observer-state"><select aria-label="Detection state for ${escape(row.name)}" data-kwm-observer="${escape(row.observer)}">${DETECTION_STATES.map(state => `<option value="${state}"${row.state === state ? " selected" : ""}>${state}</option>`).join("")}</select></div>
         ${row.managementSenses?.length ? `<div class="kwm-management-senses">Special senses: ${row.managementSenses.map(sense => escape(sense.label ?? sense.type) + (sense.acuity ? " · " + escape(sense.acuity) : "") + (sense.unlimited ? " · ∞" : Number.isFinite(sense.range) ? " · " + escape(sense.range) + " ft" : "")).join("; ")}</div>` : ""}
         ${review ? `<div class="kwm-observer-review"><strong>${row.applied ? "Applied; GM attention suggested" : "GM review required"}</strong>${reasons ? `<div>${escape(reasons)}</div>` : ""}</div>` : ""}
       </article>`;
     }).join("")}</div>
     <p>Hover a name to identify its token. State changes apply immediately. Highlighted states are GM overrides.</p>
+    ${rows.some(row => row.review || row.status === "review") ? '<button type="button" data-kwm-review-current>Review current findings</button>' : ""}
     <button type="button" data-kwm-update>Update</button>
     ${rows.some(row => row.gmOverride) ? '<button type="button" data-kwm-clear-override="">Clear all GM overrides</button>' : ""}
     <button type="button" data-kwm-reveal>Reveal character</button></section>`;
@@ -89,11 +84,12 @@ export function bindObserverHover(root, subject) {
   });
 }
 
-export function bindDetectionControls(root, subject, {change, reveal, update, clearOverride}) {
+export function bindDetectionControls(root, subject, {change, reveal, update, clearOverride, review}) {
   bindObserverHover(root, subject);
   root.querySelectorAll("[data-kwm-observer]").forEach(select => select.addEventListener("change",
     () => change(select.dataset.kwmObserver, select.value)));
   root.querySelector("[data-kwm-reveal]")?.addEventListener("click", reveal);
+  if (review) root.querySelector("[data-kwm-review-current]")?.addEventListener("click", review);
   if (clearOverride) root.querySelectorAll("[data-kwm-clear-override]").forEach(button => button.addEventListener("click", () => clearOverride(button.dataset.kwmClearOverride)));
   if (update) root.querySelector("[data-kwm-update]")?.addEventListener("click", update);
 }

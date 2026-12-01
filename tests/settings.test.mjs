@@ -8,7 +8,7 @@ for (const isGM of [true, false]) {
   test(`${isGM ? "GM" : "player"}: every setting is world-scoped, restricted, and only shown to a GM`, () => {
     const entries = [];
     registerWorldSettings({register: (id, key, config) => entries.push({id, key, config})}, isGM, () => {});
-    assert.equal(entries.length, 32);
+    assert.equal(entries.length, 34);
     for (const entry of entries) {
       assert.equal(entry.id, "multi-point-token-vision");
       assert.equal(entry.config.scope, "world"); assert.equal(entry.config.restricted, true);
@@ -21,6 +21,8 @@ for (const isGM of [true, false]) {
     assert.equal(mode.default, "relaxed");
     assert.equal(entries.find(e => e.key === "seekMode").config.default, "relaxed");
     assert.equal(entries.find(e => e.key === "scentOnMovement").config.default, false);
+    assert.equal(entries.find(e => e.key === "stealthUpdateOnMovement").config.default, false);
+    assert.equal(entries.find(e => e.key === "detectionDebugEnabled").config.default, false);
     assert.equal(entries.find(e => e.key === "scentDoorMode").config.default, "block");
     assert.deepEqual(mode.choices, {strict: "Strict cover", relaxed: "Relaxed cover"});
     for (let count = 0; count <= 5; count++) {
@@ -60,7 +62,7 @@ test("settings grouping moves native rows once and preserves all form values and
   try {
     groupSettingsRows(root); groupSettingsRows(root);
     assert.equal(parent.children.length, 7); assert.equal(parent.children[0], other);
-    assert.equal(parent.children.slice(1).flatMap(section => section.children.slice(1)).length, 32);
+    assert.equal(parent.children.slice(1).flatMap(section => section.children.slice(1)).length, 34);
     for (const [key, row] of rows) assert.equal(row.value, key + "-saved");
   } finally {globalThis.document = oldDocument;}
 });

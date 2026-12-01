@@ -1,10 +1,20 @@
-# Karses Wonderful Module 1.1.7
+# Karses Wonderful Module 1.2.0
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.1.7](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.1.7)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.1.7/multi-point-token-vision-1.1.7.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.2.0](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.0)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.0/multi-point-token-vision-1.2.0.zip) · [Changelog](CHANGELOG.md)
 
-## Update 1.1.7
+## Update 1.2.0
+
+- **Discovery stays discovered:** becoming Observed invalidates the old Stealth result against that observer. Regaining cover cannot bring it back; a new valid Stealth action is required. Other observers retain their own results.
+- **Separate GM overrides:** automatic calculations continue beneath overrides. Clear override immediately uses the current calculation. Review corrections change the underlying record instead of creating a permanent override.
+- **Compact GM reviews:** the bold **GM review required** label opens details, individual/bulk corrections and dismissal controls. Computable results apply immediately. Revision checks prevent an old review changing newer results; completed reviews are marked resolved.
+- **Global Update fix:** calculate final states before writing/projecting native conditions, without restoring obsolete Hidden/Undetected afterward. Optional **Update scene stealth after creature movement** waits for completed movement/animations, combines overlapping moves and reuses saved checks. Loot/hazards/previews are excluded; default off.
+- **Detection debugging and profiling:** optional GM-only local report with simultaneous causes, effective/calculated transitions, cover rays, sample points, cache hit rates and timings. Default off. Enable under Stealth & Detection, reload, then use the bug tool in Token Controls.
+
+Update and reload all clients. See [detection behavior, testing and limitations](DETECTION.md). **343 automated tests pass**; live Foundry rendering and popup behavior still need in-world acceptance.
+
+### Previous update 1.1.7
 
 - **Actual v14 Seek/Search fix:** preserve the native polygon's Level object. The previous version overwrote it with a token level ID, causing native polygon construction to fail silently and leaving only 30-foot hearing. The polygon initializer on the user's server was inspected to confirm this API requirement. Geometry errors now log a diagnostic instead of being silently swallowed. New integration fixtures require the native Level object and verify that a 45-foot Hidden target becomes Observed on a successful visually capable check.
 - **Vision first, senses only when useful:** if vision permits Observed, return immediately without auditing senses or preparing scent/hearing target areas for that creature. If vision is Concealed or cannot observe it, try other senses; a valid precise sense can improve visual concealment. This is a sensory capability decision; the one Seek roll still determines whether awareness improves.

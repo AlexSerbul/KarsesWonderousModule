@@ -11,7 +11,7 @@ export const DEFAULT_COVER_RULES = Object.freeze(["blocked", "greater", "standar
 export const SETTINGS_CATEGORIES = Object.freeze([
   {label: "Vision", keys: ["visionEnabled"]},
   {label: "Cover", keys: ["coverEnabled", "coverMode", "applyCoverAC", "takeCoverEnabled", ...[5, 4, 3, 2, 1, 0].map(n => `coverPoints${n}`)]},
-  {label: "Stealth & Detection", keys: ["stealthEnabled", "stealthApplyResults", "stealthCoverBonuses", "stealthBlockedCover", "stealthSenseReview", "stealthSensePrecautions", "stealthSenseEnvironment", "stealthOffGuard", "stealthNativeConditions", "stealthEffect"]},
+  {label: "Stealth & Detection", keys: ["stealthEnabled", "stealthUpdateOnMovement", "detectionDebugEnabled", "stealthApplyResults", "stealthCoverBonuses", "stealthBlockedCover", "stealthSenseReview", "stealthSensePrecautions", "stealthSenseEnvironment", "stealthOffGuard", "stealthNativeConditions", "stealthEffect"]},
   {label: "Seek & Search", keys: ["seekEnabled", "seekMode", "seekBurstRadius", "searchEnabled", "searchRadius"]},
   {label: "Scent", keys: ["scentOnMovement", "scentDoorMode", "scentDoorPenalty", "scentIgnoreAdjacentDoors"]},
   {label: "Spells & Flat Checks", keys: ["mirrorImageEnabled", "flatCheckEnabled"]}
@@ -110,6 +110,16 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
     name: "Enable Hide, Sneak, and Avoid Notice",
     hint: "Resolve these actions against every scene creature with blind GM rolls/reports. Hide/Sneak check cover; Avoid Notice never checks cover. Roll Sneak after moving. Avoid Notice becomes a combat Stealth effect on encounter entry, reusing its results without another roll.",
     type: Boolean, default: true, onChange: onStealthChange
+  });
+  register("stealthUpdateOnMovement", {
+    name: "Update scene stealth after creature movement",
+    hint: "Run the global stealth update after any creature finishes moving on the GM's current scene. Includes characters, NPCs and familiars; excludes loot, hazards and previews. Waits for animations, combines overlapping movements, reuses saved rolls and never rolls new dice. Default off.",
+    type: Boolean, default: false
+  });
+  register("detectionDebugEnabled", {
+    name: "Detection debugging and profiling",
+    hint: "GM-only local states/causes/transitions, sample points, cover rays, cache hit rates and timings. Use the bug tool in Token Controls or the module debugger API. Export a report for troubleshooting. Default off; no debug data is collected while disabled.",
+    type: Boolean, default: false
   });
   register("stealthApplyResults", {
     name: "Apply calculated detection results automatically",

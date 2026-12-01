@@ -1,3 +1,4 @@
+import {cacheSample} from "./detection-debug.mjs";
 const EPS = 1e-7;
 export const roundScentDistance = value => Number.isFinite(value) ? Math.floor((value + EPS) / 5) * 5 : value;
 const key = (i, j) => `${i},${j}`;
@@ -65,7 +66,8 @@ export class ScentGraph {
   }
   link(i, j, di, dj) {
     const name = `${key(i, j)}:${di},${dj}`;
-    if (!this.links.has(name)) {
+    const hit = this.links.has(name); cacheSample("grid-connections", hit);
+    if (!hit) {
       const hits = this.segment(this.centerOf(i, j), this.centerOf(i + di, j + dj));
       if (this.links.size >= 250000) for (let n = 0; n < 25000; n++) this.links.delete(this.links.keys().next().value);
       this.links.set(name, hits);

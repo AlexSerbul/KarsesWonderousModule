@@ -1,3 +1,5 @@
+import {installDebugger} from "./detection-debug.mjs";
+import {installReviewTools} from "./review-tools.mjs";
 import {installExplorationCompatibility} from "./exploration-compatibility.mjs";
 import {installCornerOcclusion} from "./roof-occlusion.mjs";
 import {installTakeCover} from "./take-cover.mjs";
@@ -361,6 +363,8 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     },
     nativeSight: (observer, target) => seekReach(observer, target).nativeVisualState
   });
+  installDebugger();
+  installReviewTools();
   installExplorationCompatibility();
   installTakeCover();
   installMirrorImage();

@@ -1,3 +1,4 @@
+import {cacheSample} from "./detection-debug.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
 import {ScentGraph, buildScentArea, scentAtPoints, traverseScent, roundScentDistance} from "./scent-path.mjs";
 const doc = token => token?.document ?? token;
@@ -133,10 +134,11 @@ export class ScentSystem {
   lookup(observer, target, sense = null) {
     this.stats.reads++; observer = doc(observer); target = doc(target);
     const current = this.senseOf(observer?.actor), record = this.observers.get(observer?.id);
-    if (!current || !record || record.signature !== this.signature(observer, current)) return null;
+    if (!current || !record || record.signature !== this.signature(observer, current)) {cacheSample("sense-area", false); return null;}
     if (sense && (sense.range !== current.range || sense.acuity !== current.acuity)) return null;
     const result = record.targets.get(target?.id);
-    return result?.signature === position(target) ? result : null;
+    const hit = result?.signature === position(target); cacheSample("sense-target", hit);
+    return hit ? result : null;
   }
 }
 let system = null, hearingSystem = null;

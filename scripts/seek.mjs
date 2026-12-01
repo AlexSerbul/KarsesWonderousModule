@@ -1,3 +1,4 @@
+import {beginProfile, finishProfile, cacheSample} from "./detection-debug.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
 import {reversedSoundDirection, auditSenses, senseDistance, hasDisappearance} from "./stealth-senses.mjs";
 import {degreeOfSuccess} from "./stealth-rules.mjs";
@@ -108,6 +109,7 @@ const visualSignature = seeker => [seeker.parent?.id, ...[seeker.object?.vision,
 /** Event-time scene-wide polygons remove token detection/range gates, retaining native wall/window geometry. */
 export function prepareVisualSeek(seeker) {
   seeker = doc(seeker);
+  const profile = beginProfile("seek-visual-geometry", {observer: seeker.id});
   const source = seeker.object?.vision, sources = [source, ...(source?._mpvChildren ?? [])].filter(Boolean);
   const backend = globalThis.CONFIG?.Canvas?.polygonBackends?.sight;
   const bounds = globalThis.canvas?.dimensions?.sceneRect;
@@ -130,6 +132,8 @@ export function prepareVisualSeek(seeker) {
       } catch (error) { console.warn(ID + " | Seek visual polygon unavailable", error.message); }
     } else if (typeof vision?.los?.contains === "function") polygons.push(vision.los);
   }
+  if (profile) profile.points = sources.map(source => ({x: source.x, y: source.y, elevation: source.elevation}));
+  finishProfile(profile, {polygons: polygons.length});
   seekVisualAreas.set(seeker, {signature: visualSignature(seeker), polygons});
   return polygons;
 }
@@ -139,7 +143,8 @@ export function visualSeekReach(seeker, target) {
   const level = token => token.level?.id ?? token.level ?? null;
   if (level(seeker) !== level(target)) return false;
   const cached = seekVisualAreas.get(seeker);
-  const polygons = cached?.signature === visualSignature(seeker) ? cached.polygons : prepareVisualSeek(seeker);
+  const cachedHit = cached?.signature === visualSignature(seeker); cacheSample("visual-polygons", cachedHit);
+  const polygons = cachedHit ? cached.polygons : prepareVisualSeek(seeker);
   return polygons.some(shape => targetPoints(target).some(point => shape.contains(point.x, point.y)));
 }
 export function visionObserves(seeker, target) {
@@ -156,7 +161,7 @@ export function seekReach(seeker, target, {nativeHearing = false} = {}) {
   const seesInvisible = invisible && (seeker.actor?.perception?.senses?.has?.("see-invisibility")
     || seeker.actor?.system?.perception?.senses?.some(s => s.type === "see-invisibility")) && !has(seeker.actor, "blinded");
   // Observed through vision ends evaluation. Concealment still permits a precise-sense improvement.
-  if (sight && !invisible && !concealed) return {reachable: true, ceiling: "observed", nativeVisualState: "observed",
+  if (sight && !invisible && !concealed) return {reachable: true, ceiling: "observed", nativeVisualState: "observed", visualLOS: true,
     senses: [], reasons: [], scentOnly: false, review: false};
   const reasons = [], senses = auditSenses(seeker, target, {assumeEnvironment: get("stealthSenseEnvironment") === "assume"})
     .filter(sense => sense.type === "scent" || get("stealthSenseReview") !== false);
@@ -172,7 +177,7 @@ export function seekReach(seeker, target, {nativeHearing = false} = {}) {
     : sight || imprecise ? "hidden" : vague ? "undetected" : null;
   // A confirmed sense is sufficient to attempt Seek; unknown stronger senses matter only for the resulting ceiling.
   const scentOnly = available.some(s => s.type === "scent") && !sight && hearing !== true && !available.some(s => s.type !== "scent" && s.acuity !== "vague");
-  return {reachable: ceiling !== null ? true : reasons.length ? null : false, ceiling, senses, reasons, scentOnly,
+  return {reachable: ceiling !== null ? true : reasons.length ? null : false, ceiling, senses, reasons, scentOnly, visualLOS: sight, hearing,
     nativeVisualState: sight && !invisible ? concealed ? "concealed" : "observed" : sight && seesInvisible ? "concealed" : null,
     review: !canObserve && uncertain.some(s => !s.acuity || s.acuity === "precise") || ceiling === null && reasons.length > 0};
 }

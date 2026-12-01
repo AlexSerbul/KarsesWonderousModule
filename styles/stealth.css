@@ -36,3 +36,8 @@
 .mpv-cover { display: none; }
 
 .kwm-clear-override { width: auto; padding: 1px 5px; margin: 0 0 0 4px; font-size: .7rem; line-height: 1.3; }
+
+.kwm-review-link { display: inline; width: auto; border: 0; padding: 0; background: none; text-decoration: underline; cursor: pointer; }
+.kwm-review-popup, .kwm-debug { max-height: 65vh; overflow: auto; }
+.kwm-review-popup fieldset { margin: 6px 0; padding: 8px; }
+.kwm-debug pre, .kwm-review-popup pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .75rem; }
