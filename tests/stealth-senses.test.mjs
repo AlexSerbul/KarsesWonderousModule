@@ -137,3 +137,11 @@ test("Truesight does not bypass mundane walls or trigger counteract review when 
   assert.equal(magical[0].requiresPrecautions, false);
   assert.equal(resolveStealth({...check, specialSenses: magical}).status, "review");
 });
+
+test('Truesight recognizes Disappearance effects before the native Invisible grant is prepared and never auto-counteracts', () => {
+  const {observer, subject} = pair([{type: 'truesight', range: 60}], 30);
+  subject.actor.itemTypes.effect.push({slug: 'kwm-disappearance'});
+  const sense = auditSenses(observer, subject, {assumeEnvironment: true})[0];
+  assert.equal(sense.applicable, true); assert.equal(sense.uncertain, true); assert.equal(sense.requiresPrecautions, false);
+  assert.equal(resolveStealth({...check, specialSenses: [sense]}).status, 'review');
+});

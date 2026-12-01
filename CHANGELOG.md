@@ -1,3 +1,13 @@
+# 1.2.1 — 2026-12-01
+
+- Fixed cached precise scent losing all Seek reach against Disappearance. Retained physical path/range while suppressing precise observation; indirect Seek remains capped at Hidden.
+- Fixed precise scent promoting invisible creatures around corners to Observed, and visual blindness incorrectly disabling the geometric path used by precise scent.
+- Unified range-aware See the Unseen checks between Seek and state updates, including native detection modes and explicit zero range.
+- Reject stale scent records after relevant observer/target effect changes, including expiry/removal. Unchanged observer areas remain reusable.
+- Kept cached scent independent of the general special-sense review switch. Recognize Disappearance in Truesight auditing even before the native Invisible grant is prepared; no automatic counteract.
+- Added spell/acuity, blindness, range, masking, Foil Senses, cache lifecycle and Truesight regressions. 354 automated tests pass; live rendering verification remains pending.
+- Built from the published 1.2 branch. No 3D code, settings or percentage migration are included; 3D remains local and unpublished.
+
 # 1.2.0 — 2026-12-01
 
 - Fixed Global Stealth Update restoring obsolete Hidden/Undetected states. Natural observation permanently invalidates that saved Stealth result for that observer; returning to cover requires a new action. Seek discovery remains per observer.

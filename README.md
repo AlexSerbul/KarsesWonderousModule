@@ -1,10 +1,20 @@
-# Karses Wonderful Module 1.2.0
+# Karses Wonderful Module 1.2.1
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.2.0](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.0)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.0/multi-point-token-vision-1.2.0.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.2.1](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.1)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.1/multi-point-token-vision-1.2.1.zip) · [Changelog](CHANGELOG.md)
 
-## Update 1.2.0
+## Hotfix 1.2.1 — special senses and invisibility
+
+- Disappearance no longer removes precise scent's cached physical path. Seek can use indirect signs to find the creature as Hidden; the spell still prevents automatic precise-sense observation.
+- Precise scent without geometric line of sight stays Hidden against an invisible target. Blinded observers retain their usable precise scent; visual blindness does not block air or the geometric path.
+- Seek and state updates share range-aware See the Unseen detection, including native seeInvisibility modes. Explicit zero range is no longer treated as unlimited.
+- Effect creation, expiry and removal reject stale scent entries immediately, without rebuilding an unchanged observer area. Scent remains active when the general special-sense review switch is off.
+- Truesight recognizes Disappearance's effect even before its Invisible grant is prepared; counteract still needs GM resolution. Foil Senses supplies precautions and successful Stealth remains respected.
+
+**354 automated tests pass.** Reload all clients after updating; use Seek/Update to refresh saved scene results. Live Foundry/third-party rendering still needs acceptance. The optional 3D work is held on a separate local branch and is not part of this release. See [scent rules and regression checks](SCENT.md).
+
+## Previous update 1.2.0
 
 - **Discovery stays discovered:** becoming Observed invalidates the old Stealth result against that observer. Regaining cover cannot bring it back; a new valid Stealth action is required. Other observers retain their own results.
 - **Separate GM overrides:** automatic calculations continue beneath overrides. Clear override immediately uses the current calculation. Review corrections change the underlying record instead of creating a permanent override.

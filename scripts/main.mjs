@@ -357,7 +357,6 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   installStealth({calculateCover});
   installScent({
     visualLOS: (observer, target) => {
-      if (observer.actor.hasCondition?.("blinded") || observer.actor.perception?.hasVision === false) return false;
       const result = calculateCover(observer.object, target.object);
       return result.status === "calculated" && result.visible > 0;
     },

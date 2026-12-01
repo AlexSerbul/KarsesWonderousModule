@@ -166,3 +166,15 @@ test("Observed visual reach never evaluates special senses; visual concealment c
   target.actor.statuses.add("concealed");
   assert.equal(seekReach(seeker, target).ceiling, "observed", "precise scent can improve a visually Concealed target");
 });
+
+test('See the Unseen and native seeInvisibility detection modes respect range and Blinded', () => {
+  const {seeker, target} = setup(); target.actor.statuses.add('invisible');
+  seeker.actor.system.perception.senses = [{type: 'see-invisibility', range: 10}];
+  assert.equal(seekReach(seeker, target).ceiling, 'hidden');
+  seeker.actor.system.perception.senses[0].range = 20; assert.equal(seekReach(seeker, target).ceiling, 'concealed');
+  seeker.actor.system.perception.senses = []; seeker.detectionModes = [{id: 'seeInvisibility', enabled: true, range: 20}];
+  assert.equal(seekReach(seeker, target).ceiling, 'concealed');
+  seeker.detectionModes[0].range = 0; assert.equal(seekReach(seeker, target).ceiling, 'hidden');
+  seeker.detectionModes[0].range = 20; seeker.actor.statuses.add('blinded'); seeker.actor.statuses.add('deafened');
+  assert.notEqual(seekReach(seeker, target).ceiling, 'concealed');
+});
