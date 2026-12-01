@@ -18,6 +18,7 @@ export function chatReportHTML(subject, action, _total, rows, {heading = true} =
     let result = escapeHTML(state[0].toUpperCase() + state.slice(1));
     if (hasDegree) result = `<span class="kwm-result ${classes[row.degree]}">${labels[row.degree]}</span>${delta === null ? "" : ` by ${delta >= 0 ? "+" : ""}${delta}`} — ${escapeHTML(state)}`;
     else if (row.reason) result += " (ineligible)";
+    if (row.gmOverride && globalThis.game?.user?.isGM) result += ` <strong class="kwm-gm-override-label">GM override${DETECTION_STATES.includes(row.calculatedState) ? ` (calculated: ${escapeHTML(row.calculatedState)})` : ""}</strong>`;
     return `<div class="kwm-creature-result">
       <div class="target-dc">Target: <a class="kwm-observer-name" tabindex="0" data-kwm-token="${escapeHTML(row.observer)}"${row.uuid ? ` data-kwm-uuid="${escapeHTML(row.uuid)}"` : ""} title="Hover to highlight this token on the scene">${escapeHTML(row.name)}</a>${Number.isFinite(row.dc) ? ` <span class="dc">(${escapeHTML(row.dcLabel ?? "Perception DC")} ${row.dc})</span>` : ""}</div>
       <div class="degree-of-success">Result: ${result}</div>

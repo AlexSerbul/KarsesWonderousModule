@@ -1,3 +1,11 @@
+# 1.2.3 — 2026-12-01
+
+- Clarified successful Hide against confirmed imprecise special senses: Hidden applies with valid eligibility; the sense cannot force Observed. Removed unnecessary precautions-only review for this known case.
+- Without Foil Senses/assumed precautions, confirmed applicable imprecise special senses limit Undetected/Unnoticed outcomes to Hidden. Preserve out-of-range, blocked/vague/uncertain cases and independent GM decisions.
+- Added explicit GM-only override labels to new Hide/Sneak/Avoid Notice/Seek/Search chat summaries, showing the calculated state separately. Existing GM overrides are preserved and can be cleared in Stealth Management.
+- Reproduced the reported Calculated Hidden / Override Observed case in a regression and verified Clear override immediately applies Hidden.
+- 362 automated tests pass. No 3D functionality included. Native live acceptance remains pending.
+
 # 1.2.2 — 2026-12-01
 
 - Added an all-client repair for missed native Invisible token-filter updates after direct conditions and in-memory spell grants. Applies/removes the native appearance without requiring a page reload.

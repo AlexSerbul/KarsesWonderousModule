@@ -73,3 +73,16 @@ test("off-guard adjusts only this AC, does not stack, and retains native statist
     assert.equal(stealthAttackDC(dc, "observed", data => data).dc, dc);
   }
 });
+
+test('confirmed imprecise scent allows Hide but limits unfoiled Sneak/retained unawareness to Hidden', () => {
+  const sense = {type: 'scent', acuity: 'imprecise', range: 30, inRange: true, applicable: true, uncertain: false};
+  const base = {action: 'hide', total: 37, dc: 25, natural: 9, cover: 'standard', specialSenses: [sense]};
+  assert.equal(resolveStealth(base).state, 'hidden'); assert.equal(resolveStealth(base).status, 'resolved');
+  assert.equal(resolveStealth({...base, action: 'sneak', previous: 'hidden'}).state, 'hidden');
+  assert.equal(resolveStealth({...base, previous: 'undetected'}).state, 'hidden');
+  assert.equal(resolveStealth({...base, action: 'avoid-notice', previous: 'unnoticed'}).state, 'hidden');
+  assert.equal(resolveStealth({...base, action: 'sneak', previous: 'hidden', foilSenses: true}).state, 'undetected');
+  assert.equal(resolveStealth({...base, action: 'sneak', previous: 'hidden', precautions: true}).state, 'undetected');
+  assert.equal(resolveStealth({...base, action: 'sneak', previous: 'hidden', specialSenses: [{...sense, inRange: false}]}).state, 'undetected');
+  assert.equal(resolveStealth({...base, cover: 'none'}).state, 'observed', 'a high roll cannot waive Hide eligibility');
+});

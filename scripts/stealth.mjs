@@ -498,6 +498,7 @@ async function processStealth(message, calculateCover, {subject: selected, reche
     row.review = observers[row.observer].review;
     if (!row.review && row.status === "review") row.status = "resolved";
     row.calculatedState = calculation.state; row.pairRevision = observers[row.observer].revision;
+    row.gmOverride = !!overrideState(observers[row.observer]);
 
     if (!apply) row.reasons = [...(row.reasons ?? []), calculated ? "Automatic application is disabled; current state retained" : "No computable check outcome; current state retained"];
   }

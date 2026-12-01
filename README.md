@@ -1,10 +1,18 @@
-# Karses Wonderful Module 1.2.2
+# Karses Wonderful Module 1.2.3
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.2.2](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.2)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.2/multi-point-token-vision-1.2.2.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.2.3](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.3)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.3/multi-point-token-vision-1.2.3.zip) · [Changelog](CHANGELOG.md)
 
-## Hotfix 1.2.2 — immediate Invisible appearance
+## Hotfix 1.2.3 — imprecise senses and override clarity
+
+- A successful Hide behind valid cover remains Hidden against confirmed in-range imprecise scent; the sense cannot force Observed. No precautions-only review is needed for this known imprecise case.
+- Without Foil Senses or the GM setting that assumes appropriate precautions, a confirmed applicable imprecise special sense keeps the creature's location known: Hidden instead of Undetected/Unnoticed. Out-of-range, blocked, vague and uncertain senses do not impose that automatic limit. Normal sight/hearing are not treated as unfoiled special senses.
+- GM chat cards explicitly label active GM overrides and show the separate calculated state. An Observed override still wins until the GM clears it; successful rolls do not silently remove it.
+
+**362 automated tests pass.** If a popup says **Calculated: hidden · Override: observed**, open the hiding creature's Stealth Management eye button and **Clear override** on that observer's row. This immediately applies Hidden without rerolling. Reload clients after updating; older chat cards are historical snapshots. 3D remains unpublished.
+
+## Previous hotfix 1.2.2 — immediate Invisible appearance
 
 - Repair missed native Invisible filter notifications after applying/removing a condition or spell effect, including in-memory grants from Invisibility/Disappearance.
 - Refresh the existing native status-effect handler on every client after actor preparation. Linked tokens, expiry and mesh replacement are covered; duplicate notifications are coalesced.

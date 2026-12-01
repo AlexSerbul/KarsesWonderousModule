@@ -46,7 +46,10 @@ export function resolveStealth({action, previous = "observed", total, dc, natura
   if (!["hide", "sneak", "avoid-notice"].includes(action) || !DETECTION_STATES.includes(previous)) throw new Error("Invalid stealth state");
   const review = [...issues];
   const senses = specialSenses.filter(sense => sense.inRange !== false && sense.applicable !== false && sense.acuity !== "vague");
-  if (senses.some(sense => sense.requiresPrecautions !== false) && !foilSenses && !precautions) {
+  const located = senses.filter(sense => sense.acuity === "imprecise" && sense.inRange === true && sense.applicable === true && !sense.uncertain && sense.requiresPrecautions !== false);
+  const limit = state => !foilSenses && !precautions && located.length && ["undetected", "unnoticed"].includes(state) ? "hidden" : state;
+  // A confirmed imprecise sense can keep track of a location, but cannot defeat Hide into Observed.
+  if (senses.some(sense => sense.requiresPrecautions !== false && !located.includes(sense)) && !foilSenses && !precautions) {
     review.push(`Precautions against special senses need confirmation: ${senses.map(s => s.label ?? s.type).join(", ")}`);
   }
   for (const sense of senses.filter(sense => sense.uncertain)) {
@@ -56,7 +59,7 @@ export function resolveStealth({action, previous = "observed", total, dc, natura
     const degree = Number.isFinite(total) && Number.isFinite(dc) ? degreeOfSuccess(total, dc, natural) : undefined;
     const proposed = degree === undefined ? {state: previous} : resolveStealth({action, previous, total, dc, natural, cover, concealed, legendarySneak,
       invisible, preciseSense, specialSenses: [], issues: []});
-    return {state: previous, proposedState: proposed.state, degree, status: "review", reasons: [...new Set([...review, proposed.reason].filter(Boolean))]};
+    return {state: previous, proposedState: limit(proposed.state), degree, status: "review", reasons: [...new Set([...review, proposed.reason].filter(Boolean))]};
   }
   if (action === "sneak" && !isUnseen(previous)) {
     return {state: "observed", status: "resolved", reason: "Sneak requires being hidden or undetected at its start"};
@@ -67,12 +70,12 @@ export function resolveStealth({action, previous = "observed", total, dc, natura
   const degree = degreeOfSuccess(total, dc, natural);
   if (action === "hide" || action === "avoid-notice") {
     // Hide cannot improve hidden into undetected, or erase existing lack of awareness.
-    return {state: degree >= 2 ? (isUnseen(previous) ? previous : "hidden") : previous,
+    return {state: limit(degree >= 2 ? (isUnseen(previous) ? previous : "hidden") : previous),
       status: "resolved", degree};
   }
   const state = degree >= 2 ? (previous === "unnoticed" ? "unnoticed" : "undetected")
     : degree === 1 || invisible && !preciseSense ? "hidden" : "observed";
-  return {state, status: "resolved", degree};
+  return {state: limit(state), status: "resolved", degree};
 }
 
 /** Off-guard is a circumstance penalty and overlaps existing equal/stronger penalties. */
