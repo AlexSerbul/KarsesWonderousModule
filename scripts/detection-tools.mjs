@@ -1,4 +1,4 @@
-import {calculatedState} from "./detection-records.mjs";
+import {calculatedState, overrideState} from "./detection-records.mjs";
 import {beginProfile, finishProfile} from "./detection-debug.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
 import {visionObserves, prepareVisualSeek, seekAction, seekReach, inSeekArea, resolveSeek} from "./seek.mjs";
@@ -57,8 +57,7 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
       const result = resolveSeek({previous, current, total, dc, natural: naturalResult(roll), ceiling: reach.ceiling, issues});
       const computed = result.proposedState ?? result.state;
       const calculated = result.status === "resolved" || Number.isInteger(result.degree) && result.proposedState != null;
-      // An explicit Seek contests the stored state, including a GM's initial placement.
-      // Passive scent movement still preserves manual overrides in scentDetection.
+      // Seek updates the calculated state beneath an independent GM override.
       const preserveManual = recheck && target.getFlag?.(ID, "stealth")?.observers?.[seeker.id]?.manual;
       if (preserveManual) result.reasons = [...(result.reasons ?? []), "GM override retained during saved Search update"];
       const apply = calculated && get("stealthApplyResults") !== false;
@@ -73,7 +72,7 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
             ({type: sense.acuity === "precise" ? "special-sense" : "sensory-limitation", sense: sense.type, acuity: sense.acuity, range: sense.range, distance: sense.distance}))
         ]});
       pair ??= target.getFlag?.(ID, "stealth")?.observers?.[seeker.id];
-      rows.push({...result, status: pair?.review === false ? "resolved" : result.status, state: stateOf(target, seeker), calculatedState: pair ? calculatedState(pair) : computed, pairRevision: pair?.revision ?? 0, applied: apply, review: (pair ? pair.review : result.status === "review") || !apply && !preserveManual, observer: target.id, uuid: target.uuid, name: target.name,
+      rows.push({...result, gmOverride: !!overrideState(pair), status: pair?.review === false ? "resolved" : result.status, state: stateOf(target, seeker), calculatedState: pair ? calculatedState(pair) : computed, pairRevision: pair?.revision ?? 0, applied: apply, review: (pair ? pair.review : result.status === "review") || !apply && !preserveManual, observer: target.id, uuid: target.uuid, name: target.name,
         previous, dc, dcLabel: "Stealth DC", total, senses: reach.senses, reasons: [...(result.reasons ?? []), ...reach.reasons]});
     }
     const data = {source: message.id, subject: seeker.uuid, actor: seeker.actor.uuid, scene: seeker.parent.id, action, rows, total: roll.total, area};

@@ -35,7 +35,7 @@ for (const acuity of ["precise", "imprecise", "vague"]) for (const distance of [
     assert.equal(senses[0].distance, distance); assert.equal(senses[0].range, 30);
     assert.equal(senses[0].inRange, distance <= 30); assert.equal(senses[0].acuity, acuity);
     const result = resolveStealth({...check, specialSenses: senses});
-    assert.equal(result.status, acuity === "vague" || distance > 30 ? "resolved" : "review");
+    assert.equal(result.status, acuity !== "precise" || distance > 30 ? "resolved" : "review");
     assert.equal(resolveStealth({...check, specialSenses: senses, foilSenses: true}).state, "undetected");
   });
 }

@@ -168,3 +168,11 @@ test("the compact review link is GM-only and exposes no bulky review details in 
   assert.match(gm, /<strong>GM review required<\/strong>/); assert.match(gm, /data-kwm-review="one"/);
   assert.doesNotMatch(gm, /Private review evidence/);
 });
+
+test('chat identifies an Observed GM override separately from a successful Hidden calculation', () => {
+  globalThis.game = {user: {isGM: true}};
+  const rows = [{observer: 'ashley', name: 'Ashley', state: 'observed', calculatedState: 'hidden', gmOverride: true, degree: 3, total: 37, dc: 25}];
+  const html = chatReportHTML({name: 'Draugr'}, 'hide', 37, rows);
+  assert.match(html, /Critical Success/); assert.match(html, /GM override \(calculated: hidden\)/);
+  game.user.isGM = false; assert.doesNotMatch(chatReportHTML({name: 'Draugr'}, 'hide', 37, rows), /GM override|calculated: hidden/);
+});

@@ -2,11 +2,11 @@
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.2.2](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.2)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.2/multi-point-token-vision-1.2.2.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.2.3](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.3)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.3/multi-point-token-vision-1.2.3.zip) · [Changelog](CHANGELOG.md)
 
 ## Local development 1.3.0 — unpublished
 
-The 1.3 source and installable ZIP are local only. GitHub and its stable installation manifest remain on 1.2.2. Nothing in this development update has been pushed or released.
+The 1.3 source and installable ZIP are local only. GitHub and its stable installation manifest remain on 1.2.3. Nothing in this development update has been pushed or released.
 
 - Optional **Vision and cover geometry → 3D** under Vision settings; **2D remains default**.
 - Creature-size dimensions, GM Token/Prototype Token overrides, five eye-height origins, and nine weighted samples per occupied full-height grid column. Shared column vertices are tested once with their original weights.
@@ -15,9 +15,17 @@ The 1.3 source and installable ZIP are local only. GitHub and its stable install
 - Attack cover is separate from event-prepared ordinary sight. Seek/Search use early-out 3D sight; existing Hide/Sneak cover eligibility/bonuses retain their established 2D path.
 - 3D samples, heights, weighted counts, hierarchy/interval metrics, ray/inclusion cache hits and timings are available in the existing GM debugger.
 
-**375 automated tests pass**, including exhaustive sampling comparisons. See [3D behavior, benchmark and test instructions](GEOMETRY-3D.md) before testing. This is a locally tested development build, not live Foundry/PF2e certification.
+**379 automated tests pass**, including exhaustive sampling comparisons. See [3D behavior, benchmark and test instructions](GEOMETRY-3D.md) before testing. This is a locally tested development build, not live Foundry/PF2e certification.
 
-## Hotfix 1.2.2 — immediate Invisible appearance
+## Hotfix 1.2.3 — imprecise senses and override clarity
+
+- A successful Hide behind valid cover remains Hidden against confirmed in-range imprecise scent; the sense cannot force Observed. No precautions-only review is needed for this known imprecise case.
+- Without Foil Senses or the GM setting that assumes appropriate precautions, a confirmed applicable imprecise special sense keeps the creature's location known: Hidden instead of Undetected/Unnoticed. Out-of-range, blocked, vague and uncertain senses do not impose that automatic limit. Normal sight/hearing are not treated as unfoiled special senses.
+- GM chat cards explicitly label active GM overrides and show the separate calculated state. An Observed override still wins until the GM clears it; successful rolls do not silently remove it.
+
+**362 automated tests pass.** If a popup says **Calculated: hidden · Override: observed**, open the hiding creature's Stealth Management eye button and **Clear override** on that observer's row. This immediately applies Hidden without rerolling. Reload clients after updating; older chat cards are historical snapshots. 3D remains unpublished.
+
+## Previous hotfix 1.2.2 — immediate Invisible appearance
 
 - Repair missed native Invisible filter notifications after applying/removing a condition or spell effect, including in-memory grants from Invisibility/Disappearance.
 - Refresh the existing native status-effect handler on every client after actor preparation. Linked tokens, expiry and mesh replacement are covered; duplicate notifications are coalesced.

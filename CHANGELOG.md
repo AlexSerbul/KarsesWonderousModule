@@ -6,8 +6,16 @@
 - Migrated five-point cover choices to positive visibility bands in 20% increments plus exact zero. Preserved all five outcomes and custom mappings.
 - Added adaptive weighted sampling, provable hierarchical region classification (optional/off), visibility intervals/early category decisions, ordinary-sight early termination, bounded geometry/ray/inclusion caches, and animation-aware batched updates. Native render-time queries read prepared results only.
 - Extended debugging with 3D points/elevations, ray/cache statistics and optimization metrics. Added reproducible 2D/3D synthetic benchmark and exhaustive-oracle regression tests.
-- 375 automated tests pass, including exhaustive sampling comparisons.
+- 379 automated tests pass, including exhaustive sampling comparisons.
 - Not pushed, tagged or published. Native browser/third-party integration and acceptance checks remain pending; see GEOMETRY-3D.md.
+
+# 1.2.3 — 2026-12-01
+
+- Clarified successful Hide against confirmed imprecise special senses: Hidden applies with valid eligibility; the sense cannot force Observed. Removed unnecessary precautions-only review for this known case.
+- Without Foil Senses/assumed precautions, confirmed applicable imprecise special senses limit Undetected/Unnoticed outcomes to Hidden. Preserve out-of-range, blocked/vague/uncertain cases and independent GM decisions.
+- Added explicit GM-only override labels to new Hide/Sneak/Avoid Notice/Seek/Search chat summaries, showing the calculated state separately. Existing GM overrides are preserved and can be cleared in Stealth Management.
+- Reproduced the reported Calculated Hidden / Override Observed case in a regression and verified Clear override immediately applies Hidden.
+- 362 automated tests pass. No 3D functionality included. Native live acceptance remains pending.
 
 # 1.2.2 — 2026-12-01
 

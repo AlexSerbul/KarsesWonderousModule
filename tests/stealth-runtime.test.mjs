@@ -1195,3 +1195,25 @@ test("visibility changes update calculations beneath an override without waiting
   await api.clearDetectionOverrides(f.subject, f.first.id);
   assert.equal(detectionState(f.subject, f.first), 'observed');
 });
+
+test('successful Hide applies Hidden against confirmed imprecise scent without a review-only veto', async () => {
+  const f = fixture(); f.first.actor.system.perception.senses = [{type: 'scent', acuity: 'imprecise', range: 30}];
+  installStealth({calculateCover: () => ({status: 'calculated', coverType: 'standard'})});
+  await f.hooks.get('createChatMessage')[0](f.rollMessage('hide', 37));
+  assert.equal(detectionState(f.subject, f.first), 'hidden');
+  const row = f.created[0].getFlag(ID, 'stealthReport').rows.find(row => row.observer === f.first.id);
+  assert.equal(row.calculatedState, 'hidden'); assert.equal(row.review, false);
+  await f.hooks.get('createChatMessage')[0](f.rollMessage('sneak', 37));
+  assert.equal(detectionState(f.subject, f.first), 'hidden');
+});
+
+test('Hide report records the active GM override while preserving its independent Hidden calculation', async () => {
+  const f = fixture(); f.first.actor.system.perception.senses = [{type: 'scent', acuity: 'imprecise', range: 30}];
+  installStealth({calculateCover: () => ({status: 'calculated', coverType: 'standard'})});
+  const api = game.modules.get(ID).api; await api.setDetection(f.subject, f.first, 'observed');
+  await f.hooks.get('createChatMessage')[0](f.rollMessage('hide', 37));
+  const row = f.created[0].getFlag(ID, 'stealthReport').rows.find(row => row.observer === f.first.id);
+  assert.equal(row.gmOverride, true); assert.equal(row.state, 'observed'); assert.equal(row.calculatedState, 'hidden');
+  await api.clearDetectionOverrides(f.subject, f.first.id);
+  assert.equal(detectionState(f.subject, f.first), 'hidden');
+});
