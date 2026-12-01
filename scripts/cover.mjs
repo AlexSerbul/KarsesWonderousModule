@@ -58,11 +58,15 @@ export function marginPoint(point, token, dx, dy) {
     y: Math.max(top + edge, Math.min(top + token.h - edge, point.y + dy))};
 }
 
-export function relaxedMargin(attacker, target, gridSize) {
+export function relaxedMargin(attacker, target, gridSize, percent = 100) {
   const size = Number.isFinite(gridSize) && gridSize > 0 ? gridSize
     : Math.min(attacker.w, attacker.h, target.w, target.h);
   const footprintLimit = Math.min(attacker.w, attacker.h, target.w, target.h) * 0.1;
-  return Math.min(20, footprintLimit, Math.max(2, size * 0.1));
+  const automatic = Math.min(20, footprintLimit, Math.max(2, size * 0.1));
+  const factor = Number.isFinite(percent) ? Math.max(0, Math.min(300, percent)) / 100 : 1;
+  const footprint = footprintLimit * 10, edge = Math.min(1, footprint / 4);
+  const distinctLimit = Math.max(0, footprint / 2 - edge - footprint * 1e-8);
+  return Math.min(footprintLimit * 2.5, distinctLimit, automatic * factor);
 }
 
 /** Explicit endpoints keep Levels' 3D tests at the actual corner, not token center. */
@@ -89,7 +93,7 @@ export function coverCollision({attacker, target, generation, backend, levels, l
 }
 
 export function measureCover(attacker, target, {generation, backend, levels, level, rules = DEFAULT_COVER_RULES,
-  mode = "strict", gridSize}) {
+  mode = "strict", gridSize, marginPercent = 100}) {
   if (generation === 14 && attacker.document.level !== target.document.level) {
     return {status: "unavailable", reason: "Cross-level cover is not supported"};
   }
@@ -105,10 +109,10 @@ export function measureCover(attacker, target, {generation, backend, levels, lev
   const trace = (origin, point) => {const end = targetRayEnd(origin, point); return profileRay(profile, origin, end, blocked(origin, end));};
   const baseline = evaluateCover(origins, targetPoints, trace, rules);
   if (mode !== "relaxed") {finishProfile(profile, baseline); return {...baseline, calculationMode: "strict"};}
-  const margin = relaxedMargin(attacker, target, gridSize);
+  const margin = relaxedMargin(attacker, target, gridSize, marginPercent);
   let best = {...baseline, calculationMode: "relaxed", marginPixels: margin,
     strictVisible: baseline.visible ?? null, sampleOffset: {x: 0, y: 0}};
-  if (best.visible === 5) {finishProfile(profile, best); return best;}
+  if (best.visible === 5 || !margin) {finishProfile(profile, best); return best;}
   // One consistent translation per trial, shared by all five target points.
   // Each trial still chooses ONE attacker corner; never union rays from different trials.
   for (const [sx, sy] of [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {

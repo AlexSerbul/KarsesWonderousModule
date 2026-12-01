@@ -1,10 +1,20 @@
-# Karses Wonderful Module 1.2.3
+# Karses Wonderful Module 1.2.4
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.2.3](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.3)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.3/multi-point-token-vision-1.2.3.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.2.4](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.4)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.4/multi-point-token-vision-1.2.4.zip) · [Changelog](CHANGELOG.md)
 
-## Hotfix 1.2.3 — imprecise senses and override clarity
+## Update 1.2.4 — adjustable cover margin
+
+GM setting: **Configure Settings → Module Settings → Karses Wonderful Module → Cover → Relaxed cover margin (%)**.
+
+- **100%** keeps the previous automatic margin; **0%** removes the extra allowance; **200%** doubles it. Range 0–300%, with footprint safety limits.
+- Changes apply immediately to new calculations. Press Stealth Management/Global Update to reassess saved checks; old attack cards are unchanged. No client reload is needed when changing this setting.
+- Strict cover ignores it. Origins remain wall-safe, target samples stay inside footprints, and the five samples remain distinct even for tiny tokens.
+
+**363 automated tests pass.** Reload clients once after installing 1.2.4 to load the new setting. The 3D update remains local and unpublished; its separate 3D solver does not use this 2D relaxed margin.
+
+## Previous hotfix 1.2.3 — imprecise senses and override clarity
 
 - A successful Hide behind valid cover remains Hidden against confirmed in-range imprecise scent; the sense cannot force Observed. No precautions-only review is needed for this known imprecise case.
 - Without Foil Senses or the GM setting that assumes appropriate precautions, a confirmed applicable imprecise special sense keeps the creature's location known: Hidden instead of Undetected/Unnoticed. Out-of-range, blocked, vague and uncertain senses do not impose that automatic limit. Normal sight/hearing are not treated as unfoiled special senses.

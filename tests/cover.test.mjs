@@ -273,7 +273,7 @@ test("relaxed points stay inside footprints, preserve height, and use a bounded 
 test("relaxed margin keeps five distinct target samples even on tiny footprints", () => {
   for (const size of [1, 10, 25, 100]) {
     const t = {...token(100), w: size, h: size};
-    const geometry = tokenPoints(t), margin = relaxedMargin(t, t, 100);
+    const geometry = tokenPoints(t), margin = relaxedMargin(t, t, 100, 300);
     for (const [sx, sy] of [[1, 0], [0, -1], [-1, -1]]) {
       const length = Math.hypot(sx, sy);
       const samples = [geometry.center, ...geometry.corners].map(p => marginPoint(p, t, sx * margin / length, sy * margin / length));
@@ -301,4 +301,20 @@ test("strict and unknown mode preserve the previous calculation and bounded ray 
       backend: {testCollision() { count++; return false; }}});
     assert.equal(result.calculationMode, "strict"); assert.equal(result.visible, 5); assert.equal(count, 92);
   }
+});
+
+test('GM margin strength applies immediately, preserves the default, and zero matches strict sampling', () => {
+  const pc = token(350), giant = token(100); pc.center.y = -50; giant.center.y = -100; giant.w = giant.h = 200;
+  const backend = {testCollision(a, b) {return (a.y < -20 && b.y >= -20) || (b.y < -20 && a.y >= -20);}};
+  const options = {generation: 14, backend, level: pc.vision.level, gridSize: 100, mode: 'relaxed'};
+  const defaultResult = measureCover(pc, giant, options);
+  assert.equal(defaultResult.marginPixels, 10); assert.equal(defaultResult.visible, 3);
+  const increased = measureCover(pc, giant, {...options, marginPercent: 200});
+  assert.equal(increased.marginPixels, 20); assert.equal(increased.visible, 5);
+  const zero = measureCover(pc, giant, {...options, marginPercent: 0});
+  assert.equal(zero.marginPixels, 0); assert.equal(zero.visible, measureCover(pc, giant, {...options, mode: 'strict'}).visible);
+  assert.equal(relaxedMargin(pc, giant, 100, 50), 5);
+  assert.equal(relaxedMargin(pc, giant, 100, 300), 25, 'footprint safety cap remains active');
+  assert.equal(relaxedMargin(pc, giant, 100, NaN), 10);
+  assert.equal(measureCover(pc, giant, {...options, mode: 'strict', marginPercent: 300}).visible, 3);
 });

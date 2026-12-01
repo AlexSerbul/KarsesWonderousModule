@@ -331,7 +331,8 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     generation: support.generation, backend: CONFIG.Canvas.polygonBackends.sight,
     levels: support.generation === 13 && game.modules?.get("levels")?.active ? (CONFIG.Levels?.API ?? {}) : null,
     level: attacker.vision?.level ?? canvas.level, rules: getCoverRules(game.settings),
-    mode: game.settings.get(ID, "coverMode"), gridSize: canvas.dimensions?.size
+    mode: game.settings.get(ID, "coverMode"), gridSize: canvas.dimensions?.size,
+    marginPercent: game.settings.get(ID, "coverMarginPercent")
   });
   const validPair = (attacker, target) => attacker && target && attacker !== target && canvas.ready
     && attacker.document.parent?.id === canvas.scene?.id && target.document.parent?.id === canvas.scene?.id
