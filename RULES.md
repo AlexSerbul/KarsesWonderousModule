@@ -31,3 +31,9 @@ Regression fixtures cover the standard Seek degree matrix and sensory ceilings, 
 ## See the Unseen and prior discoveries
 
 [Paizo's Remaster Core Preview, See the Unseen](https://downloads.paizo.com/RemasterCorePreview.pdf) permits seeing invisible creatures as Concealed. This does not defeat a separate successful Hide/Sneak or supply sight through solid walls. Current [Disappearance errata](https://paizo.com/pathfinder/faq) extends invisibility to precise senses; it does not mandate forgetting an already located creature or prohibit Seek with imprecise senses. Do not silently restore older pre-errata universal-sense immunity.
+
+## Scent protection regression audit — 2026-12-01
+
+Disappearance alone suppresses precise scent for ordinary observation, but does not supply precautions against imprecise scent. A successful Sneak without such precautions can therefore remain Hidden against that observer. Foil Senses supplies precautions for Hide, Sneak and Avoid Notice; appropriate described precautions can also be assumed through the existing GM setting. Neither grants immunity to a subsequent successful Seek.
+
+The regression matrix checks precise and imprecise scent separately against Disappearance, Foil Senses, assumed precautions and Negate Aroma. It verifies the Sneak outcome, persistence through a committed movement/cache update, native-visibility fallback suppression for Undetected, and subsequent active Seek. Negate Aroma blocks the scent path; Foil Senses and precautions protect the Stealth result without removing the observer's sense or range. All eight cases pass; no runtime change is required for the reported Disappearance-only case. This verifies module fixtures, not the user's live world or third-party automation.
