@@ -63,7 +63,11 @@ export class Geometry3DSystem {
       cacheSample('3d-native-inclusion', false);
       const probe = new Backend(); probe.initialize(a, {type, source: null, level: observer?.vision?.level ?? doc(observer)?.object?.vision?.level ?? c.level,
         useThreshold: true, boundaryShapes: [], externalRadius: externalRadius(observer)});
-      const result = probe._testEdgeInclusion(edge, probe._edgeTypes);
+      // v13 stores this table on config; v14 stores it on the polygon instance.
+      // Passing undefined here makes the native evaluator throw at edgeTypes.wall.
+      const edgeTypes = probe._edgeTypes ?? probe.config?.edgeTypes;
+      if (!edgeTypes) throw Error('Native wall edge-type configuration unavailable');
+      const result = probe._testEdgeInclusion(edge, edgeTypes);
       if (this.inclusions.size >= 20000) this.inclusions.delete(this.inclusions.keys().next().value);
       this.inclusions.set(inclusionKey, result); return result;
     }

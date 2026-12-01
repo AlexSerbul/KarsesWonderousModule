@@ -1,10 +1,18 @@
-# Karses Wonderful Module 1.3.2
+# Karses Wonderful Module 1.3.3
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.3.2](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.3.2)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.3.2/multi-point-token-vision-1.3.2.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.3.3](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.3.3)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.3.3/multi-point-token-vision-1.3.3.zip) · [Changelog](CHANGELOG.md)
 
-## Hotfix 1.3.2 — native five-point vision at eye level
+## Hotfix 1.3.3 — Foundry v13 3D cover compatibility
+
+Fixes the confirmed console error in 3D cover: Foundry v13 stores native wall edge types on polygon configuration while v14 stores them on the polygon instance. Both are now handled. Cover calculation no longer aborts on that v13 API path. The working native eye-height vision path is unchanged.
+
+Also fixes stale/missing observer links crashing GM-review chat rendering, and registers only the supported native HTML chat hook to avoid duplicate deprecated-hook calls.
+
+**405 tests pass**, including v13/v14 edge-table fixtures, hierarchical/exhaustive paths, solid/transparent walls, open doors and positive cover adjusting contextual AC before a roll. Reload all clients and repeat the attack; historical chat rolls keep their original AC/results. Runtime API inspected against the supplied error log; live attack acceptance remains pending.
+
+## Previous hotfix 1.3.2 — native five-point vision at eye level
 
 Restores the working native five-point rendering/detection pipeline. With 3D selected, the center and four wall-safe inset corner sources are simply raised to the configured eye height. No nine-point body cache gates token rendering, no scene-wide pair preparation runs during source initialization, and token movement does not run the body sampler. Native vision, lighting, condition filters, fog and animation remain in control.
 

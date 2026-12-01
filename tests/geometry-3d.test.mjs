@@ -4,6 +4,7 @@ import {SIZE_FEET, dimensions3D, sampleCreature3D, deduplicatePoints, sampleVisi
 import {DEFAULT_COVER_RULES, migrateCoverPercentages, getCoverRules, MODULE_ID as ID} from '../scripts/settings.mjs';
 import {Geometry3DSystem, wallVolume, geometry3D, installGeometry3D} from '../scripts/vision-3d.mjs';
 import {geometryFields} from '../scripts/geometry-controls.mjs';
+import {preRollCover} from '../scripts/cover.mjs';
 function token(id, x = 50, y = 50, size = 'med', elevation = 0, override = {}) {
   const actor = {system: {traits: {size: {value: size}}}, isOfType: () => true};
   const d = {id, uuid: id, elevation, actor, getFlag: () => override, parent: {id: 'scene'}};
@@ -97,6 +98,40 @@ test('native wall inclusion is queried without token-height context, preserving 
     wall.edge.transparent = false; engine.invalidate({walls: true}); assert.equal(engine.blocked(...ray, token('a')), true);
   } finally {globalThis.CONFIG = previous;}
 });
+
+for (const generation of [13, 14]) for (const hierarchy of [false, true]) {
+  test(`v${generation} native edge-type storage supports 3D attack cover with hierarchy ${hierarchy}`, () => {
+    const previous = globalThis.CONFIG;
+    class Backend {
+      initialize(origin, config) {
+        this.origin = origin; this.config = config;
+        const edgeTypes = {wall: {mode: 1, priority: -Infinity}};
+        if (generation === 13) this.config.edgeTypes = edgeTypes; else this._edgeTypes = edgeTypes;
+      }
+      _testEdgeInclusion(edge, edgeTypes) {
+        assert.equal(this.config.source, null, 'retain independent sloped-ray height evaluation');
+        return edgeTypes[edge.type].mode !== 0 && !edge.transparent;
+      }
+    }
+    globalThis.CONFIG = {Canvas: {polygonBackends: {sight: Backend}}};
+    try {
+      const wall = {c: [150, -1000, 150, 1000], sight: 20, edge: {type: 'wall'}};
+      const {engine} = system([wall], {geometry3DHierarchy: hierarchy});
+      const a = token('a'), t = token('t', 250, 50);
+      const blocked = engine.cover(a, t); assert.equal(blocked.status, 'calculated'); assert.equal(blocked.coverType, 'blocked');
+      wall.flags = {'wall-height': {bottom: 0, top: 4}}; engine.invalidate({walls: true});
+      const roll = preRollCover({original: (_check, context) => context, enabled: () => true, automatic: () => true,
+        resolveTokens: () => ({attacker: a, target: t}), calculate: (from, to) => engine.cover(from, to), report: error => {throw error;}});
+      const context = roll({}, {type: 'attack-roll', dc: {slug: 'ac', value: 18, statistic: {modifiers: []}}});
+      assert.equal(context.mpvCover.status, 'calculated'); assert.ok(context.mpvCover.bonus > 0);
+      assert.equal(context.dc.value, 18 + context.mpvCover.bonus, 'cover changes contextual AC before the attack is evaluated');
+      wall.edge.transparent = true; engine.invalidate({walls: true});
+      const clear = engine.cover(a, t); assert.equal(clear.status, 'calculated'); assert.equal(clear.coverType, 'none');
+      wall.edge.transparent = false; wall.door = 1; wall.ds = 1; engine.invalidate({walls: true});
+      assert.equal(engine.cover(a, t).coverType, 'none', 'open doors retain native behavior');
+    } finally {globalThis.CONFIG = previous;}
+  });
+}
 test('optional hierarchy only classifies certain regions and equals exhaustive wall sampling', () => {
   const walls = [{c: [150, -500, 150, 500], sight: 20, flags: {'wall-height': {bottom: 0, top: 6}}},
     {c: [300, 0, 300, 90], sight: 20, flags: {'wall-height': {bottom: 3, top: 20}}}];

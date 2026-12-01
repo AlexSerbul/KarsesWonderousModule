@@ -298,5 +298,5 @@ export function installMirrorImage() {
     root?.querySelectorAll('[data-action="strike-damage"], [data-action="strike-critical"], [data-action="spell-damage"]')
       .forEach(button => {button.disabled = true; button.title = "Mirror Image: creature unaffected";});
   };
-  Hooks.on("renderChatMessage", render); Hooks.on("renderChatMessageHTML", render);
+  Hooks.on("renderChatMessageHTML", render);
 }

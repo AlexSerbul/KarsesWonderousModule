@@ -89,11 +89,11 @@ export function installReviewTools() {
     for (const link of root.querySelectorAll("[data-kwm-review]")) {
       const pair = reviewPairs(message).find(value => value.row.observer === link.dataset.kwmReview);
       const resolved = pair && resolutionFor(message, pair);
-      if (resolved?.revision === pair?.revision) link.innerHTML = `<strong>GM review resolved${resolved.stale ? " (superseded)" : ""}</strong>`;
+      if (pair && resolved && resolved.revision === pair.revision) link.innerHTML = `<strong>GM review resolved${resolved.stale ? " (superseded)" : ""}</strong>`;
       if (link.dataset.reviewBound) continue; link.dataset.reviewBound = "true";
       link.addEventListener("click", () => openReview(message, link.dataset.kwmReview));
     }
   };
-  Hooks.on("renderChatMessage", render); Hooks.on("renderChatMessageHTML", render);
+  Hooks.on("renderChatMessageHTML", render);
   game.modules.get(ID).api.openReview = openReview;
 }

@@ -1,3 +1,11 @@
+# 1.3.3 — 2026-12-02
+
+- Fix confirmed v13 3D cover crash: pass the native edge-type table from polygon.config.edgeTypes on v13 or polygon._edgeTypes on v14 into the native wall-inclusion evaluator. Preserve native window/direction behavior and independent finite-height ray checks.
+- Add v13/v14 regression cases with hierarchy on/off, solid/transparent walls, open doors and positive cover adjusting contextual AC before native attack evaluation.
+- Fix GM-review render links with missing observer/resolution data comparing two undefined revisions and then dereferencing resolved.stale.
+- Remove deprecated renderChatMessage registrations; use renderChatMessageHTML on supported Foundry v13/v14 to avoid duplicate processing and compatibility warnings.
+- 405 automated tests pass. Native five-point eye-height vision and movement code remain unchanged. Live browser attack acceptance remains pending.
+
 # 1.3.2 — 2026-12-02
 
 - Restore the native five-point rendering pipeline in both modes. 3D mode only raises the five native origins to configured eye height; keep the existing corner safety, native lighting/status filters, fog and animation behavior.

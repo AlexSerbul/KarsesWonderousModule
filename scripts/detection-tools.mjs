@@ -205,7 +205,7 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     }
     (root.querySelector(".message-content") ?? root).append(controls);
   };
-  Hooks.on("renderChatMessage", render); Hooks.on("renderChatMessageHTML", render);
+  Hooks.on("renderChatMessageHTML", render);
   Hooks.on("getSceneControlButtons", controls => {
     if (!game.user.isGM) return;
     const token = Array.isArray(controls) ? controls.find(group => ["token", "tokens"].includes(group.name)) : controls.tokens ?? controls.token;

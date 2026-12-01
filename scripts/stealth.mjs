@@ -648,7 +648,6 @@ export function installStealth({calculateCover}) {
     if (section && subject) section.outerHTML = chatReportHTML(subject, report.action, report.total, report.rows, {heading: report.heading ?? true});
     bindObserverHover(root, subject);
   };
-  Hooks.on("renderChatMessage", render);
   Hooks.on("renderChatMessageHTML", render);
   Hooks.on("renderApplicationV2", renderEffectResults);
   Hooks.on("renderEffectsPanel", renderEffectResults);

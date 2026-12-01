@@ -1,8 +1,22 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {calculateRecord, correctRecord} from "../scripts/detection-records.mjs";
-import {resolveReviews, reviewContent} from "../scripts/review-tools.mjs";
+import {resolveReviews, reviewContent, installReviewTools} from "../scripts/review-tools.mjs";
 const ID = "multi-point-token-vision";
+
+test('chat rendering tolerates a review link with no matching current observer or resolution', () => {
+  const old = {Hooks: globalThis.Hooks, HTMLElement: globalThis.HTMLElement};
+  const hooks = new Map();
+  globalThis.Hooks = {on: (name, fn) => hooks.set(name, fn)};
+  globalThis.HTMLElement = class {};
+  try {
+    const f = setup(), link = {dataset: {kwmReview: 'removed-observer'}, innerHTML: '<strong>GM review required</strong>', addEventListener() {}};
+    const root = new HTMLElement(); root.querySelector = () => null; root.querySelectorAll = () => [link];
+    installReviewTools();
+    assert.doesNotThrow(() => hooks.get('renderChatMessageHTML')(f.message, root));
+    assert.match(link.innerHTML, /GM review required/);
+  } finally {for (const [name, value] of Object.entries(old)) if (value === undefined) delete globalThis[name]; else globalThis[name] = value;}
+});
 function setup() {
   const scene = {tokens: new Map()}, token = id => ({id, uuid: "Scene.s.Token." + id, name: id, parent: scene,
     flags: {[ID]: {stealth: {observers: {}}}}, getFlag(namespace, key) {return this.flags[namespace]?.[key];}});
