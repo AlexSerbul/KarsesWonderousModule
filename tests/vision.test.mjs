@@ -1,3 +1,4 @@
+import {geometry3D} from "../scripts/vision-3d.mjs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {corners, safeOrigin, install, supportFor, sightFirst, levelsCornerLOS, inLevelsContext, targetVisionTests, footprintVisibilityConfig} from "../scripts/main.mjs";
@@ -169,7 +170,7 @@ test("setup registers shared GM world controls and handles direct core attachmen
   globalThis.libWrapper = {register(...args) { wrappers.push(args); }};
   await import(`../scripts/main.mjs?setup-test-${generation}`);
   setup();
-  const setting = registrations[0];
+  const setting = registrations.find(setting => setting.key === "visionEnabled");
   assert.equal(setting.key, "visionEnabled");
   assert.equal(setting.config.scope, "world");
   assert.equal(setting.config.type, Boolean);
@@ -192,7 +193,7 @@ test("setup registers shared GM world controls and handles direct core attachmen
   game.user.isGM = false;
   const previousCount = registrations.length;
   setup();
-  assert.equal(registrations.length - previousCount, 34);
+  assert.equal(registrations.length - previousCount, 43);
   assert.ok(registrations.slice(previousCount).every(setting => setting.config.scope === "world" && !setting.config.config));
   assert.ok(registrations.every(setting => !setting.key.includes("player-")));
   for (const key of ["Hooks", "game", "CONFIG", "foundry", "ui", "libWrapper"]) delete globalThis[key];
@@ -530,4 +531,29 @@ test("corner sources retain native window sight data and never replace the sourc
     assert.equal(child.data.rotation, 45); assert.equal(child.data.radius, 300);
     assert.equal(Object.getPrototypeOf(child), NativeSource.prototype);
   }
+});
+
+test('3D sources use eye height and cached wall-safe corners; animation updates perform no rays', () => {
+  const oldGame = globalThis.game, oldCanvas = globalThis.canvas;
+  globalThis.game = {settings: {get: (_id, key) => key === 'geometryMode' ? '3d' : false}};
+  globalThis.canvas = {grid: {size: 100, distance: 5}, dimensions: {distancePixels: 20}, walls: {quadtree: {getObjects: () => []}}};
+  collection.clear();
+  const actor = {system: {traits: {size: {value: 'lg'}}}}, document = {id: '3d', uuid: '3d', actor, elevation: 10, x: 0, y: 0, width: 2, height: 2};
+  const token = {document, actor, w: 200, h: 200, center: {x: 100, y: 100}}; document.object = token;
+  try {
+    const sample = geometry3D.prepareGeometry(token); geometry3D.safeOrigins(sample, token);
+    const Class = install({Base: NativeSource, generation: 14, enabled: () => true, backend: () => open, clone: structuredClone, report: error => {throw error;}});
+    const source = new Class({object: token, sourceId: '3d'}); token.vision = source;
+    source.initialize({x: 100, y: 100, elevation: 10}); source.add();
+    assert.equal(source.elevation, 19); assert.equal(source._mpvChildren.length, 4);
+    assert.ok(source._mpvChildren.every(child => child.elevation === 19));
+    const rays = geometry3D.stats.rays; token.movementAnimationPromise = Promise.resolve();
+    source.syncCorners(); assert.equal(source._mpvChildren.length, 0); assert.equal(geometry3D.stats.rays, rays);
+    token.movementAnimationPromise = null; source.syncCorners();
+    assert.equal(source._mpvChildren.length, 4); assert.equal(geometry3D.stats.rays, rays);
+    const config = targetVisionTests({tests: [{point: {x: 0, y: 0, elevation: 0}, los: new Map()}]}, token);
+    assert.equal(config.tests.length, sample.points.length);
+    assert.ok(config.tests.some(test => test.point.elevation === 20));
+    assert.ok(config.tests.every(test => test._kwm3DTarget === token)); source.destroy();
+  } finally {geometry3D.clear(); if (oldGame === undefined) delete globalThis.game; else globalThis.game = oldGame; if (oldCanvas === undefined) delete globalThis.canvas; else globalThis.canvas = oldCanvas;}
 });

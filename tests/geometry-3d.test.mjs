@@ -1,0 +1,194 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {SIZE_FEET, dimensions3D, sampleCreature3D, deduplicatePoints, sampleVisibility, intervalCategory, wallIntersection3D} from '../scripts/geometry-3d.mjs';
+import {DEFAULT_COVER_RULES, migrateCoverPercentages, getCoverRules, MODULE_ID as ID} from '../scripts/settings.mjs';
+import {Geometry3DSystem, wallVolume, geometry3D, installGeometry3D} from '../scripts/vision-3d.mjs';
+import {geometryFields} from '../scripts/geometry-controls.mjs';
+function token(id, x = 50, y = 50, size = 'med', elevation = 0, override = {}) {
+  const actor = {system: {traits: {size: {value: size}}}, isOfType: () => true};
+  const d = {id, uuid: id, elevation, actor, getFlag: () => override, parent: {id: 'scene'}};
+  const object = {document: d, actor, center: {x, y}, w: 100, h: 100}; d.object = object; return object;
+}
+function system(walls = [], overrides = {}) {
+  const c = {grid: {size: 100, distance: 5, isSquare: true}, dimensions: {distancePixels: 20},
+    walls: {quadtree: {getObjects: () => walls}}, level: {id: 'ground'}};
+  const settings = {geometry3DHierarchy: false, ...overrides};
+  return {engine: new Geometry3DSystem({canvasOf: () => c, settings: name => settings[name]}), c, settings};
+}
+test('size dimensions, elevation and GM overrides produce five origins at 90% height', () => {
+  for (const size of ['tiny', 'sm', 'med', 'lg', 'huge', 'grg']) {
+    const d = dimensions3D(token(size, 50, 50, size, 30), 20), s = sampleCreature3D(d);
+    assert.equal(d.height, SIZE_FEET[size]); assert.equal(s.origins.length, 5);
+    assert.ok(s.origins.every(p => p.elevation === 30 + d.height * .9));
+  }
+  const d = dimensions3D(token('custom', 50, 50, 'med', 10, {width: 8, length: 12, height: 18, eyePercent: 75}), 20);
+  assert.equal(d.width, 8); assert.equal(d.length, 12); assert.equal(d.height, 18); assert.equal(d.eyePercent, 75);
+  assert.match(geometryFields(token('a').document), /3D creature dimensions/);
+});
+test('nine full-height samples per occupied column deduplicate adjacent shared vertices with weights', () => {
+  const sample = sampleCreature3D(dimensions3D(token('large', 100, 100, 'lg'), 20));
+  assert.equal(sample.columns.length, 4); assert.ok(sample.columns.every(c => c.length === 9));
+  assert.equal(sample.rawCount, 36); assert.equal(sample.points.length, 22);
+  assert.equal(sample.points.reduce((n, p) => n + p.weight, 0), 36);
+  assert.equal(sample.points.find(p => p.x === 100 && p.y === 100 && p.elevation === 0).weight, 4);
+  const off = sampleCreature3D(dimensions3D(token('off', 82.5, 61.25, 'med'), 20));
+  assert.ok(off.points.every(p => Number.isFinite(p.x) && Number.isFinite(p.y)));
+  assert.ok(off.points.some(p => p.elevation === 0)); assert.ok(off.points.some(p => p.elevation === 5));
+});
+test('weighted unique samples match literal duplicated samples at every cover boundary', () => {
+  const raw = sampleCreature3D(dimensions3D(token('g', 100, 100, 'lg'), 20)).columns.flat();
+  const unique = deduplicatePoints(raw), origins = [{x: -50, y: 100, elevation: 4.5}];
+  for (let cutoff = -1; cutoff < 205; cutoff += 7) {
+    const blocked = (_a, p) => p.x > cutoff;
+    const a = sampleVisibility(origins, raw, blocked, {exhaustive: true});
+    const b = sampleVisibility(origins, unique, blocked);
+    assert.equal(a.coverType, b.coverType); assert.ok(a.percentage >= b.visibilityMin - 1e-9 && a.percentage <= b.visibilityMax + 1e-9);
+  }
+});
+test('randomized adaptive/interval decisions equal exhaustive results with nonmonotonic custom bands', () => {
+  let seed = 217; const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  for (let trial = 0; trial < 800; trial++) {
+    const points = Array.from({length: 5 + Math.floor(random() * 60)}, (_, x) => ({x, y: 0, elevation: 0, weight: 1 + Math.floor(random() * 4), central: x % 3 === 0}));
+    const origins = Array.from({length: 5}, (_, x) => ({x, y: -10, elevation: 4}));
+    const table = origins.map(() => points.map(() => random() < .5));
+    const blocked = (a, p) => table[a.x][p.x];
+    const rules = trial % 2 ? DEFAULT_COVER_RULES : ['blocked', 'none', 'standard', 'none', 'greater', 'lesser'];
+    const exact = sampleVisibility(origins, points, blocked, {exhaustive: true, rules});
+    const optimized = sampleVisibility(origins, points, blocked, {rules, preferred: new Set(['2,0,0', '4,0,0'])});
+    assert.equal(optimized.coverType, exact.coverType, `trial ${trial}`);
+    assert.ok(exact.percentage >= optimized.visibilityMin - 1e-9 && exact.percentage <= optimized.visibilityMax + 1e-9);
+  }
+  assert.equal(intervalCategory(20, 80, ['blocked', 'none', 'greater', 'none', 'none', 'none']), null);
+});
+test('ordinary visibility stops on its first visible sample and never computes cover categories', () => {
+  let calls = 0; const result = sampleVisibility([{x: 0}], Array.from({length: 100}, (_, x) => ({x, y: 0, elevation: 0})), () => {calls++; return false;}, {any: true});
+  assert.equal(result.visible, true); assert.equal(calls, 1); assert.equal(result.coverType, undefined);
+});
+test('vertical intersection uses elevation at the wall, including sloped, collinear and endpoint rays', () => {
+  const wall = {c: [50, -10, 50, 10], bottom: 0, top: 5};
+  assert.equal(wallIntersection3D({x: 0, y: 0, elevation: 10}, {x: 100, y: 0, elevation: 10}, wall), null);
+  assert.equal(wallIntersection3D({x: 0, y: 0, elevation: 10}, {x: 100, y: 0, elevation: 0}, wall), .5);
+  assert.equal(wallIntersection3D({x: 0, y: 10, elevation: 2}, {x: 100, y: 10, elevation: 2}, wall), .5);
+  assert.equal(wallIntersection3D({x: 50, y: -20, elevation: 2}, {x: 50, y: 20, elevation: 2}, wall), .25);
+  assert.equal(wallVolume({c: wall.c, flags: {'wall-height': {bottom: 0, top: 5}}}).top, 5);
+  assert.equal(wallVolume({c: wall.c, flags: {wallHeight: {wallHeightTop: 8}}}).top, 8);
+});
+test('wall rays honor open doors, windows, height ranges, limited walls and cache invalidation', () => {
+  const wall = {c: [50, -100, 50, 100], sight: 20, move: 20, flags: {'wall-height': {bottom: 0, top: 5}}};
+  const {engine} = system([wall]), observer = token('a', 0, 0), a = {x: 0, y: 0, elevation: 4}, b = {x: 100, y: 0, elevation: 4};
+  assert.equal(engine.blocked(a, b, observer), true); const calls = engine.stats.queries;
+  assert.equal(engine.blocked(a, b, observer), true); assert.equal(engine.stats.queries, calls);
+  engine.invalidate(); assert.equal(engine.blocked(a, b, observer), true); assert.equal(engine.stats.queries, calls, 'movement retains valid fixed ray collisions');
+  wall.door = 1; wall.ds = 1; engine.invalidate({walls: true}); assert.equal(engine.blocked(a, b, observer), false);
+  wall.door = 0; wall.sight = 0; engine.invalidate({walls: true}); assert.equal(engine.blocked(a, b, observer), false);
+  wall.sight = 20; engine.invalidate({walls: true}); assert.equal(engine.blocked({...a, elevation: 6}, {...b, elevation: 6}, observer), false);
+  wall.sight = 10; engine.invalidate({walls: true}); assert.equal(engine.blocked(a, b, observer), false);
+});
+test('native wall inclusion is queried without token-height context, preserving proximity/window rules', () => {
+  const previous = globalThis.CONFIG; let seen;
+  class Backend {initialize(origin, config) {this.origin = origin; this.config = config; this._edgeTypes = {};}
+    _testEdgeInclusion(edge) {seen = this.config; return !edge.transparent;}}
+  globalThis.CONFIG = {Canvas: {polygonBackends: {sight: Backend}}};
+  try {
+    const wall = {c: [50, -100, 50, 100], sight: 30, edge: {transparent: true}};
+    const {engine} = system([wall]);
+    const ray = [{x: 0, y: 0, elevation: 3}, {x: 100, y: 0, elevation: 3}];
+    assert.equal(engine.blocked(...ray, token('a')), false); assert.equal(seen.source, null); assert.equal(seen.useThreshold, true);
+    wall.edge.transparent = false; engine.invalidate({walls: true}); assert.equal(engine.blocked(...ray, token('a')), true);
+  } finally {globalThis.CONFIG = previous;}
+});
+test('optional hierarchy only classifies certain regions and equals exhaustive wall sampling', () => {
+  const walls = [{c: [150, -500, 150, 500], sight: 20, flags: {'wall-height': {bottom: 0, top: 6}}},
+    {c: [300, 0, 300, 90], sight: 20, flags: {'wall-height': {bottom: 3, top: 20}}}];
+  const {engine, settings} = system(walls), observer = token('a', 0, 50), target = token('t', 400, 100, 'huge');
+  const reference = engine.cover(observer, target, {exhaustive: true});
+  settings.geometry3DHierarchy = true;
+  const optimized = engine.cover(observer, target);
+  assert.equal(optimized.coverType, reference.coverType);
+  assert.ok(reference.percentage >= optimized.visibilityMin && reference.percentage <= optimized.visibilityMax);
+  assert.ok(optimized.metrics.subdivisions > 0 || optimized.metrics.classifiedPoints > 0);
+});
+test('native rendering reads only prepared 3D results, including hidden-location samples', () => {
+  const {engine} = system(), observer = token('a'), target = token('t', 250, 50);
+  engine.prepareNative(observer, [target]);
+  const source = {...engine.peekGeometry(observer).origins[0], object: observer};
+  const point = engine.peekGeometry(target).points[0], queries = engine.stats.queries;
+  for (let i = 0; i < 100; i++) assert.equal(engine.nativeLOS(source, target, point), true);
+  assert.equal(engine.stats.queries, queries); engine.invalidate(); assert.equal(engine.nativeLOS(source, target, point), false);
+});
+test('percentage migration preserves all six existing choices, runs once and preserves saved new settings', async () => {
+  const values = new Map(DEFAULT_COVER_RULES.map((v, i) => [`coverPoints${i}`, v])); values.set('coverPoints3', 'greater');
+  const storage = new Map([[ID + '.coverPercent20', true]]); values.set('coverPercent20', 'lesser');
+  let writes = 0; const settings = {get: (_id, k) => values.get(k), storage: new Map([['world', storage]]), set: async (_id, k, v) => {values.set(k, v); writes++;}};
+  await migrateCoverPercentages(settings); const before = writes; await migrateCoverPercentages(settings);
+  assert.equal(writes, before); assert.deepEqual(getCoverRules(settings), ['blocked', 'lesser', 'standard', 'greater', 'none', 'none']);
+});
+
+test('hierarchy matches exhaustive sampling in randomized finite-wall scenes and custom cover bands', () => {
+  let seed = 881; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  for (let scene = 0; scene < 70; scene++) {
+    const walls = Array.from({length: 5}, () => ({c: [100 + rnd() * 250, rnd() * 300 - 100, 100 + rnd() * 250, rnd() * 300 - 100], sight: rnd() < .15 ? 10 : 20,
+      flags: {'wall-height': {bottom: rnd() * 6 - 2, top: 8 + rnd() * 15}}}));
+    const {engine, settings} = system(walls, {coverPercentageMigration: 1,
+      coverPercent0: 'blocked', coverPercent20: 'none', coverPercent40: 'greater', coverPercent60: 'lesser', coverPercent80: 'standard', coverPercent100: 'none'});
+    const observer = token('a', 0, rnd() * 100), target = token('t', 450, 50 + rnd() * 100, 'lg', rnd() * 10);
+    const reference = engine.cover(observer, target, {exhaustive: true}); settings.geometry3DHierarchy = true;
+    const optimized = engine.cover(observer, target);
+    assert.equal(reference.coverType, optimized.coverType, `scene ${scene}`);
+  }
+});
+
+test('3D event batching waits for movement and native mode rendering never queries walls', async () => {
+  const hooks = new Map(), old = {game: globalThis.game, canvas: globalThis.canvas, CONFIG: globalThis.CONFIG, Hooks: globalThis.Hooks};
+  const observer = token('a'), target = token('t', 250, 50), {c} = system();
+  c.ready = true; c.scene = {tokens: [observer.document, target.document]}; c.perception = {update() {}};
+  const sample = geometry3D.prepareGeometry; let finish;
+  observer.vision = {active: true}; observer.movementAnimationPromise = new Promise(resolve => {finish = resolve;});
+  const mode = {_testLOS: () => 'native', angle: true, _testAngle: () => true};
+  globalThis.canvas = c; globalThis.CONFIG = {Canvas: {detectionModes: {basicSight: mode}}};
+  globalThis.game = {settings: {get: (_id, key) => key === 'geometryMode' ? '3d' : false}, modules: new Map([[ID, {}]])};
+  globalThis.Hooks = {on(name, callback) {hooks.set(name, callback);}};
+  geometry3D.clear(); const before = geometry3D.stats.batches;
+  try {
+    installGeometry3D(); hooks.get('updateToken')(observer.document, {x: 1}); hooks.get('updateToken')(target.document, {y: 1});
+    await new Promise(resolve => setTimeout(resolve, 5)); assert.equal(geometry3D.stats.batches, before);
+    finish(); await new Promise(resolve => setTimeout(resolve, 15));
+    assert.equal(geometry3D.stats.batches, before + 1);
+    const source = {...geometry3D.peekGeometry(observer).origins[0], object: observer};
+    const point = geometry3D.peekGeometry(target).points[0], queries = geometry3D.stats.queries;
+    for (let i = 0; i < 40; i++) assert.equal(mode._testLOS(source, {}, target, {point}), true);
+    assert.equal(mode._testLOS(source, {}, null, {point, _kwm3DTarget: target}), true);
+    assert.equal(geometry3D.stats.queries, queries);
+    const batches = geometry3D.stats.batches;
+    hooks.get('updateToken')(target.document, {flags: {[ID]: {stealth: {state: 'hidden'}}}});
+    await new Promise(resolve => setTimeout(resolve, 5)); assert.equal(geometry3D.stats.batches, batches);
+    hooks.get('canvasTearDown')();
+  } finally {geometry3D.clear(); for (const [name, value] of Object.entries(old)) if (value === undefined) delete globalThis[name]; else globalThis[name] = value;}
+});
+
+test('native scene levels remain separated and reversed wall bounds fail closed', () => {
+  const {engine} = system(), observer = token('a'), target = token('b', 250, 50);
+  observer.document.level = 'ground'; target.document.level = 'upper';
+  assert.equal(engine.visible(observer, target), false);
+  assert.equal(engine.cover(observer, target).status, 'unavailable');
+  engine.prepareNative(observer, [target]);
+  assert.equal(engine.native.size, 0);
+  assert.throws(() => wallVolume({c: [0, 0, 1, 1], flags: {'wall-height': {bottom: 10, top: 5}}}), /Invalid wall volume/);
+});
+
+test('committed positions, not interpolated display positions, determine the 3D sample geometry', () => {
+  const object = token('a'); Object.assign(object.document, {x: 100, y: 200, width: 1, height: 1});
+  object.center = {x: -999, y: -999};
+  const d = dimensions3D(object, 20, 100); assert.equal(d.x, 150); assert.equal(d.y, 250);
+  const {engine} = system(); const first = engine.prepareGeometry(object);
+  object.center = {x: 700, y: 700}; assert.equal(engine.prepareGeometry(object), first);
+});
+
+test('native surface collision is retained and hierarchy cannot certify an empty wall region through a floor', () => {
+  const {engine, c, settings} = system();
+  const observer = token('a'), target = token('t', 250, 50, 'lg', 15);
+  let calls = 0; c.scene = {testSurfaceCollision(a, b) {calls++; return a.elevation < 12 && b.elevation >= 12;}, getSurfaces: () => [{}]};
+  const reference = engine.cover(observer, target, {exhaustive: true});
+  settings.geometry3DHierarchy = true; const optimized = engine.cover(observer, target);
+  assert.ok(calls > 0); assert.equal(reference.coverType, optimized.coverType);
+});

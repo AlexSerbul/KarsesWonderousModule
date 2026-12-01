@@ -1,4 +1,6 @@
 import {installDebugger} from "./detection-debug.mjs";
+import {geometry3D, threeDEnabled, installGeometry3D} from "./vision-3d.mjs";
+import {installGeometryControls} from "./geometry-controls.mjs";
 import {installReviewTools} from "./review-tools.mjs";
 import {installExplorationCompatibility} from "./exploration-compatibility.mjs";
 import {installCornerOcclusion} from "./roof-occlusion.mjs";
@@ -9,7 +11,7 @@ import {installFlatChecks} from "./flat-checks.mjs";
 import {installMirrorImage, wrapMirrorRoll} from "./mirror-image.mjs";
 import {attackCoverHook, measureCover, preRollCover} from "./cover.mjs";
 import {installStealth, wrapStealthRoll, refreshStealth} from "./stealth.mjs";
-import {MODULE_ID as ID, registerWorldSettings, getCoverRules, installSettingsCategories} from "./settings.mjs";
+import {MODULE_ID as ID, registerWorldSettings, getCoverRules, installSettingsCategories, migrateCoverPercentages} from "./settings.mjs";
 
 const cornerParents = new WeakMap();
 
@@ -113,6 +115,10 @@ export function install({Base, enabled, backend, clone, report, generation = 14}
   return class MultiPointVisionSource extends Base {
     // No field initializers: core constructors may call virtual methods.
     initialize(data = {}, options = {}) {
+      if (threeDEnabled() && this.object?.document && !this.object.isPreview) {
+        const sample = geometry3D.prepareGeometry(this.object);
+        data = {...data, elevation: sample.origins[0].elevation};
+      }
       const result = super.initialize(data, options);
       this.syncCorners();
       return result;
@@ -149,9 +155,14 @@ export function install({Base, enabled, backend, clone, report, generation = 14}
           return;
         }
         this._mpvChildren ??= [];
+        if (threeDEnabled() && (token.isDragged || token.movementAnimationPromise)) {
+          this.clearCorners(); return;
+        }
         const physical = globalThis.CONFIG?.Canvas?.polygonBackends?.move;
-        const points = corners(this, token).filter(p => safeOrigin(this, p, backend(), generation)
-          && (!physical?.testCollision || safeOrigin(this, p, physical, generation, "move")));
+        const points = threeDEnabled()
+          ? geometry3D.cachedSafeOrigins(token).filter(p => p.corner !== "center")
+          : corners(this, token).filter(p => safeOrigin(this, p, backend(), generation)
+            && (!physical?.testCollision || safeOrigin(this, p, physical, generation, "move")));
         while (this._mpvChildren.length > points.length) {
           const child = this._mpvChildren.pop();
           child.remove();
@@ -195,6 +206,17 @@ function visibilityTestData(template) {
 /** Preserve native height/level samples and add the target's full inset footprint. */
 export function targetVisionTests(config, target) {
   if (!config.tests?.length || expandedVisibilityConfigs.has(config)) return config;
+  if (threeDEnabled()) {
+    const sample = geometry3D.peekGeometry(target), template = config.tests[0], data = visibilityTestData(template);
+    const tests = (sample?.points ?? []).map(point => {
+      const test = {...data, _kwm3DTarget: target, point: {...template.point, x: point.x, y: point.y,
+        elevation: point.elevation, z: point.elevation * (globalThis.canvas?.dimensions?.distancePixels ?? 1)}, los: new Map()};
+      for (const [name, value] of Object.entries(data)) if (value instanceof Map) test[name] = new Map();
+      return test;
+    });
+    if ("_levels" in config.tests) tests._levels = config.tests._levels;
+    const expanded = {...config, tests}; expandedVisibilityConfigs.add(expanded); return expanded;
+  }
   const center = target.center;
   const footprint = [center, ...corners({x: center.x, y: center.y}, target)];
   const tests = [...config.tests];
@@ -332,6 +354,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     level: attacker.vision?.level ?? canvas.level, rules: getCoverRules(game.settings),
     mode: game.settings.get(ID, "coverMode"), gridSize: canvas.dimensions?.size
   });
+  const attackCover = (attacker, target) => threeDEnabled() ? geometry3D.cover(attacker, target) : calculateCover(attacker, target);
   const validPair = (attacker, target) => attacker && target && attacker !== target && canvas.ready
     && attacker.document.parent?.id === canvas.scene?.id && target.document.parent?.id === canvas.scene?.id
     ? {attacker, target} : null;
@@ -341,7 +364,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     createModifier: typeof game.pf2e?.Modifier === "function" ? data => new game.pf2e.Modifier(data) : undefined,
     report: error => console.warn(`${ID} | Cover calculation unavailable.`, error),
     resolveTokens: context => validPair(context.origin?.token?.object ?? context.token?.object, context.target?.token?.object),
-    calculate: calculateCover
+    calculate: attackCover
   };
   if (typeof game.pf2e?.Check?.roll === "function") {
     if (globalThis.libWrapper?.register) {
@@ -358,12 +381,16 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   installScent({
     visualLOS: (observer, target) => {
       if (observer.actor.hasCondition?.("blinded") || observer.actor.perception?.hasVision === false) return false;
+      if (threeDEnabled()) return geometry3D.visible(observer.object, target.object);
       const result = calculateCover(observer.object, target.object);
       return result.status === "calculated" && result.visible > 0;
     },
     nativeSight: (observer, target) => seekReach(observer, target).nativeVisualState
   });
   installDebugger();
+  installGeometry3D();
+  installGeometryControls();
+  Hooks.once("ready", async () => {if (game.user.isGM && game.users.activeGM?.id === game.user.id) await migrateCoverPercentages(game.settings);});
   installReviewTools();
   installExplorationCompatibility();
   installTakeCover();
@@ -378,7 +405,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
       const target = context.target?.token ? fromUuidSync(context.target.token)?.object : null;
       return validPair(attacker, target);
     },
-    calculate: calculateCover
+    calculate: attackCover
   }));
   const Base = CONFIG.Canvas.visionSourceClass;
   const MultiPoint = install({Base,
@@ -399,10 +426,10 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     parents: () => Array.from(canvas.effects.visionSources.values()).filter(source => source instanceof MultiPoint), report});
   const visibility = CONFIG.Canvas.groups.visibility.groupClass.prototype;
   if (typeof visibility._createVisibilityTestConfig === "function") visibility._createVisibilityTestConfig = footprintVisibilityConfig({
-    original: visibility._createVisibilityTestConfig, enabled: () => game.settings.get(ID, key),
+    original: visibility._createVisibilityTestConfig, enabled: () => game.settings.get(ID, key) || threeDEnabled(),
     isToken: target => target instanceof CONFIG.Token.objectClass, report});
   visibility.testVisibility = sightFirst({original: visibility.testVisibility,
-    enabled: () => game.settings.get(ID, key),
+    enabled: () => game.settings.get(ID, key) || threeDEnabled(),
     parents: () => Array.from(canvas.effects.visionSources.values()).filter(source => source instanceof MultiPoint),
     modes: () => CONFIG.Canvas.detectionModes,
     isToken: target => target instanceof CONFIG.Token.objectClass,

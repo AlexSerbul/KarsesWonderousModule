@@ -1,0 +1,86 @@
+# Optional 3D geometry — 1.3 local development
+
+This build is unpublished. GitHub's stable version remains 1.2.0. The local ZIP can be manually extracted into the Foundry modules directory for testing while the world is stopped. Keep a test-world backup and reload every client after switching builds/modes. The local manifest's future 1.3.0 download URL is intentionally not published; do not use it for remote installation yet.
+
+## Settings and dimensions
+
+Configure Settings → Module Settings → Karses Wonderful Module → Vision → **Vision and cover geometry** selects 2D (default) or 3D. Reload clients after changing modes. **3D hierarchical occlusion** is optional and defaults off.
+
+GM Token Configuration and Prototype Token Configuration expose width, length, height (feet), and eye-height percentage overrides beside the ordinary dimensions/elevation controls. Blank/zero uses the default. Prototype overrides apply to tokens created from that prototype; existing tokens need their own edit. These flags do not resize artwork or change native token grid occupancy. Programmatic actor-level defaults are also read from this module's dimensions3D flag, with token overrides taking precedence.
+
+| Size | Default width × length × height |
+| --- | --- |
+| Tiny | 1.5 × 1.5 × 1.5 ft |
+| Small | 3 × 3 × 3 ft |
+| Medium | 5 × 5 × 5 ft |
+| Large | 10 × 10 × 10 ft |
+| Huge | 15 × 15 × 15 ft |
+| Gargantuan | At least 20 × 20 ft footprint; 20 ft height |
+
+A larger Gargantuan native footprint expands the default horizontal dimensions; GM overrides can increase any dimension, including height. Feet are PF2e scene units; other measurement units are not converted. Footprints are axis-aligned and ignore artwork rotation/texture scaling. Committed document positions, rather than animated sprite positions, determine geometry.
+
+Five vision origins are the horizontal center and four slightly inset corners at base token elevation + 90% of height (or the chosen eye percentage). Origins on/across a blocking wall are rejected using bidirectional sight and physical checks at eye elevation. Native center-source terrain rendering remains native; corner sources are native sources at the configured eye elevation.
+
+The target body is split along square grid boundaries into occupied horizontal columns, clipping partial/off-grid edge columns. Each column spans the full body height and contributes **eight corners plus its center**. There are no extra stacked vertical cubes. Adjacent columns share vertices. Those vertices are deduplicated, and their weights are summed: a 2×2-column body has 36 logical samples represented by 22 unique points. A vertex shared by four columns retains weight four. This is mathematically equivalent to testing the original 36 samples separately.
+
+Gridless scenes use virtual five-foot columns. Hex grids are currently unsupported in 3D. A 10,000-column safety limit rejects an oversized footprint rather than silently approximating it.
+
+## Walls and native integration
+
+Wall Height's current wall-height bottom/top flags and legacy wallHeightBottom/wallHeightTop data supply vertical bounds. Missing bounds are infinite. Rays test elevation at the actual wall intersection, not just the attacker's height. Open doors permit sight; windows, proximity, directions and limited walls retain native inclusion rules through an isolated native polygon inclusion probe. The probe has no token-body height context, preventing Wall Height's horizontal-plane test from replacing the sloped ray test.
+
+Foundry v14 native surface collision is also checked, retaining region floors/ceilings. Changes to walls, doors, regions, scene environment, geometry and relevant lighting invalidate the necessary collision context. Cross-native-level token sight is denied and attack cover reports unavailable; this build does not guess about different native Level surfaces. Same-level tokens can have different elevations.
+
+Native visual detection still decides range, lighting, angle, conditions and filters. The module supplies prepared 3D LOS for the nine-point body tests. Hidden-location tests use the same cached geometry and the existing native outline. Scent, fog, terrain and roofs do not gain a custom renderer. Seek/Search use 3D geometric sight with early termination and then retain their existing special-sense/Stealth logic.
+
+This is a wall-volume/token-sampling system, not a general 3D mesh engine. Roof tiles remain controlled by their native occlusion mode. Terrain/fog are still native horizontal vision-source projections; finite-height body sampling does not turn them into volumetric terrain rendering. Arbitrary 3D models and third-party tile solids are not inferred. v13 floor/ceiling solids supplied only by third-party Levels geometry are not added to the new ray engine. Wall Height/Levels/roof integration requires live acceptance testing on the supported builds.
+
+## Cover and migration
+
+The GM controls a category for exact 0% and for each positive 20% band. Defaults:
+
+| Visible fraction from the best single origin | Cover |
+| --- | --- |
+| 0% | Not visible / blocked line of sight |
+| More than 0%, up to 20% | Greater |
+| More than 20%, up to 40% | Standard |
+| More than 40%, up to 60% | Lesser |
+| More than 60%, up to 80% | None |
+| More than 80%, up to 100% | None |
+
+This convention preserves the previous mapping at 0/1/2/3/4/5 of five points. The active GM migrates existing custom categories once; already saved percentage settings are preserved, and hidden old settings remain available for backward compatibility. Both modes use the migrated choices. Arbitrary/nonmonotonic GM category mappings remain supported.
+
+3D attack cover uses the largest weighted visible fraction from one of the five safe origins; it never unions points seen from different origins. Take Cover and existing nonstacking AC behavior remain in the attack path. Blocked is still a warning rather than cancellation of the roll. The old relaxed sampling margin belongs to the existing 2D cover path. 3D uses its explicit full-height points without shifting those points to gain a better result.
+
+Full 3D percentage cover runs only when attack cover is requested. Ordinary/event vision prepares LOS booleans without assigning cover categories. Native rendering reads those booleans without geometry queries. The pre-existing Hide/Sneak cover eligibility and cover-bonus calculations intentionally retain their established 2D path; they do not run the new 3D percentage solver. This preserves that behavior but means vertically unusual hiding situations still need GM adjudication in this development build.
+
+## Optimization and exactness
+
+- Shared target points retain summed weights.
+- Previously visible points are prioritized, followed by central and nearby 3D samples. Priority affects work order, not weights or outcomes.
+- Cover retains a lower/upper bound on the best-origin visible percentage. It can stop when every category band intersecting that interval has the same category, including with nonmonotonic GM settings. An early stop reports the interval, with exact percentage/count left null; it never presents an unmeasured percentage as exact.
+- Optional hierarchy proves empty swept regions clear only when no native surface can intervene. It proves blocked regions only when the same normal two-way rectangular wall blocks every corner of the enclosing region. Ambiguous regions subdivide; remaining ambiguity uses individual rays. Limited/proximity/directional walls are not guessed into whole-region proofs.
+- Ordinary boolean sight stops once a visible point is found. Preparing native lighting-compatible body tests may need all point/source LOS entries so that a geometrically visible but unlit point cannot hide a different lit point. This preparation is event-time work, not frame-time raycasting.
+- Geometry persists until its token/dimensions/grid signature changes. Collision and native-inclusion caches are bounded at 20,000 entries each; adaptive pair preferences are bounded at 1,000 pairs. Unchanged rays survive movement-only updates. Wall/environment changes invalidate collision context; stale native entries fail closed until rebuilt.
+- Simultaneous changes are coalesced. Preparation waits for completed/replaced movement animations and cancels on scene teardown. Sources do not cast corner-safety rays during animation or rendering; they consume prepared safe origins. Unrelated Stealth flag writes/HP changes do not rebuild 3D geometry.
+
+The existing GM debugger now collects 3d-attack-cover, 3d-vision and 3d-native-preparation profiles, including elevations, weighted/raw/unique counts, raycasts, subdivisions, classified samples, interval stops, collision cache hits/misses and timings. The overlay is a 2D projection of samples/rays; export retains elevations. Debugging remains off by default.
+
+## Reproducible benchmark
+
+Run npm run benchmark:3d. The synthetic benchmark uses 35 finite-height walls, two observers, twenty Medium/Huge targets, 40 attacks/pass, Node 22.16 and the median of five cold runs. It compares the existing strict 2D solver, exhaustive weighted 3D, optimized 3D and optional hierarchy. All 3D methods must produce identical categories. 2D has different geometry and is not expected to give the same categories. A warmed-cache pass is primed with exhaustive rays before measurement.
+
+Timings vary; the measured report is in the local ignored dist/geometry-3d-benchmark.json. In one run, 2D took about 3.7 ms/40 attacks, exhaustive 3D 28 ms, adaptive 3D 31 ms and hierarchy 45 ms. Hierarchy reduced uncached rays from 8,356 to 1,969 but increased total spatial queries; fewer rays did not make that scene faster. A warm 3D pass made zero new collision/spatial queries. These are synthetic CPU results, not browser FPS or a guaranteed improvement. Native inclusion probes, surface collision, rendering and third-party module overhead require real-world measurement.
+
+## Live acceptance checklist
+
+Automated tests compare duplicate/weighted sampling, 800 randomized interval/adaptive cases, 70 randomized hierarchical scenes, custom category bands, finite walls, elevation, door/window inclusion, surface collisions, migration, source eye height, native cache reads and animation batching. They do not certify a live Foundry/PF2e session.
+
+1. In a test world, compare default 2D behavior before enabling 3D. Enable 3D and reload every client.
+2. Inspect Medium/Large/Huge/Tiny dimensions and eye positions in debugging. Set custom height and eye percentage in Token Configuration and verify the next native source initialization uses them.
+3. Attack a full-height target behind a low wall, a taller wall, an elevated wall and an open/closed door. Change elevation on both tokens. Compare optimized and exhaustive categories in the developer test harness.
+4. Test transparent, proximity and one-way windows, limited walls, exact wall contacts and sealed diagonal corners. Verify sight respects light, cones, invisibility and native Hidden filters.
+5. Exercise partial/off-grid footprints and a 2×2-column body. Debug output should show 36 logical points and 22 unique points for an aligned 2×2 body.
+6. Enable/disable hierarchy. Categories must agree; debug intervals may differ. Try customized category mappings and percentage boundaries.
+7. Move several tokens together and edit walls/doors/regions. Verify preparation waits for animation completion, does no raycasting while rendering/dragging, and does not create new cover rolls during movement.
+8. Check fog, roofs, Seek/Search, per-observer Stealth, flat checks and Mirror Image. Then switch back to 2D and reload to check fallback behavior. GM adjudicates vertically unusual Hide/Sneak eligibility until that separate path is upgraded.

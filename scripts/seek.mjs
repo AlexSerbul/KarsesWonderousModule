@@ -1,4 +1,5 @@
 import {beginProfile, finishProfile, cacheSample} from "./detection-debug.mjs";
+import {geometry3D, threeDEnabled} from "./vision-3d.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
 import {reversedSoundDirection, auditSenses, senseDistance, hasDisappearance} from "./stealth-senses.mjs";
 import {degreeOfSuccess} from "./stealth-rules.mjs";
@@ -109,6 +110,7 @@ const visualSignature = seeker => [seeker.parent?.id, ...[seeker.object?.vision,
 /** Event-time scene-wide polygons remove token detection/range gates, retaining native wall/window geometry. */
 export function prepareVisualSeek(seeker) {
   seeker = doc(seeker);
+  if (threeDEnabled()) {geometry3D.prepareGeometry(seeker); return [];}
   const profile = beginProfile("seek-visual-geometry", {observer: seeker.id});
   const source = seeker.object?.vision, sources = [source, ...(source?._mpvChildren ?? [])].filter(Boolean);
   const backend = globalThis.CONFIG?.Canvas?.polygonBackends?.sight;
@@ -142,6 +144,7 @@ export function visualSeekReach(seeker, target) {
   if (has(seeker.actor, "blinded") || (seeker.actor?.perception?.hasVision ?? seeker.actor?.system?.perception?.vision) === false) return false;
   const level = token => token.level?.id ?? token.level ?? null;
   if (level(seeker) !== level(target)) return false;
+  if (threeDEnabled()) return geometry3D.visible(seeker, target);
   const cached = seekVisualAreas.get(seeker);
   const cachedHit = cached?.signature === visualSignature(seeker); cacheSample("visual-polygons", cachedHit);
   const polygons = cachedHit ? cached.polygons : prepareVisualSeek(seeker);

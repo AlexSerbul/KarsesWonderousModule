@@ -9,8 +9,8 @@ export const COVER_TYPES = Object.freeze({
 });
 export const DEFAULT_COVER_RULES = Object.freeze(["blocked", "greater", "standard", "lesser", "none", "none"]);
 export const SETTINGS_CATEGORIES = Object.freeze([
-  {label: "Vision", keys: ["visionEnabled"]},
-  {label: "Cover", keys: ["coverEnabled", "coverMode", "applyCoverAC", "takeCoverEnabled", ...[5, 4, 3, 2, 1, 0].map(n => `coverPoints${n}`)]},
+  {label: "Vision", keys: ["visionEnabled", "geometryMode", "geometry3DHierarchy"]},
+  {label: "Cover", keys: ["coverEnabled", "coverMode", "applyCoverAC", "takeCoverEnabled", ...[100, 80, 60, 40, 20, 0].map(n => `coverPercent${n}`), ...[5, 4, 3, 2, 1, 0].map(n => `coverPoints${n}`), "coverPercentageMigration"]},
   {label: "Stealth & Detection", keys: ["stealthEnabled", "stealthUpdateOnMovement", "detectionDebugEnabled", "stealthApplyResults", "stealthCoverBonuses", "stealthBlockedCover", "stealthSenseReview", "stealthSensePrecautions", "stealthSenseEnvironment", "stealthOffGuard", "stealthNativeConditions", "stealthEffect"]},
   {label: "Seek & Search", keys: ["seekEnabled", "seekMode", "seekBurstRadius", "searchEnabled", "searchRadius"]},
   {label: "Scent", keys: ["scentOnMovement", "scentDoorMode", "scentDoorPenalty", "scentIgnoreAdjacentDoors"]},
@@ -44,13 +44,30 @@ export function coverRule(visible, rules = DEFAULT_COVER_RULES) {
 }
 
 export function getCoverRules(settings) {
+  if (settings.get(MODULE_ID, "coverPercentageMigration") >= 1) return DEFAULT_COVER_RULES.map((fallback, index) => {
+    const value = settings.get(MODULE_ID, `coverPercent${index * 20}`); return Object.hasOwn(COVER_TYPES, value) ? value : fallback;
+  });
   return DEFAULT_COVER_RULES.map((_rule, visible) => coverRule(visible,
     {[visible]: settings.get(MODULE_ID, `coverPoints${visible}`)}).type);
+}
+
+export async function migrateCoverPercentages(settings) {
+  if (settings.get(MODULE_ID, "coverPercentageMigration") >= 1) return;
+  for (let index = 0; index <= 5; index++) {
+    const name = `coverPercent${index * 20}`;
+    if (!settings.storage?.get?.("world")?.has?.(`${MODULE_ID}.${name}`))
+      await settings.set(MODULE_ID, name, coverRule(index, {[index]: settings.get(MODULE_ID, `coverPoints${index}`)}).type);
+  }
+  await settings.set(MODULE_ID, "coverPercentageMigration", 1);
 }
 
 export function registerWorldSettings(settings, isGM, onVisionChange, onStealthChange = () => {}) {
   const register = (key, data) => settings.register(MODULE_ID, key,
     {scope: "world", config: !!isGM, restricted: true, ...data});
+  register("geometryMode", {name: "Vision and cover geometry", hint: "2D is the default. Optional 3D uses creature dimensions, token elevation and Wall Height boundaries. Reload clients after switching.",
+    type: String, choices: {"2d": "2D (existing)", "3d": "3D"}, default: "2d", onChange: onVisionChange});
+  register("geometry3DHierarchy", {name: "3D hierarchical occlusion", hint: "Classify provably clear or blocked sample regions together; subdivide ambiguous regions. Results match exhaustive weighted sampling. No effect in 2D.", type: Boolean, default: false});
+  register("coverPercentageMigration", {type: Number, default: 0, config: false});
   register("visionEnabled", {
     name: "Enable five-point vision",
     hint: "GM control for the entire world. Use the token center and four wall-safe inset corners for everyone. Previously explored fog stays explored when disabled.",
@@ -189,7 +206,14 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
   const choices = Object.fromEntries(Object.entries(COVER_TYPES).map(([key, value]) => [key,
     key === "blocked" ? value.label : `${value.label} (+${value.bonus} AC)`]));
   for (let visible = 5; visible >= 0; visible--) {
+    const percent = visible * 20;
+    register(`coverPercent${percent}`, {
+      name: percent ? `Cover at ${percent === 20 ? "more than 0" : percent - 20}–${percent}% visibility` : "Cover at 0% visibility",
+      hint: "Exact 0% is separate; positive bands include their upper endpoint. Uses the best single origin, never a union. Existing five-point choices are migrated proportionally. Applies to attack cover in both geometry modes.",
+      type: String, choices, default: DEFAULT_COVER_RULES[visible]
+    });
     register(`coverPoints${visible}`, {
+      config: false,
       name: `Cover at ${visible} visible target point${visible === 1 ? "" : "s"}`,
       hint: "Choose the result for this exact count from the best attacker corner. Applies to new attacks throughout the world. Blocked line of sight is a warning, not an automatic canceled roll.",
       type: String, choices, default: DEFAULT_COVER_RULES[visible]

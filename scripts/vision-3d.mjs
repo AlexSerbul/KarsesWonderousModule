@@ -1,0 +1,208 @@
+import {MODULE_ID as ID, getCoverRules} from './settings.mjs';
+import {dimensions3D, sampleCreature3D, pointKey3D, wallIntersection3D, sampleVisibility} from './geometry-3d.mjs';
+import {beginProfile, finishProfile, profileRay, cacheSample} from './detection-debug.mjs';
+const doc = t => t?.document ?? t;
+export const threeDEnabled = () => globalThis.game?.settings?.get(ID, 'geometryMode') === '3d';
+const key = t => doc(t)?.uuid ?? doc(t)?.id;
+const finite = (v, fallback) => v === null || v === undefined || v === '' ? fallback : Number.isFinite(Number(v)) ? Number(v) : fallback;
+export function wallVolume(wall) {
+  const d = doc(wall), flags = d.flags?.['wall-height'] ?? d.flags?.wallHeight ?? {};
+  const volume = {c: d.c, bottom: finite(flags.bottom ?? flags.wallHeightBottom, -Infinity), top: finite(flags.top ?? flags.wallHeightTop, Infinity), document: d, object: d.object ?? wall};
+  if (!Array.isArray(d.c) || d.c.length !== 4 || !d.c.every(Number.isFinite) || volume.bottom > volume.top) throw Error('Invalid wall volume');
+  return volume;
+}
+const sameLevel = (a, b) => (doc(a).level?.id ?? doc(a).level) === (doc(b).level?.id ?? doc(b).level);
+const sourceOf = token => token?.vision ?? doc(token)?.object?.vision;
+const externalRadius = token => sourceOf(token)?.data?.externalRadius ?? 0;
+export function inVisionAngle(origin, point, observer) {
+  const data = sourceOf(observer)?.data ?? {}, angle = data.angle ?? 360;
+  if (angle >= 360 || Math.hypot(point.x - origin.x, point.y - origin.y) <= externalRadius(observer)) return true;
+  if (angle <= 0) return false;
+  const bearing = Math.atan2(point.y - origin.y, point.x - origin.x) * 180 / Math.PI;
+  return ((bearing - ((data.rotation ?? 0) + 90 - angle / 2)) % 360 + 360) % 360 <= angle;
+}
+export class Geometry3DSystem {
+  constructor({canvasOf = () => globalThis.canvas, settings = name => game.settings.get(ID, name)} = {}) {
+    Object.assign(this, {canvasOf, settings}); this.epoch = 0; this.wallEpoch = 0; this.geometry = new Map(); this.rays = new Map(); this.inclusions = new Map(); this.native = new Map(); this.preferred = new Map(); this.stats = {rays: 0, hits: 0, queries: 0, batches: 0};
+  }
+  invalidate({walls = false} = {}) {this.epoch++; this.native.clear(); if (walls) {this.wallEpoch++; this.rays.clear(); this.inclusions.clear();}}
+  clear() {this.invalidate({walls: true}); this.geometry.clear(); this.preferred.clear();}
+  scale() {const c = this.canvasOf(); return c.dimensions?.distancePixels ?? c.grid.size / c.grid.distance;}
+  signature(token) {const d = doc(token), o = d.object ?? token, c = this.canvasOf(); return JSON.stringify([d.parent?.id, Number.isFinite(d.x) && Number.isFinite(d.y) ? [d.x, d.y] : o.center, d.elevation, d.width, d.height, d.level?.id ?? d.level, d.actor?.system?.traits?.size?.value, d.actor?.getFlag?.(ID, 'dimensions3D'), d.getFlag?.(ID, 'dimensions3D'), this.scale(), c.grid.size, c.grid.getTopLeftPoint?.({i: 0, j: 0}), c.dimensions?.sceneX, c.dimensions?.sceneY]);}
+  prepareGeometry(token) {
+    const sig = this.signature(token), old = this.geometry.get(key(token)); if (old?.signature === sig) return old.sample;
+    const c = this.canvasOf(), square = c.grid?.isSquare !== false;
+    if (!square && !c.grid.isGridless) throw Error('3D geometry currently supports square and gridless scenes');
+    const gridOrigin = c.grid.getTopLeftPoint?.({i: 0, j: 0});
+    const sample = sampleCreature3D(dimensions3D(token, this.scale(), c.grid.size), {size: square ? c.grid.size : this.scale() * 5, x: gridOrigin?.x ?? c.dimensions?.sceneX ?? 0, y: gridOrigin?.y ?? c.dimensions?.sceneY ?? 0});
+    this.geometry.set(key(token), {signature: sig, sample}); return sample;
+  }
+  peekGeometry(token) {return this.geometry.get(key(token))?.sample;}
+  query(a, points) {
+    const xs = [a.x, ...points.map(p => p.x)], ys = [a.y, ...points.map(p => p.y)];
+    const r = {x: Math.min(...xs) - 1, y: Math.min(...ys) - 1, width: Math.max(...xs) - Math.min(...xs) + 2, height: Math.max(...ys) - Math.min(...ys) + 2};
+    const c = this.canvasOf(); if (!c.walls?.quadtree?.getObjects) throw Error('Native wall spatial index unavailable');
+    this.stats.queries++;
+    const rectangle = globalThis.PIXI?.Rectangle ? new PIXI.Rectangle(r.x, r.y, r.width, r.height) : r;
+    return [...c.walls.quadtree.getObjects(rectangle)].map(wallVolume);
+  }
+  applies(wall, a, observer, type = 'sight') {
+    const d = wall.document, level = doc(observer)?.level?.id ?? doc(observer)?.level;
+    if (d.levels?.size && level && !d.levels.has(level)) return false;
+    if (d.isOpen || d.door && d.ds === (globalThis.CONST?.WALL_DOOR_STATES?.OPEN ?? 1)) return false;
+    if ((d[type] ?? 20) === 0) return false;
+    // An isolated native inclusion probe preserves one-way/proximity/window rules. Wall Height's
+    // horizontal-origin filter has no token context here; height is tested at the actual 3D intersection.
+    const c = this.canvasOf(), Backend = globalThis.CONFIG?.Canvas?.polygonBackends?.sight, edge = d.edge ?? wall.object?.edge;
+    if (typeof Backend === 'function' && Backend.prototype?._testEdgeInclusion && edge) {
+      const inclusionKey = [d.uuid ?? d.id ?? d.c.join(','), level, type, externalRadius(observer), pointKey3D(a)].join('|');
+      if (this.inclusions.has(inclusionKey)) {cacheSample('3d-native-inclusion', true); return this.inclusions.get(inclusionKey);}
+      cacheSample('3d-native-inclusion', false);
+      const probe = new Backend(); probe.initialize(a, {type, source: null, level: observer?.vision?.level ?? doc(observer)?.object?.vision?.level ?? c.level,
+        useThreshold: true, boundaryShapes: [], externalRadius: externalRadius(observer)});
+      const result = probe._testEdgeInclusion(edge, probe._edgeTypes);
+      if (this.inclusions.size >= 20000) this.inclusions.delete(this.inclusions.keys().next().value);
+      this.inclusions.set(inclusionKey, result); return result;
+    }
+    if (d.dir) {const [x, y, x2, y2] = d.c, side = Math.sign((x2 - x) * (a.y - y) - (y2 - y) * (a.x - x)); if (side && side === (d.dir === 1 ? -1 : 1)) return false;}
+    // Do not silently turn unknown proximity walls into ordinary walls.
+    if (![0, 10, 20].includes(d[type] ?? 20)) throw Error('Native proximity/window inclusion API unavailable');
+    return true;
+  }
+  blocked(a, b, observer, profile = null, type = 'sight') {
+    const d = doc(observer), cacheKey = [d.parent?.id, d.level?.id ?? d.level, this.wallEpoch, type, externalRadius(observer), pointKey3D(a), pointKey3D(b)].join('|');
+    if (this.rays.has(cacheKey)) {this.stats.hits++; cacheSample('3d-rays', true); return profileRay(profile, a, b, this.rays.get(cacheKey), '3d');}
+    cacheSample('3d-rays', false); this.stats.rays++;
+    const c = this.canvasOf(), nativeLevel = sourceOf(observer)?.level ?? d.level ?? c.level;
+    let blocked = typeof c.scene?.testSurfaceCollision === 'function' && !!c.scene.testSurfaceCollision(a, b, {type, mode: 'any', level: nativeLevel});
+    const limited = new Set();
+    for (const wall of blocked ? [] : this.query(a, [b])) {
+      const t = wallIntersection3D(a, b, wall); if (t === null || !this.applies(wall, a, observer, type)) continue;
+      if (wall.document[type] === (globalThis.CONST?.WALL_SENSE_TYPES?.LIMITED ?? 10)) {limited.add(t.toFixed(9)); if (limited.size < 2) continue;}
+      blocked = true; break;
+    }
+    if (this.rays.size >= 20000) this.rays.delete(this.rays.keys().next().value);
+    this.rays.set(cacheKey, blocked); return profileRay(profile, a, b, blocked, '3d');
+  }
+  safeOrigins(sample, observer) {
+    if (sample.safeEpoch === this.wallEpoch) return sample.safe;
+    const center = sample.origins[0];
+    // A small bidirectional probe prevents origins on walls and relocation across walls.
+    const safe = p => [[1, 0], [0, 1], [1, 1], [1, -1]].every(([dx, dy]) => {
+      const a = {...p, x: p.x - dx, y: p.y - dy}, b = {...p, x: p.x + dx, y: p.y + dy};
+      return !this.blocked(a, b, observer) && !this.blocked(b, a, observer) && !this.blocked(a, b, observer, null, 'move') && !this.blocked(b, a, observer, null, 'move');
+    });
+    sample.safe = !safe(center) ? [] : sample.origins.filter(p => safe(p) && !this.blocked(center, p, observer) && !this.blocked(p, center, observer) && !this.blocked(center, p, observer, null, 'move') && !this.blocked(p, center, observer, null, 'move'));
+    sample.safeEpoch = this.wallEpoch;
+    return sample.safe;
+  }
+  cachedSafeOrigins(token) {const sample = this.peekGeometry(token); return sample?.safeEpoch === this.wallEpoch ? sample.safe : [];}
+  classifier(observer) {
+    return (origin, points) => {
+      const walls = this.query(origin, points);
+      const c = this.canvasOf(), level = sourceOf(observer)?.level ?? doc(observer)?.level ?? c.level;
+      const surfaces = typeof c.scene?.testSurfaceCollision === 'function' && (typeof c.scene?.getSurfaces !== 'function' || c.scene.getSurfaces({type: 'sight', level}).length > 0);
+      if (!walls.length && !surfaces) return true;
+      const xs = points.map(p => p.x), ys = points.map(p => p.y), zs = points.map(p => p.elevation);
+      const corners = []; for (const x of [Math.min(...xs), Math.max(...xs)]) for (const y of [Math.min(...ys), Math.max(...ys)]) for (const elevation of [Math.min(...zs), Math.max(...zs)]) corners.push({x, y, elevation});
+      // A normal, two-way rectangular wall's shadow is convex beyond its plane. Prove
+      // every enclosing-box corner blocked by the SAME wall; otherwise subdivide/test.
+      for (const wall of walls) if ((wall.document.sight ?? 20) === 20 && !wall.document.dir && !wall.document.threshold?.sight
+        && corners.every(p => wallIntersection3D(origin, p, wall) !== null) && this.applies(wall, origin, observer)) return false;
+      return null;
+    };
+  }
+  cover(attacker, target, {exhaustive = false} = {}) {
+    if (!sameLevel(attacker, target)) return {status: 'unavailable', reason: '3D cover across native scene levels is not supported'};
+    const profile = beginProfile('3d-attack-cover'), a = this.prepareGeometry(attacker), t = this.prepareGeometry(target);
+    const before = {...this.stats}, preferredKey = key(attacker) + '|' + key(target);
+    const currentKeys = new Set(t.points.map(pointKey3D)), preferred = new Set([...(this.preferred.get(preferredKey) ?? [])].filter(k => currentKeys.has(k)));
+    const origins = this.safeOrigins(a, attacker), metrics = {};
+    const result = sampleVisibility(origins, t.points, (a, b) => this.blocked(a, b, attacker, profile), {rules: getCoverRules({get: (_id, name) => this.settings(name)}), exhaustive,
+      preferred, classify: this.settings('geometry3DHierarchy') ? this.classifier(attacker) : null, metrics, zScale: this.scale()});
+    this.preferred.set(preferredKey, preferred); if (this.preferred.size > 1000) this.preferred.delete(this.preferred.keys().next().value);
+    Object.assign(metrics, {rawPoints: t.rawCount, deduplicated: t.rawCount - t.points.length, columns: t.columns.length,
+      collisionCacheHits: this.stats.hits - before.hits, collisionCacheMisses: this.stats.rays - before.rays, wallQueries: this.stats.queries - before.queries});
+    if (profile) profile.points = [...origins, ...t.points]; finishProfile(profile, {...result, metrics});
+    return {...result, geometryMode: '3d', calculationMode: '3d-exact', metrics};
+  }
+  visible(observer, target) {
+    if (!sameLevel(observer, target)) return false;
+    const a = this.prepareGeometry(observer), t = this.prepareGeometry(target), profile = beginProfile('3d-vision');
+    const result = sampleVisibility(this.safeOrigins(a, observer), t.points, (a, b) => !inVisionAngle(a, b, observer) || this.blocked(a, b, observer, profile), {any: true, zScale: this.scale()});
+    if (profile) profile.points = [...a.origins, ...t.points]; finishProfile(profile, result);
+    return result.visible === true;
+  }
+  prepareNative(observer, targets) {
+    const profile = beginProfile('3d-native-preparation');
+    const a = this.prepareGeometry(observer), origins = this.safeOrigins(a, observer);
+    for (const target of targets) {
+      if (key(target) === key(observer) || !sameLevel(observer, target)) continue;
+      const t = this.prepareGeometry(target), hits = new Set();
+      for (const origin of origins) for (const p of t.points) if (!this.blocked(origin, p, observer, profile)) hits.add(pointKey3D(origin) + '|' + pointKey3D(p));
+      this.native.set(key(observer) + '|' + key(target), {hits, epoch: this.epoch});
+    }
+    if (profile) profile.points = a.origins; finishProfile(profile, {targets: targets.length, ...this.stats});
+  }
+  nativeLOS(source, target, point) {
+    const entry = this.native.get(key(source.object) + '|' + key(target));
+    if (!entry || entry.epoch !== this.epoch) return false;
+    return entry.hits.has(pointKey3D({x: source.x, y: source.y, elevation: source.elevation}) + '|' + pointKey3D(point));
+  }
+}
+export const geometry3D = new Geometry3DSystem();
+export function installGeometry3D() {
+  let scheduled = false, dirtyWalls = false, epoch = 0, requests = 0;
+  const schedule = (walls = false) => {
+    if (!threeDEnabled() || !globalThis.canvas?.ready) return;
+    requests++; geometry3D.native.clear();
+    if (walls && !dirtyWalls) geometry3D.invalidate({walls: true});
+    dirtyWalls ||= walls;
+    if (scheduled) return; scheduled = true; const runEpoch = epoch;
+    setTimeout(async () => {
+      const request = requests;
+      try {
+        const c = canvas, scene = c.scene, tokens = Array.from(scene.tokens).filter(t => t.actor?.isOfType?.('creature') && t.object && !t.object.isPreview);
+        await Promise.all(tokens.map(async t => {
+          let animation;
+          do {
+            animation = t.object.movementAnimationPromise; try {await animation;} catch {}
+            while (t.object.isDragged && runEpoch === epoch && threeDEnabled()) await new Promise(resolve => setTimeout(resolve, 16));
+          }
+          while (t.object.movementAnimationPromise && t.object.movementAnimationPromise !== animation);
+        }));
+        if (runEpoch !== epoch || !threeDEnabled() || canvas.scene !== scene) return;
+        geometry3D.invalidate(); dirtyWalls = false; geometry3D.stats.batches++;
+        for (const token of tokens) geometry3D.safeOrigins(geometry3D.prepareGeometry(token), token);
+        for (const token of tokens) if (token.object.vision?.active) token.object.vision.syncCorners?.();
+        for (const token of tokens) if (token.object.vision?.active) geometry3D.prepareNative(token.object, tokens);
+        c.perception.update({refreshVision: true});
+      } catch (e) {console.warn(ID + ' | 3D geometry unavailable', e);}
+      finally {if (runEpoch === epoch) {scheduled = false; if (request !== requests) schedule(dirtyWalls);}}
+    }, 0);
+  };
+  Hooks.on('canvasTearDown', () => {epoch++; scheduled = false; geometry3D.clear();});
+  Hooks.on('canvasReady', () => schedule(true));
+  Hooks.on('initializeVisionSources', () => schedule());
+  Hooks.on('updateToken', (_token, change) => {if (['x', 'y', 'elevation', 'width', 'height', 'level', 'sight'].some(k => Object.hasOwn(change, k))
+    || change.flags?.[ID]?.dimensions3D || Object.keys(change).some(k => k.startsWith(`flags.${ID}.dimensions3D`))) schedule();});
+  Hooks.on('createToken', () => schedule());
+  Hooks.on('deleteToken', token => {geometry3D.geometry.delete(key(token)); schedule();});
+  for (const name of ['createWall', 'updateWall', 'deleteWall', 'updateScene', 'updateAmbientLight', 'createAmbientLight', 'deleteAmbientLight', 'createRegion', 'updateRegion', 'deleteRegion', 'updateLevel']) Hooks.on(name, () => schedule(true));
+  Hooks.on('updateActor', (_actor, change) => {if (change.system?.traits?.size || Object.hasOwn(change, 'system.traits.size.value') || change.flags?.[ID]?.dimensions3D) schedule();});
+  Hooks.on('updateSetting', setting => {if (setting.key === ID + '.geometryMode' || setting.key?.startsWith('wall-height.')) schedule(true);});
+  const modes = globalThis.CONFIG?.Canvas?.detectionModes ?? {};
+  for (const [id, mode] of Object.entries(modes)) {
+    if (!['basicSight', 'lightPerception', 'seeInvisibility'].includes(id) || typeof mode._testLOS !== 'function') continue;
+    const original = mode._testLOS;
+    mode._testLOS = function(source, config, target, test) {
+      const creature = target ?? test._kwm3DTarget;
+      if (!threeDEnabled() || !creature?.actor || !source.object?.actor) return original.call(this, source, config, target, test);
+      if (this.walls === false) return original.call(this, source, config, target, test);
+      const p = test.point;
+      if (!geometry3D.nativeLOS(source, creature, {x: p.x, y: p.y, elevation: p.elevation})) return false;
+      return !this.angle || typeof this._testAngle !== 'function' || this._testAngle(source, config, target, test);
+    };
+  }
+  game.modules.get(ID).api = {...game.modules.get(ID).api, geometry3D: {update: schedule, stats: () => ({...geometry3D.stats})}};
+}

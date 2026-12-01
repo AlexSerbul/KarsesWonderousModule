@@ -1,8 +1,21 @@
-# Karses Wonderful Module 1.2.0
+# Karses Wonderful Module — 1.3.0 local development
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
 **Current release: [1.2.0](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.0)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.0/multi-point-token-vision-1.2.0.zip) · [Changelog](CHANGELOG.md)
+
+## Local development 1.3.0 — unpublished
+
+The 1.3 source and installable ZIP are local only. GitHub and its stable installation manifest remain on 1.2.0. Nothing in this development update has been pushed or released.
+
+- Optional **Vision and cover geometry → 3D** under Vision settings; **2D remains default**.
+- Creature-size dimensions, GM Token/Prototype Token overrides, five eye-height origins, and nine weighted samples per occupied full-height grid column. Shared column vertices are tested once with their original weights.
+- Wall Height boundaries, native window/door inclusion and v14 surface collision. Native rendering/light/condition checks stay in place; rendering reads prepared 3D LOS instead of casting rays.
+- Percentage cover bands in 20% increments, automatically migrated from the six old point settings. Adaptive order, exact visibility intervals, bounded collision caches and optional conservative hierarchy.
+- Attack cover is separate from event-prepared ordinary sight. Seek/Search use early-out 3D sight; existing Hide/Sneak cover eligibility/bonuses retain their established 2D path.
+- 3D samples, heights, weighted counts, hierarchy/interval metrics, ray/inclusion cache hits and timings are available in the existing GM debugger.
+
+**360 automated tests pass**, including exhaustive sampling comparisons. See [3D behavior, benchmark and test instructions](GEOMETRY-3D.md) before testing. This is a locally tested development build, not live Foundry/PF2e certification.
 
 ## Update 1.2.0
 
