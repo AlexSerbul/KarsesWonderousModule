@@ -26,11 +26,15 @@ export function scentRules(actor) {
     actor?.emitsSound, actor?.hasCondition?.("deafened"), actor?.hasCondition?.("blinded"), actor?.hasCondition?.("invisible"), actor?.hasCondition?.("concealed"), actor?.perception?.hasVision,
     actor?.traits?.has?.("incorporeal") ?? actor?.system?.traits?.value?.includes("incorporeal"), effects.filter(([s, d]) => d || /negate-aroma|disappearance|see-the-unseen/.test(s ?? ""))]);
 }
-function scentMask(actor, precise) {
+function disappearance(actor) {
+  return (actor?.itemTypes?.effect ?? []).some(item => !item.isExpired && !item.system?.expired &&
+    (item.getFlag?.(ID, "disappearanceSpell") || ["kwm-disappearance", "spell-effect-disappearance", "disappearance"].includes(item.slug ?? item.system?.slug)));
+}
+const targetSignature = target => position(target) + "|" + scentRules(target.actor);
+function scentMask(actor) {
   if (actor?.traits?.has?.("incorporeal") || actor?.system?.traits?.value?.includes("incorporeal")) return true;
   return (actor?.itemTypes?.effect ?? []).some(item => !item.isExpired && !item.system?.expired &&
-    (/^(spell-effect-|effect-)?negate-aroma$/.test(item.slug ?? item.system?.slug ?? "")
-      || precise && (item.getFlag?.(ID, "disappearanceSpell") || ["kwm-disappearance", "spell-effect-disappearance", "disappearance"].includes(item.slug ?? item.system?.slug))));
+    /^(spell-effect-|effect-)?negate-aroma$/.test(item.slug ?? item.system?.slug ?? ""));
 }
 function nearest(point, a, b) {
   const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
@@ -117,18 +121,18 @@ export class ScentSystem {
   }
   prepareTarget(record, target) {
     if (!target?.actor || target.id === record.observer.id) return;
-    const sig = position(target), old = record.targets.get(target.id);
+    const sig = targetSignature(target), old = record.targets.get(target.id);
     if (old?.signature === sig) return;
     const sameLayer = levelOf(target) === levelOf(record.observer) && (target.elevation ?? 0) === (record.observer.elevation ?? 0);
     this.actorRules.set(target.actor.uuid ?? target.actor.id, scentRules(target.actor));
-    const result = sameLayer && (!this.ignoreMask || target.actor.emitsSound !== false) && (this.ignoreMask || !scentMask(target.actor, record.sense.acuity === "precise")) ? scentAtPoints(record.area, scentPoints(target)) : {reachable: false, cost: null};
+    const result = sameLayer && (!this.ignoreMask || target.actor.emitsSound !== false) && (this.ignoreMask || !scentMask(target.actor)) ? scentAtPoints(record.area, scentPoints(target)) : {reachable: false, cost: null};
     let visualLOS = false, nativeSight = false;
     if (result.reachable) {
       try {visualLOS = this.visualLOS(record.observer, target);} catch { /* Missing native visual context cannot grant Observed. */ }
       try {nativeSight = this.nativeSight(record.observer, target);} catch { /* Retain conservative scent-only detection. */ }
     }
     record.targets.set(target.id, {...result, signature: sig, visualLOS, nativeSight,
-      ceiling: record.sense.acuity === "vague" ? "undetected" : record.sense.acuity === "precise" && visualLOS ? "observed" : "hidden"});
+      ceiling: record.sense.acuity === "vague" ? "undetected" : record.sense.acuity === "precise" && visualLOS && !disappearance(target.actor) ? "observed" : "hidden"});
     this.stats.targets++;
   }
   lookup(observer, target, sense = null) {
@@ -137,7 +141,7 @@ export class ScentSystem {
     if (!current || !record || record.signature !== this.signature(observer, current)) {cacheSample("sense-area", false); return null;}
     if (sense && (sense.range !== current.range || sense.acuity !== current.acuity)) return null;
     const result = record.targets.get(target?.id);
-    const hit = result?.signature === position(target); cacheSample("sense-target", hit);
+    const hit = record.rules === scentRules(observer.actor) && result?.signature === targetSignature(target); cacheSample("sense-target", hit);
     return hit ? result : null;
   }
 }

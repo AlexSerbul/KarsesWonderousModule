@@ -1,7 +1,7 @@
 import {beginProfile, finishProfile, cacheSample} from "./detection-debug.mjs";
 import {geometry3D, threeDEnabled} from "./vision-3d.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
-import {reversedSoundDirection, auditSenses, senseDistance, hasDisappearance} from "./stealth-senses.mjs";
+import {reversedSoundDirection, auditSenses, senseDistance, hasDisappearance, seesInvisibleSense} from "./stealth-senses.mjs";
 import {degreeOfSuccess} from "./stealth-rules.mjs";
 import {lookupHearing, prepareScentObserver} from "./scent.mjs";
 const get = key => game.settings.get(ID, key);
@@ -161,8 +161,7 @@ export function seekReach(seeker, target, {nativeHearing = false} = {}) {
   const sight = visualSeekReach(seeker, target);
   const invisible = has(target.actor, "invisible") || hasDisappearance(target.actor);
   const concealed = has(target.actor, "concealed") || has(seeker.actor, "dazzled");
-  const seesInvisible = invisible && (seeker.actor?.perception?.senses?.has?.("see-invisibility")
-    || seeker.actor?.system?.perception?.senses?.some(s => s.type === "see-invisibility")) && !has(seeker.actor, "blinded");
+  const seesInvisible = invisible && seesInvisibleSense(seeker, target);
   // Observed through vision ends evaluation. Concealment still permits a precise-sense improvement.
   if (sight && !invisible && !concealed) return {reachable: true, ceiling: "observed", nativeVisualState: "observed", visualLOS: true,
     senses: [], reasons: [], scentOnly: false, review: false};

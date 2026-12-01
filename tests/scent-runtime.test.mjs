@@ -235,3 +235,55 @@ test("Seek prepares no hearing/scent area when every target is visually Observed
   assert.equal(f.system.stats.builds, 0); assert.equal(f.queries(), 0);
   assert.equal(game.modules.get(ID).api.scentStats().hearing.builds, 0);
 });
+
+for (const acuity of ['precise', 'imprecise', 'vague']) for (const spell of ['invisibility', 'disappearance']) {
+  test(`${spell} with cached ${acuity} scent keeps Seek reach and the correct detection ceiling`, async () => {
+    const f = fixture({acuity, visualLOS: true, movement: true});
+    f.observer.actor.statuses.add('blinded'); f.observer.actor.statuses.add('deafened'); f.target.actor.statuses.add('invisible');
+    if (spell === 'disappearance') f.target.actor.itemTypes.effect.push({slug: 'kwm-disappearance'});
+    await prepareScentObserver(f.observer, [f.target]);
+    const cached = lookupScent(f.observer, f.target), expected = acuity === 'vague' ? 'undetected' : acuity === 'precise' && spell === 'invisibility' ? 'observed' : 'hidden';
+    assert.equal(cached.reachable, true); assert.equal(cached.ceiling, expected);
+    assert.equal(seekReach(f.observer, f.target).ceiling, expected);
+    f.settings.stealthSenseReview = false;
+    assert.equal(detectionState(f.target, f.observer), expected, 'scent remains authoritative when general sense-review is disabled');
+    if (spell === 'disappearance' && acuity === 'precise') {
+      const audit = auditSenses(f.observer, f.target)[0];
+      assert.equal(audit.suppressedBy, 'Disappearance'); assert.equal(audit.seekPossible, true); assert.equal(audit.applicable, false);
+    }
+    f.target.flags[ID] = {stealth: {active: true, observers: {[f.observer.id]: {state: 'undetected'}}}};
+    assert.equal(detectionState(f.target, f.observer), 'undetected', 'scent cannot undo a valid Stealth result');
+    assert.equal(scentTokenVisibility(f.target, [f.observer], detectionState), null);
+  });
+}
+
+test('precise scent around a corner cannot promote an invisible creature to Observed', async () => {
+  const f = fixture({acuity: 'precise', visualLOS: false, movement: true});
+  f.target.actor.statuses.add('invisible'); await prepareScentObserver(f.observer, [f.target]);
+  assert.equal(seekReach(f.observer, f.target).ceiling, 'hidden'); assert.equal(detectionState(f.target, f.observer), 'hidden');
+});
+
+test('spell creation/removal/expiry reject stale scent entries and reuse the observer area', async () => {
+  const f = fixture({acuity: 'precise', visualLOS: true}); f.target.actor.statuses.add('invisible');
+  await prepareScentObserver(f.observer, [f.target]); const builds = f.system.stats.builds;
+  const effect = {slug: 'kwm-disappearance', actor: f.target.actor}; f.target.actor.itemTypes.effect.push(effect);
+  assert.equal(lookupScent(f.observer, f.target), null, 'old Observed-capable cache cannot leak before the effect hook runs');
+  await prepareScentObserver(f.observer, [f.target]); assert.equal(lookupScent(f.observer, f.target).ceiling, 'hidden');
+  effect.isExpired = true; assert.equal(lookupScent(f.observer, f.target), null);
+  await prepareScentObserver(f.observer, [f.target]); assert.equal(lookupScent(f.observer, f.target).ceiling, 'observed');
+  f.target.actor.itemTypes.effect = []; await prepareScentObserver(f.observer, [f.target]);
+  assert.equal(lookupScent(f.observer, f.target).ceiling, 'observed'); assert.equal(f.system.stats.builds, builds);
+});
+
+test('Disappearance does not bypass scent range or physical masking and Foil Senses preserves successful Sneak', async () => {
+  const f = fixture({acuity: 'precise', visualLOS: true, range: 5});
+  f.observer.actor.statuses.add('blinded'); f.observer.actor.statuses.add('deafened');
+  f.target.actor.statuses.add('invisible'); f.target.actor.itemTypes.effect.push({slug: 'kwm-disappearance'});
+  await prepareScentObserver(f.observer, [f.target]); assert.equal(lookupScent(f.observer, f.target).reachable, false);
+  assert.equal(seekReach(f.observer, f.target).reachable, false);
+  f.observer.actor.perception.senses.get('scent').range = 30; await prepareScentObserver(f.observer, [f.target]);
+  const result = resolveStealth({action: 'sneak', previous: 'hidden', total: 30, dc: 20, natural: 12, cover: 'standard', foilSenses: true, specialSenses: auditSenses(f.observer, f.target)});
+  assert.equal(result.state, 'undetected'); assert.equal(result.status, 'resolved');
+  f.target.actor.itemTypes.effect.push({slug: 'spell-effect-negate-aroma'}); await prepareScentObserver(f.observer, [f.target]);
+  assert.equal(lookupScent(f.observer, f.target).reachable, false);
+});

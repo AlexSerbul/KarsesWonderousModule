@@ -25,6 +25,15 @@ export function senseDistance(observer, subject) {
     return Number.isFinite(distance) && distance >= 0 ? distance : null;
   } catch {return null;}
 }
+/** One shared, range-aware See the Unseen check for state updates and Seek. */
+export function seesInvisibleSense(observer, subject) {
+  observer = doc(observer); subject = doc(subject);
+  if (has(observer?.actor, "blinded") || (observer?.actor?.perception?.hasVision ?? observer?.actor?.system?.perception?.vision) === false) return false;
+  const distance = senseDistance(observer?.object, subject?.object);
+  const inRange = range => range == null || range === Infinity || Number.isFinite(range) && range >= 0 && distance !== null && distance <= range;
+  if (preparedSenses(observer?.actor).some(s => s.type === "see-invisibility" && inRange(s.range))) return true;
+  return Object.entries(observer?.detectionModes ?? {}).some(([key, mode]) => (mode.id ?? key) === "seeInvisibility" && mode.enabled && inRange(mode.range));
+}
 
 /** Remove only the inapplicable native Blinded status penalty, retaining other status penalties. */
 export function blindedPenaltyRelief(modifiers, senses) {
@@ -74,7 +83,7 @@ export function auditSenses(observer, subject, {assumeEnvironment = false} = {})
       else if (!["living", "undead"].includes(mode)) {applicable = null; reasons.push("Life essence of target unavailable");}
     } else if (sense.type === "truesight") {
       const illusion = (subject?.actor?.itemTypes?.effect ?? []).some(item => !item.isExpired && trait(item, "illusion"));
-      if (!has(subject?.actor, "invisible") && !has(subject?.actor, "concealed") && !illusion) applicable = false;
+      if (!has(subject?.actor, "invisible") && !hasDisappearance(subject?.actor) && !has(subject?.actor, "concealed") && !illusion) applicable = false;
       environmental = true; reasons.push("Truesight requires GM resolution of counteract and magical effects");
     } else if (sense.type !== "scent" && sense.type !== "echolocation") {
       environmental = true;

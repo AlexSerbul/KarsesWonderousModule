@@ -155,7 +155,7 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
   });
   register("stealthSenseReview", {
     name: "Enable special-sense checks",
-    hint: "Use native prepared sense acuity, range, and token distance. Out-of-range senses do not affect the check. Foil Senses supplies precautions, not automatic success. Unknown ranges or environmental requirements notify the GM; calculated outcomes still apply. Disable only to adjudicate special senses yourself.",
+    hint: "Use native prepared sense acuity, range, and token distance. Out-of-range senses do not affect the check. Foil Senses supplies precautions, not automatic success. Unknown ranges or environmental requirements notify the GM; calculated outcomes still apply. Disable only to adjudicate other special senses yourself; cached scent checks remain active independently.",
     type: Boolean, default: true
   });
   register("stealthSensePrecautions", {

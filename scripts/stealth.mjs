@@ -4,7 +4,7 @@ import {applyTakeCover, takeCoverEffects, isNativeCover, coverSelection} from ".
 import {prepareScentObserver, scentDetection, scentRules} from "./scent.mjs";
 import {prepareVisualSeek, visionObserves, prepareSeekRoll, seekAction, seekReach} from "./seek.mjs";
 import {installDetectionTools} from "./detection-tools.mjs";
-import {auditSenses, preparedSenses, formatSense, senseDistance, hasDisappearance, blindedPenaltyRelief} from "./stealth-senses.mjs";
+import {auditSenses, preparedSenses, formatSense, senseDistance, hasDisappearance, blindedPenaltyRelief, seesInvisibleSense} from "./stealth-senses.mjs";
 import {installInvisibility, endHostileInvisibility} from "./invisibility.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
 import {DETECTION_STATES, isUnseen, stealthAction, observerStealthTotal, resolveStealth, stealthAttackDC} from "./stealth-rules.mjs";
@@ -15,16 +15,8 @@ const get = key => game.settings.get(ID, key);
 const stateData = token => token?.document?.getFlag(ID, "stealth") ?? token?.getFlag?.(ID, "stealth") ?? {};
 const documentOf = token => token?.document ?? token;
 const has = (actor, slug) => !!actor?.hasCondition?.(slug) || !!actor?.statuses?.has?.(slug);
-export function seesInvisible(observer, subject) {
-  observer = documentOf(observer); subject = documentOf(subject);
-  if (has(observer?.actor, "blinded") || (observer?.actor?.perception?.hasVision ?? observer?.actor?.system?.perception?.vision) === false) return false;
-  const distance = senseDistance(observer?.object, subject?.object);
-  const inRange = range => !Number.isFinite(range) || range <= 0 || Number.isFinite(distance) && distance <= range;
-  if (preparedSenses(observer?.actor).some(sense => sense.type === "see-invisibility" && inRange(sense.range))) return true;
-  const modes = observer?.detectionModes ?? [];
-  return Object.entries(modes).some(([key, mode]) => (mode.id ?? key) === "seeInvisibility" && mode.enabled
-    && (mode.range === Infinity || Number.isFinite(distance) && Number.isFinite(mode.range) && distance <= mode.range));
-}
+export function seesInvisible(observer, subject) {return seesInvisibleSense(observer, subject);}
+
 function visibilityFloor(state, subject, observer) {
   if (!["observed", "concealed"].includes(state)) return state;
   const invisible = has(subject?.actor, "invisible") || hasDisappearance(subject?.actor);
@@ -35,9 +27,10 @@ function visibilityFloor(state, subject, observer) {
     if (reach.ceiling === "observed") return "observed";
     return reach.ceiling === "hidden" ? "hidden" : "undetected";
   }
-  const senses = get("stealthSenseReview") ? sensesFor(observer, subject) : [];
+  const senses = sensesFor(observer, subject).filter(sense => sense.type === "scent" || get("stealthSenseReview"));
   const usable = senses.filter(sense => sense.inRange === true && sense.applicable === true && !sense.uncertain);
-  if (usable.some(sense => sense.acuity === "precise")) return state;
+  if (usable.some(sense => sense.acuity === "precise")) return usable.some(sense => sense.acuity === "precise"
+    && (sense.type !== "scent" || !sense.propagated || sense.visualLOS)) ? "observed" : "hidden";
   if (invisible && seesInvisible(observer, subject)) return "concealed";
   return !has(observer?.actor, "deafened") || usable.some(sense => sense.acuity === "imprecise") ? "hidden" : "undetected";
 }
@@ -435,7 +428,7 @@ async function processStealth(message, calculateCover, {subject: selected, reche
     const retainedNativeBonus = takingCover || recheck && !nativeGreater ? 0 : nativeCover;
     const adjusted = checksCover && get("stealthCoverBonuses") ? observerStealthTotal(roll.total, modifiers, cover, action, true, retainedNativeBonus)
       : {total: roll.total, coverBonus: 0};
-    const senses = get("stealthSenseReview") ? sensesFor(observer, subject) : [];
+    const senses = sensesFor(observer, subject).filter(sense => sense.type === "scent" || get("stealthSenseReview"));
     // Foil Senses confirms precautions, while the physical applicability of each special sense still needs review.
     if (abilities.has("foil-senses")) notes.push("Foil Senses: precautions taken; no automatic success");
     for (const sense of senses) notes.push(formatSense(sense));

@@ -6,8 +6,18 @@
 - Migrated five-point cover choices to positive visibility bands in 20% increments plus exact zero. Preserved all five outcomes and custom mappings.
 - Added adaptive weighted sampling, provable hierarchical region classification (optional/off), visibility intervals/early category decisions, ordinary-sight early termination, bounded geometry/ray/inclusion caches, and animation-aware batched updates. Native render-time queries read prepared results only.
 - Extended debugging with 3D points/elevations, ray/cache statistics and optimization metrics. Added reproducible 2D/3D synthetic benchmark and exhaustive-oracle regression tests.
-- 360 automated tests pass, including exhaustive sampling comparisons.
+- 371 automated tests pass, including exhaustive sampling comparisons.
 - Not pushed, tagged or published. Native browser/third-party integration and acceptance checks remain pending; see GEOMETRY-3D.md.
+
+# 1.2.1 — 2026-12-01
+
+- Fixed cached precise scent losing all Seek reach against Disappearance. Retained physical path/range while suppressing precise observation; indirect Seek remains capped at Hidden.
+- Fixed precise scent promoting invisible creatures around corners to Observed, and visual blindness incorrectly disabling the geometric path used by precise scent.
+- Unified range-aware See the Unseen checks between Seek and state updates, including native detection modes and explicit zero range.
+- Reject stale scent records after relevant observer/target effect changes, including expiry/removal. Unchanged observer areas remain reusable.
+- Kept cached scent independent of the general special-sense review switch. Recognize Disappearance in Truesight auditing even before the native Invisible grant is prepared; no automatic counteract.
+- Added spell/acuity, blindness, range, masking, Foil Senses, cache lifecycle and Truesight regressions. 354 automated tests pass; live rendering verification remains pending.
+- Built from the published 1.2 branch. No 3D code, settings or percentage migration are included; 3D remains local and unpublished.
 
 # 1.2.0 — 2026-12-01
 
