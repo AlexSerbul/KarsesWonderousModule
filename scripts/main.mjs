@@ -110,7 +110,16 @@ export function safeOrigin(source, point, backend, generation = 14, type = "sigh
   return true;
 }
 
-export function install({Base, enabled, backend, clone, report, generation = 14}) {
+export function install({Base, enabled, backend, clone, report, generation = 14, singleWindowCone = () => false}) {
+  // Keep the center's native proximity view. Corner sources still see around normal
+  // walls/open doors, but treat threshold windows as closed instead of adding four cones.
+  class CornerVisionSource extends Base {
+    get _mpvSingleWindowCone() {return !!singleWindowCone();}
+    _getPolygonConfiguration() {
+      const config = super._getPolygonConfiguration?.() ?? {};
+      return this._mpvSingleWindowCone ? {...config, useThreshold: false} : config;
+    }
+  }
   return class MultiPointVisionSource extends Base {
     // No field initializers: core constructors may call virtual methods.
     initialize(data = {}, options = {}) {
@@ -150,6 +159,8 @@ export function install({Base, enabled, backend, clone, report, generation = 14}
           return;
         }
         this._mpvChildren ??= [];
+        const windowPolicy = !!singleWindowCone();
+        if (this._mpvWindowPolicy !== windowPolicy) {this.clearCorners(); this._mpvWindowPolicy = windowPolicy;}
         const physical = globalThis.CONFIG?.Canvas?.polygonBackends?.move;
         const points = corners(this, token).filter(p => safeOrigin(this, p, backend(), generation)
           && (!physical?.testCollision || safeOrigin(this, p, physical, generation, "move")));
@@ -159,7 +170,7 @@ export function install({Base, enabled, backend, clone, report, generation = 14}
           child.destroy();
         }
         for (const [index, point] of points.entries()) {
-          const child = this._mpvChildren[index] ??= new Base({object: token,
+          const child = this._mpvChildren[index] ??= new CornerVisionSource({object: token,
             sourceId: `${this.sourceId}.${ID}.${index}`});
           cornerParents.set(child, this);
           // Use the current configured class, not a generic vision replacement.
@@ -386,6 +397,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   const MultiPoint = install({Base,
     generation: support.generation,
     enabled: () => game.settings.get(ID, key),
+    singleWindowCone: () => game.settings.get(ID, "singleWindowCone"),
     backend: () => CONFIG.Canvas.polygonBackends.sight,
     clone: value => foundry.utils.deepClone(value), report});
   CONFIG.Canvas.visionSourceClass = MultiPoint;

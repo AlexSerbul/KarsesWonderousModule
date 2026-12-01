@@ -1,3 +1,11 @@
+# 1.2.5 — 2026-12-01
+
+- Added GM world setting Vision → Single vision cone through proximity windows, enabled by default. The native center (mean of the original five origins) supplies proximity-window vision/attenuation; corner polygons treat threshold windows as closed while retaining ordinary wall/open-door sight.
+- Used a subclass of the configured native corner-source class; center source and its window configuration remain unchanged. No unsafe polygon averaging/filling, wall edits or custom fog renderer.
+- Seek/Search preserve the corner threshold policy instead of forcing thresholds back on. Policy changes invalidate cached visual geometry, and toggles rebuild corner sources immediately.
+- Kept standard PF2e Seek degrees unchanged at the user's request.
+- 366 automated tests pass; native rendering/third-party acceptance still needs live testing. No 3D functionality included.
+
 # 1.2.4 — 2026-12-01
 
 - Added GM world setting Cover → Relaxed cover margin (%): 100 retains the previous automatic margin, 0 removes the allowance and 200 doubles it; range 0–300.

@@ -192,7 +192,7 @@ test("setup registers shared GM world controls and handles direct core attachmen
   game.user.isGM = false;
   const previousCount = registrations.length;
   setup();
-  assert.equal(registrations.length - previousCount, 35);
+  assert.equal(registrations.length - previousCount, 36);
   assert.ok(registrations.slice(previousCount).every(setting => setting.config.scope === "world" && !setting.config.config));
   assert.ok(registrations.every(setting => !setting.key.includes("player-")));
   for (const key of ["Hooks", "game", "CONFIG", "foundry", "ui", "libWrapper"]) delete globalThis[key];
@@ -528,6 +528,35 @@ test("corner sources retain native window sight data and never replace the sourc
   for (const child of f.source._mpvChildren) {
     assert.equal(child.data.externalRadius, 50); assert.equal(child.data.angle, 90);
     assert.equal(child.data.rotation, 45); assert.equal(child.data.radius, 300);
-    assert.equal(Object.getPrototypeOf(child), NativeSource.prototype);
+    assert.ok(child instanceof NativeSource);
   }
+});
+
+for (const generation of [13, 14]) test(`v${generation}: single proximity-window view retains the center cone and ordinary corner sight`, () => {
+  collection.clear(); let unified = true, openDoor = false;
+  class NativeWindowSource extends NativeSource {
+    _getPolygonConfiguration() {return {useThreshold: true, type: 'sight', externalRadius: 50, level};}
+    initialize(data, options) {
+      super.initialize(data, options); const config = this._getPolygonConfiguration();
+      this.los = {contains: (x, y) => y >= 0 || openDoor || config.useThreshold && Math.abs(x - this.x) <= -y * .25};
+      return this;
+    }
+  }
+  const Class = install({Base: NativeWindowSource, enabled: () => true, singleWindowCone: () => unified,
+    backend: () => open, clone: structuredClone, report: e => {throw e;}, generation});
+  const token = {w: 100, h: 100};
+  const source = new Class({object: token, sourceId: 'window'}); token.vision = source;
+  source.initialize({x: 100, y: 100, elevation: 0}); source.add();
+  const sees = (x, y) => [source, ...source._mpvChildren].some(v => v.los.contains(x, y));
+  assert.equal(source._getPolygonConfiguration().useThreshold, true);
+  assert.ok(source._mpvChildren.every(v => v._getPolygonConfiguration().useThreshold === false));
+  assert.equal(sees(100, -200), true, 'native center window view remains');
+  assert.equal(sees(180, -200), false, 'extra offset window cone is absent');
+  assert.equal(source._mpvChildren[0].los.contains(10, 200), true, 'ordinary near-side corner sight remains');
+  assert.equal(source._mpvChildren.length, 4);
+  openDoor = true; assert.equal(sees(180, -200), true, 'open-door behavior remains native'); openDoor = false;
+  unified = false; source.syncCorners();
+  assert.ok(source._mpvChildren.every(v => v._getPolygonConfiguration().useThreshold === true));
+  assert.equal(sees(180, -200), true, 'GM toggle restores the original corner window views');
+  assert.equal(source.x, 100); assert.equal(source.y, 100); source.destroy();
 });

@@ -1,10 +1,22 @@
-# Karses Wonderful Module 1.2.4
+# Karses Wonderful Module 1.2.5
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.2.4](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.4)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.4/multi-point-token-vision-1.2.4.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.2.5](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.5)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.5/multi-point-token-vision-1.2.5.zip) · [Changelog](CHANGELOG.md)
 
-## Update 1.2.4 — adjustable cover margin
+## Update 1.2.5 — one proximity-window vision cone
+
+New GM world setting under **Vision → Single vision cone through proximity windows**, default on.
+
+- The token center is the average of the five original sight origins. Keep its native proximity/reverse-proximity window view, including native attenuation, instead of adding separate offset window cones from each corner.
+- Corner sources keep their native class, lighting/conditions and ordinary wall/open-door behavior. For threshold windows they use closed-wall geometry; only the center supplies the view through that window. No polygon interpolation or gap filling reveals blocked areas.
+- Seek/Search retain the same policy when rebuilding sight geometry. Native roof-occlusion/fog rendering consumes the same polygons. Toggling the setting immediately rebuilds corner sources; disabling restores the old five-origin window views.
+
+**366 automated tests pass**, including v13/v14 native-config fixtures and Seek cache invalidation. Reload clients once after installing, then compare a 10-foot proximity window with attenuation enabled. Live browser/GPU/third-party acceptance remains pending. Fog already explored stays explored. Multiple distinct windows can legitimately produce separate views.
+
+Standard PF2e Seek is unchanged: Success changes Undetected to Hidden; Critical Success changes it to Observed. Success against an already Hidden target can reveal it as Observed. 3D remains unpublished.
+
+## Previous update 1.2.4 — adjustable cover margin
 
 GM setting: **Configure Settings → Module Settings → Karses Wonderful Module → Cover → Relaxed cover margin (%)**.
 
