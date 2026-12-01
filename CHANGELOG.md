@@ -6,8 +6,20 @@
 - Migrated five-point cover choices to positive visibility bands in 20% increments plus exact zero. Preserved all five outcomes and custom mappings.
 - Added adaptive weighted sampling, provable hierarchical region classification (optional/off), visibility intervals/early category decisions, ordinary-sight early termination, bounded geometry/ray/inclusion caches, and animation-aware batched updates. Native render-time queries read prepared results only.
 - Extended debugging with 3D points/elevations, ray/cache statistics and optimization metrics. Added reproducible 2D/3D synthetic benchmark and exhaustive-oracle regression tests.
-- 380 automated tests pass, including exhaustive sampling comparisons.
+- 389 automated tests pass, including exhaustive sampling comparisons.
 - Not pushed, tagged or published. Native browser/third-party integration and acceptance checks remain pending; see GEOMETRY-3D.md.
+
+# 1.2.5 — 2026-12-01
+
+- Added shared Real Time control with clockwork icon and configurable unrestricted hotkey. Player starts require active-GM approval; stop on another press, pause or encounter start. Only the active GM advances world time, with serialized elapsed-second accounting.
+- Fixed obsolete invisibility-only detection records suppressing native See the Unseen rendering and Concealed attack options. Preserve valid Stealth, external conditions, GM corrections and overrides.
+- Verified Disappearance against current Paizo errata and scent fixtures: precise senses cannot observe it, Seek remains possible, and prior location knowledge is not automatically erased.
+
+- Added GM world setting Vision → Single vision cone through proximity windows, enabled by default. The native center (mean of the original five origins) supplies proximity-window vision/attenuation; corner polygons treat threshold windows as closed while retaining ordinary wall/open-door sight.
+- Used a subclass of the configured native corner-source class; center source and its window configuration remain unchanged. No unsafe polygon averaging/filling, wall edits or custom fog renderer.
+- Seek/Search preserve the corner threshold policy instead of forcing thresholds back on. Policy changes invalidate cached visual geometry, and toggles rebuild corner sources immediately.
+- Read the current Seek/Hide/Sneak/senses/Foil Senses text and Paizo errata; added RULES.md and a full Seek degree/acuity matrix. Kept standard Seek outcomes unchanged.
+- 372 automated tests pass; native rendering/third-party acceptance still needs live testing. No 3D functionality included.
 
 # 1.2.4 — 2026-12-01
 

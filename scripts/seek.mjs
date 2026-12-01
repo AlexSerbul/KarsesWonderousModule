@@ -106,7 +106,7 @@ function soundReach(seeker, target) {
 
 const seekVisualAreas = new WeakMap();
 const visualSignature = seeker => [seeker.parent?.id, ...[seeker.object?.vision, ...(seeker.object?.vision?._mpvChildren ?? [])].flatMap(source =>
-  [source?.updateId, source?.x, source?.y, source?.elevation])].join(":");
+  [source?.updateId, source?.x, source?.y, source?.elevation, source?._mpvSingleWindowCone])].join(":");
 /** Event-time scene-wide polygons remove token detection/range gates, retaining native wall/window geometry. */
 export function prepareVisualSeek(seeker) {
   seeker = doc(seeker);
@@ -128,7 +128,7 @@ export function prepareVisualSeek(seeker) {
         const {boundingBox, radius: _radius, ...config} = native;
         if (config.boundaryShapes) config.boundaryShapes = config.boundaryShapes.filter(shape => shape.radius !== _radius || !Number.isFinite(_radius));
         const polygon = backend.create(origin, {...config, type: "sight", source: vision ?? source,
-          radius, useThreshold: true, ...(native.level || vision?.level ? {level: native.level ?? vision.level} : {}), angle: vision?.data?.angle ?? config.angle ?? 360,
+          radius, useThreshold: vision?._mpvSingleWindowCone ? false : true, ...(native.level || vision?.level ? {level: native.level ?? vision.level} : {}), angle: vision?.data?.angle ?? config.angle ?? 360,
           rotation: vision?.data?.rotation ?? config.rotation ?? 0});
         if (typeof polygon?.contains === "function") polygons.push(polygon);
       } catch (error) { console.warn(ID + " | Seek visual polygon unavailable", error.message); }

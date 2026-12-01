@@ -1,0 +1,51 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {RealTimeClock, installRealTime} from "../scripts/real-time.mjs";
+
+test("Real Time serializes slow ticks, accounts for elapsed time, and flushes stop once", async () => {
+  let time = 0, callback, cancelled = 0;
+  const advances = [];
+  const clock = new RealTimeClock({advance: async seconds => advances.push(seconds), now: () => time,
+    schedule: fn => {callback = fn; return 1;}, cancel: () => cancelled++});
+  clock.start(); clock.start();
+  time = 1500; callback(); time = 3200; callback();
+  await clock.stop(); await clock.stop();
+  assert.deepEqual(advances, [1, 2]); assert.equal(cancelled, 1); assert.equal(clock.running, false);
+  time = 10000; clock.start(); time = 11000; await clock.stop();
+  assert.deepEqual(advances, [1, 2, 1]);
+});
+
+test("Real Time retries failed advances without counting them as completed", async () => {
+  let time = 0, fail = true, advanced = 0;
+  const clock = new RealTimeClock({advance: async seconds => {if (fail) throw Error("offline"); advanced += seconds;},
+    now: () => time, schedule: () => 1, cancel: () => {}});
+  clock.start(); time = 2000; await assert.rejects(clock.tick());
+  fail = false; time = 4000; await clock.stop(); assert.equal(advanced, 4);
+});
+
+test("player control requests approval; active GM starts and pause/combat stop the clock", async () => {
+  const hooks = new Map(), sent = [], advances = [], prompts = [];
+  let receive, binding, approve = true;
+  globalThis.Hooks = {on: (name, fn) => hooks.set(name, [...(hooks.get(name) ?? []), fn]),
+    once: (name, fn) => hooks.set(name, [...(hooks.get(name) ?? []), fn])};
+  const gm = {id: "gm", isGM: true, active: true}, player = {id: "pc", isGM: false, name: "Player", active: true};
+  const users = new Map([[gm.id, gm], [player.id, player]]); users.activeGM = gm;
+  globalThis.game = {user: player, users, paused: false, combats: [], time: {advance: async s => advances.push(s)},
+    socket: {on: (_channel, fn) => {receive = fn;}, emit: (_channel, packet) => sent.push(packet)},
+    keybindings: {register: (_id, _key, config) => {binding = config;}}};
+  globalThis.ui = {controls: {render() {}}, notifications: {info() {}, warn() {}}};
+  globalThis.foundry = {utils: {escapeHTML: s => s}, applications: {api: {DialogV2: {confirm: async config => {prompts.push(config); return approve;}}}}};
+  installRealTime(); await hooks.get("ready")[0]();
+  const controls = {tokens: {tools: {}}}; hooks.get("getSceneControlButtons")[0](controls);
+  assert.equal(controls.tokens.tools["kwm-real-time"].visible, true); assert.equal(binding.restricted, false);
+  binding.onDown(); assert.equal(sent.at(-1).type, "kwm-real-time-request"); assert.equal(prompts.length, 0);
+  game.user = gm;
+  approve = false; await receive(sent.at(-1)); assert.equal(prompts.length, 1);
+  approve = true; await receive({type: "kwm-real-time-request", user: "pc"});
+  assert.equal(sent.at(-1).running, true);
+  game.paused = true; hooks.get("pauseGame")[0](true); assert.equal(sent.at(-1).running, false);
+  game.paused = false; await controls.tokens.tools["kwm-real-time"].onClick();
+  assert.equal(sent.at(-1).running, true);
+  hooks.get("combatStart")[0](); assert.equal(sent.at(-1).running, false);
+  await Promise.resolve();
+});

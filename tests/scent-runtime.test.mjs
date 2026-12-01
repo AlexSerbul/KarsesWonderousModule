@@ -7,6 +7,19 @@ import {detectionState} from "../scripts/stealth.mjs";
 import {scentVisibility} from "../scripts/main.mjs";
 import {resolveStealth} from "../scripts/stealth-rules.mjs";
 const ID = "multi-point-token-vision";
+
+test("See the Unseen upgrades stale invisible sensory records only with visual reach", () => {
+  const f = fixture();
+  let sight = true;
+  f.observer.object.vision.los = {contains: () => sight};
+  f.observer.actor.perception.senses.set("see-invisibility", {type: "see-invisibility", acuity: "precise", range: null});
+  f.target.actor.statuses.add("invisible");
+  f.target.flags[ID] = {stealth: {observers: {[f.observer.id]: {calculated: {state: "undetected"}, stealth: {valid: false}}}}};
+  assert.equal(detectionState(f.target, f.observer), "concealed");
+  sight = false; assert.equal(detectionState(f.target, f.observer), "undetected");
+  sight = true; f.target.flags[ID].stealth.observers[f.observer.id].stealth.valid = true;
+  assert.equal(detectionState(f.target, f.observer), "undetected", "valid Sneak remains intact");
+});
 function fixture({acuity = "imprecise", range = 30, visualLOS = false, nativeSight = null, movement = false, walls = []} = {}) {
   const hooks = new Map(), settings = {scentOnMovement: movement, scentDoorMode: "block", scentDoorPenalty: 10,
     scentIgnoreAdjacentDoors: false, stealthEnabled: true, stealthSenseReview: true, stealthSenseEnvironment: "review"};

@@ -178,3 +178,29 @@ test('See the Unseen and native seeInvisibility detection modes respect range an
   seeker.detectionModes[0].range = 20; seeker.actor.statuses.add('blinded'); seeker.actor.statuses.add('deafened');
   assert.notEqual(seekReach(seeker, target).ceiling, 'concealed');
 });
+
+test('Seek preserves the single-window threshold policy instead of rebuilding extra corner cones', () => {
+  const {seeker, target} = setup(); let unified = true, calls = [];
+  canvas.dimensions.maxR = 1000;
+  const parent = seeker.object.vision;
+  Object.assign(parent, {x: 0, y: 0, elevation: 0, data: {}, _getPolygonConfiguration: () => ({useThreshold: true, level: {id: 'ground'}})});
+  const child = {x: 40, y: 0, elevation: 0, data: {}, get _mpvSingleWindowCone() {return unified;}, _getPolygonConfiguration: () => ({useThreshold: !unified, level: {id: 'ground'}})};
+  parent._mpvChildren = [child];
+  CONFIG.Canvas.polygonBackends.sight = {create(origin, config) {calls.push(config.useThreshold); return {contains: () => origin.x === 40 && config.useThreshold};}};
+  CONFIG.Canvas.polygonBackends.sound.testCollision = () => true;
+  assert.equal(seekReach(seeker, target).reachable, false);
+  assert.deepEqual(calls, [true, false]);
+  unified = false; calls = [];
+  assert.equal(seekReach(seeker, target).ceiling, 'observed');
+  assert.deepEqual(calls, [true, true]);
+});
+
+test('PF2e Seek keeps its degree transitions even with vision, and respects sensory limits', () => {
+  for (const previous of ['hidden', 'undetected', 'unnoticed']) for (const [total, degree] of [[5, 0], [15, 1], [25, 2], [35, 3]]) {
+    const result = resolveSeek({previous, current: previous, total, dc: 20, natural: 12, ceiling: 'observed'});
+    const expected = degree < 2 ? previous : degree === 3 || previous === 'hidden' ? 'observed' : 'hidden';
+    assert.equal(result.state, expected, `${previous}/${degree}`);
+    const imprecise = resolveSeek({previous, current: previous, total, dc: 20, natural: 12, ceiling: 'hidden'});
+    assert.equal(imprecise.state, degree < 2 ? previous : 'hidden');
+  }
+});

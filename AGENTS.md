@@ -11,3 +11,5 @@
 - Preserve the native center source, native detection, and native fog pipeline. Reject unchecked corner origins.
 - Never commit credentials, Foundry proprietary files, world data, or generated ZIP archives.
 - The user requested version control going forward: make a local commit for completed module changes after checks pass, and report it. Preserve unrelated work and do not rewrite existing history. Do not push, publish releases, or change repository visibility without user authorization.
+
+- Before changing detection outcomes, read the current PF2e action/condition text and relevant Paizo errata. Use RULES.md as the checked baseline; preserve explicitly requested table/geometry options and label them as such. Never promote a normal Seek success from Undetected directly to Observed merely because vision was used.

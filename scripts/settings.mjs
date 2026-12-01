@@ -9,7 +9,7 @@ export const COVER_TYPES = Object.freeze({
 });
 export const DEFAULT_COVER_RULES = Object.freeze(["blocked", "greater", "standard", "lesser", "none", "none"]);
 export const SETTINGS_CATEGORIES = Object.freeze([
-  {label: "Vision", keys: ["visionEnabled", "geometryMode", "geometry3DHierarchy"]},
+  {label: "Vision", keys: ["visionEnabled", "singleWindowCone", "geometryMode", "geometry3DHierarchy"]},
   {label: "Cover", keys: ["coverEnabled", "coverMode", "coverMarginPercent", "applyCoverAC", "takeCoverEnabled", ...[100, 80, 60, 40, 20, 0].map(n => `coverPercent${n}`), ...[5, 4, 3, 2, 1, 0].map(n => `coverPoints${n}`), "coverPercentageMigration"]},
   {label: "Stealth & Detection", keys: ["stealthEnabled", "stealthUpdateOnMovement", "detectionDebugEnabled", "stealthApplyResults", "stealthCoverBonuses", "stealthBlockedCover", "stealthSenseReview", "stealthSensePrecautions", "stealthSenseEnvironment", "stealthOffGuard", "stealthNativeConditions", "stealthEffect"]},
   {label: "Seek & Search", keys: ["seekEnabled", "seekMode", "seekBurstRadius", "searchEnabled", "searchRadius"]},
@@ -71,6 +71,11 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
   register("visionEnabled", {
     name: "Enable five-point vision",
     hint: "GM control for the entire world. Use the token center and four wall-safe inset corners for everyone. Previously explored fog stays explored when disabled.",
+    type: Boolean, default: true, onChange: onVisionChange
+  });
+  register("singleWindowCone", {
+    name: "Single vision cone through proximity windows",
+    hint: "Use the token center (the average of its five original sight points) for proximity/reverse-proximity windows. Keep corner vision around ordinary walls and open doors. Prevents overlapping window cones without filling blocked areas. Disable to restore separate corner window views. Refreshes vision immediately; explored fog stays explored.",
     type: Boolean, default: true, onChange: onVisionChange
   });
   register("coverEnabled", {

@@ -2,11 +2,11 @@
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.2.4](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.4)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.4/multi-point-token-vision-1.2.4.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.2.5](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.5)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.5/multi-point-token-vision-1.2.5.zip) · [Changelog](CHANGELOG.md)
 
 ## Local development 1.3.0 — unpublished
 
-The 1.3 source and installable ZIP are local only. GitHub and its stable installation manifest remain on 1.2.4. Nothing in this development update has been pushed or released.
+The 1.3 source and installable ZIP are local only. GitHub and its stable installation manifest remain on 1.2.5. Nothing in this development update has been pushed or released.
 
 - Optional **Vision and cover geometry → 3D** under Vision settings; **2D remains default**.
 - Creature-size dimensions, GM Token/Prototype Token overrides, five eye-height origins, and nine weighted samples per occupied full-height grid column. Shared column vertices are tested once with their original weights.
@@ -15,9 +15,30 @@ The 1.3 source and installable ZIP are local only. GitHub and its stable install
 - Attack cover is separate from event-prepared ordinary sight. Seek/Search use early-out 3D sight; existing Hide/Sneak cover eligibility/bonuses retain their established 2D path.
 - 3D samples, heights, weighted counts, hierarchy/interval metrics, ray/inclusion cache hits and timings are available in the existing GM debugger.
 
-**380 automated tests pass**, including exhaustive sampling comparisons. See [3D behavior, benchmark and test instructions](GEOMETRY-3D.md) before testing. This is a locally tested development build, not live Foundry/PF2e certification.
+**389 automated tests pass**, including exhaustive sampling comparisons. See [3D behavior, benchmark and test instructions](GEOMETRY-3D.md) before testing. This is a locally tested development build, not live Foundry/PF2e certification.
 
-## Update 1.2.4 — adjustable cover margin
+
+## Update 1.2.5 — Real Time, See the Unseen and window vision
+
+**Real Time** is available to everyone in Token Controls, using the clockwork icon. The active GM starts it directly; a player's start request opens an approval popup for that GM. Press again to stop. World pause and encounter start stop it automatically. Assign a shortcut under **Configure Controls → Karses Wonderful Module → Real Time** (unassigned by default). Only the active GM advances world time; it does not resume automatically. Keep the old time macro stopped to avoid advancing time twice.
+
+See the Unseen now supersedes obsolete invisibility-only sensory records when there is visual reach. Native rendering supplies its detection filter; attack options use Concealed. Valid Hide/Sneak, external Hidden/Undetected conditions, GM corrections and overrides remain authoritative.
+
+Disappearance follows current Paizo errata: invisibility extends to all **precise** senses, while Seek remains possible. Applying it does not erase a successful earlier Seek or automatically defeat imprecise scent. A located creature can remain Hidden; use a valid Sneak to become Undetected. See [rules baseline](RULES.md).
+
+Acceptance checks: request Real Time as a player, decline/accept as GM, then test stop by button, pause and encounter start. Confirm world time advances once per real second. With See the Unseen, test an invisible target in visual reach (native detection filter and Concealed/DC 5), then behind a solid wall and after a valid Sneak (no automatic revelation). Check GM overrides separately.
+
+New GM world setting under **Vision → Single vision cone through proximity windows**, default on.
+
+- The token center is the average of the five original sight origins. Keep its native proximity/reverse-proximity window view, including native attenuation, instead of adding separate offset window cones from each corner.
+- Corner sources keep their native class, lighting/conditions and ordinary wall/open-door behavior. For threshold windows they use closed-wall geometry; only the center supplies the view through that window. No polygon interpolation or gap filling reveals blocked areas.
+- Seek/Search retain the same policy when rebuilding sight geometry. Native roof-occlusion/fog rendering consumes the same polygons. Toggling the setting immediately rebuilds corner sources; disabling restores the old five-origin window views.
+
+**372 automated tests pass**, including v13/v14 native-config fixtures and Seek cache invalidation. Reload clients once after installing, then compare a 10-foot proximity window with attenuation enabled. Live browser/GPU/third-party acceptance remains pending. Fog already explored stays explored. Multiple distinct windows can legitimately produce separate views.
+
+See [PF2e rules baseline and explicit module options](RULES.md). Standard PF2e Seek is unchanged: Success changes Undetected to Hidden; Critical Success changes it to Observed. Success against an already Hidden target can reveal it as Observed. 3D remains unpublished.
+
+## Previous update 1.2.4 — adjustable cover margin
 
 GM setting: **Configure Settings → Module Settings → Karses Wonderful Module → Cover → Relaxed cover margin (%)**.
 

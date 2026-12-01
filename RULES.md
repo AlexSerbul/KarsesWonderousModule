@@ -1,0 +1,33 @@
+# PF2e rules baseline
+
+Before changing detection outcomes, read the current action/condition text and relevant Paizo errata. Preserve explicit user-selected table options separately. Geometry algorithms do not rewrite action degrees of success.
+
+## Rules checked on 2026-12-01
+
+| Area | Rules baseline | Primary reference |
+| --- | --- | --- |
+| Seek | One secret Perception check against relevant Stealth DCs. Success improves Undetected to Hidden, or Hidden to Observed. Critical Success can improve either to Observed. Imprecise senses and effects that prevent observation still limit the outcome. Vision alone does not promote ordinary Success to Critical Success. | [Seek, Player Core p.417](https://2e.aonprd.com/Actions.aspx?ID=2301) |
+| Hide | Standard/greater cover or concealment is required unless a specific exception applies. Success makes an observed creature Hidden, preserving an existing Hidden/Undetected state when applicable. Standard and greater cover supply +2/+4 circumstance Stealth bonuses. Losing the required protection can expose the creature. | [Hide, Player Core p.244](https://2e.aonprd.com/Actions.aspx?ID=2404) |
+| Sneak | Starts against observers from whom the creature was Hidden/Undetected. Evaluate the endpoint and prerequisites. Success gives Undetected, failure Hidden, critical failure Observed, with the stated invisible exception. A normal successful Seek that finds a Sneaking creature Hidden requires a new Sneak to become Undetected again. | [Sneak, Player Core p.245](https://2e.aonprd.com/Actions.aspx?ID=2405) |
+| Senses | Prefer the most precise applicable sense. Precise senses can permit observation; imprecise senses can locate a creature as Hidden but cannot observe it; vague senses cannot pinpoint its space. Stealth and environmental interference matter. A sense must actually apply and be within range. | [Senses, Player Core p.432](https://2e.aonprd.com/Rules.aspx?ID=2405) |
+| Special senses | Scent requires an emitted aroma and its listed range; the GM can adjust for wind/aroma. Tremorsense requires the appropriate shared surface and movement. Do not assume unknown physical applicability. | [Special Senses, Player Core p.433](https://2e.aonprd.com/Rules.aspx?ID=2409) |
+| Precautions | Stealth normally addresses sight/hearing; avoiding other senses can require appropriate described precautions and GM adjudication. Foil Senses supplies those precautions for Hide, Sneak and Avoid Notice. It is not an automatic success, permanent immunity or an acuity upgrade. | [Using Stealth With Other Senses](https://2e.aonprd.com/Rules.aspx?ID=2405), [Foil Senses, Player Core p.256](https://2e.aonprd.com/Feats.aspx?ID=5151) |
+| Disappearance | Current errata makes its invisibility apply to all precise senses. Indirect Seek remains possible; do not erase physical reach as if the spell made Seek impossible. Apply specific magical exceptions appropriately and leave unresolved counteract checks to GM review. | [Paizo FAQ/errata, Player Core p.324 clarification](https://paizo.com/pathfinder/faq) |
+
+Use prepared PF2e sense data and native conditions/effects where available. The system's mandatory acuities for named senses are retained; custom conditions or environmental assumptions must not silently become confirmed facts. GM overrides remain explicit overlays; they are not dice results or proof of what a sense can detect.
+
+## Deliberate module/table options
+
+The five-point origins, point-to-cover mapping, relaxed margin, single-center proximity-window projection, scent/hearing path/door penalties, optional movement updates, configurable search area and saved exploration-roll reuse are user-requested automation choices. They are not universal PF2e numerical rules. The native window-proximity/attenuation settings belong to Foundry, not to the PF2e action text.
+
+The single-window setting uses the unchanged native center (the mean of the five original origins) and restricts corner threshold-window contributions. It does not average success degrees, fill polygons across blocked walls or create a second rules-based definition of Observed. Existing explored fog is not erased.
+
+The user requested no movement-route tracking: the GM checks Sneak route/speed/maintained-cover legality. Search automation handles creature detection; hazards and secret doors remain the GM's responsibility. When a decision depends on unavailable information, report the limitation instead of claiming complete rules automation. Review warnings remain advisory for computable results; missing essential data cannot produce an invented outcome.
+
+## Verification scope
+
+Regression fixtures cover the standard Seek degree matrix and sensory ceilings, Hide prerequisites, Foil Senses, range/precautions, invisibility/Disappearance, stale Stealth results and independent overrides. This is a targeted review of detection/action rules, not a claim to have audited every PF2e feat, spell, class feature or third-party module. Live Foundry/GPU/third-party acceptance remains separate from passing Node tests.
+
+## See the Unseen and prior discoveries
+
+[Paizo's Remaster Core Preview, See the Unseen](https://downloads.paizo.com/RemasterCorePreview.pdf) permits seeing invisible creatures as Concealed. This does not defeat a separate successful Hide/Sneak or supply sight through solid walls. Current [Disappearance errata](https://paizo.com/pathfinder/faq) extends invisibility to precise senses; it does not mandate forgetting an already located creature or prohibit Seek with imprecise senses. Do not silently restore older pre-errata universal-sense immunity.

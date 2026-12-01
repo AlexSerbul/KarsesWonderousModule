@@ -1,0 +1,90 @@
+import {MODULE_ID as ID} from "./settings.mjs";
+
+/** Serialized elapsed-time clock: slow updates never overlap or lose whole seconds. */
+export class RealTimeClock {
+  constructor({advance, now = () => performance.now(), schedule = setInterval, cancel = clearInterval}) {
+    Object.assign(this, {advance, now, schedule, cancel});
+    this.running = false; this.pending = Promise.resolve();
+  }
+  start() {
+    if (this.running) return;
+    this.running = true; this.started = this.now(); this.advanced = 0;
+    this.timer = this.schedule(() => this.tick().catch(console.error), 1000);
+  }
+  tick() {
+    const elapsed = Math.floor((this.now() - this.started) / 1000);
+    this.pending = this.pending.catch(() => {}).then(async () => {
+      const seconds = elapsed - this.advanced;
+      if (seconds > 0) {await this.advance(seconds); this.advanced = elapsed;}
+    });
+    return this.pending;
+  }
+  async stop() {
+    if (!this.running) return this.pending;
+    this.running = false; this.cancel(this.timer);
+    return this.tick();
+  }
+}
+
+export function installRealTime() {
+  const channel = `module.${ID}`;
+  const authority = () => game.user.isGM && game.users.activeGM?.id === game.user.id;
+  const prohibited = () => game.paused || Array.from(game.combats ?? []).some(combat => combat.started && !combat.ended);
+  const clock = new RealTimeClock({advance: seconds => authority() ? game.time.advance(seconds) : Promise.resolve()});
+  let running = false, requesting = false;
+  const show = active => {running = active; ui.controls?.render();};
+  const broadcast = () => {show(clock.running); game.socket.emit(channel, {type: "kwm-real-time-state", running: clock.running});};
+  const stop = async () => {const pending = clock.stop(); broadcast(); await pending;};
+  const toggle = async () => {
+    if (clock.running) return stop();
+    if (prohibited()) return ui.notifications.warn("Real Time cannot start while paused or during an encounter.");
+    clock.start(); broadcast();
+  };
+  const request = () => {
+    if (authority()) return toggle();
+    if (!game.users.activeGM) return ui.notifications.warn("An active GM is required for Real Time.");
+    game.socket.emit(channel, {type: "kwm-real-time-request", user: game.user.id, stop: running});
+    ui.notifications.info(running ? "Real Time stop requested." : "Real Time start requested from the GM.");
+  };
+  Hooks.once("ready", () => {
+    game.socket.on(channel, async packet => {
+      if (packet?.type === "kwm-real-time-state") {show(!!packet.running); return;}
+      if (!authority()) return;
+      if (packet?.type === "kwm-real-time-query") {broadcast(); return;}
+      if (packet?.type !== "kwm-real-time-request") return;
+      const user = game.users.get(packet.user); if (!user?.active) return;
+      if (packet.stop) {if (clock.running) await stop(); return;}
+      if (clock.running || requesting || prohibited()) return;
+      requesting = true;
+      try {
+        const approved = await foundry.applications.api.DialogV2.confirm({window: {title: "Start Real Time?"},
+          content: `<p>${foundry.utils.escapeHTML(user.name)} requests starting Real Time. World time will advance once per real second.</p>`});
+        if (approved && authority() && !clock.running && !prohibited()) await toggle();
+      } finally {requesting = false;}
+    });
+    if (authority()) broadcast(); else game.socket.emit(channel, {type: "kwm-real-time-query"});
+  });
+  const halt = () => {if (clock.running) stop().catch(console.error);};
+  Hooks.on("pauseGame", paused => {if (paused) halt();});
+  Hooks.on("combatStart", halt);
+  Hooks.on("updateCombat", combat => {if (combat.started) halt();});
+  Hooks.on("updateUser", () => {if (!authority()) halt();});
+  Hooks.on("getSceneControlButtons", controls => {
+    const token = Array.isArray(controls) ? controls.find(group => ["token", "tokens"].includes(group.name)) : controls.tokens ?? controls.token;
+    if (!token) return;
+    const tool = {name: "kwm-real-time", title: running ? "Stop Real Time" : "Start Real Time", icon: "fa-solid fa-clock",
+      visible: true, button: true, order: 100, onChange: request, onClick: request};
+    if (Array.isArray(token.tools)) token.tools.push(tool); else (token.tools ??= {})[tool.name] = tool;
+  });
+  Hooks.on("renderSceneControls", (app, html) => {
+    const root = html?.[0] ?? html;
+    const button = root?.querySelector?.('[data-tool="kwm-real-time"]');
+    if (!button) return;
+    button.classList.toggle("active", running);
+    const icon = button.querySelector("i");
+    if (icon) {const img = document.createElement("img"); img.src = "icons/svg/clockwork.svg"; img.alt = "";
+      img.style.cssText = "width:24px;height:24px;border:0"; icon.replaceWith(img);}
+  });
+  game.keybindings.register(ID, "realTime", {name: "Real Time", hint: "Start (players request GM approval) or stop Real Time.",
+    editable: [], restricted: false, onDown: () => {request(); return true;}});
+}
