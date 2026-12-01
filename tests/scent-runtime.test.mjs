@@ -2,11 +2,43 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {installScent, prepareScentObserver, lookupScent, lookupHearing, scentTokenVisibility} from "../scripts/scent.mjs";
 import {auditSenses} from "../scripts/stealth-senses.mjs";
-import {prepareSeekRoll, seekReach} from "../scripts/seek.mjs";
+import {prepareSeekRoll, seekReach, resolveSeek} from "../scripts/seek.mjs";
 import {detectionState} from "../scripts/stealth.mjs";
 import {scentVisibility} from "../scripts/main.mjs";
 import {resolveStealth} from "../scripts/stealth-rules.mjs";
 const ID = "multi-point-token-vision";
+
+for (const acuity of ["precise", "imprecise"]) for (const protection of ["disappearance", "foil-senses", "precautions", "negate-aroma"]) {
+  test(`${acuity} scent: ${protection} has distinct Sneak, passive-update and active-Seek behavior`, async () => {
+    const f = fixture({acuity, visualLOS: false, movement: true});
+    f.target.actor.statuses.add("invisible");
+    f.observer.actor.statuses.add("deafened");
+    if (protection === "disappearance") f.target.actor.itemTypes.effect.push({slug: "kwm-disappearance"});
+    if (protection === "negate-aroma") f.target.actor.itemTypes.effect.push({slug: "spell-effect-negate-aroma"});
+    if (protection === "foil-senses") f.target.actor.itemTypes.feat.push({slug: "foil-senses"});
+    await prepareScentObserver(f.observer, [f.target]);
+    const senses = auditSenses(f.observer, f.target);
+    const result = resolveStealth({action: "sneak", previous: "hidden", total: 30, dc: 20, natural: 12,
+      cover: "standard", invisible: true, specialSenses: senses,
+      foilSenses: f.target.actor.itemTypes.feat.some(item => item.slug === "foil-senses"), precautions: protection === "precautions"});
+    const expected = protection === "disappearance" && acuity === "imprecise" ? "hidden" : "undetected";
+    assert.equal(result.proposedState ?? result.state, expected);
+    f.target.flags[ID] = {stealth: {active: true, observers: {[f.observer.id]: {
+      calculated: {state: expected}, stealth: {valid: true, rollId: "sneak"}, source: "stealth"}}}};
+    f.target.x += 8; await f.dispatch("updateToken", f.target, {x: f.target.x});
+    assert.equal(detectionState(f.target, f.observer), expected, "passive movement must preserve the stored Stealth result");
+    if (expected === "undetected") assert.equal(scentTokenVisibility(f.target, [f.observer], detectionState), null);
+    const reach = seekReach(f.observer, f.target);
+    if (protection === "negate-aroma") {
+      assert.equal(lookupScent(f.observer, f.target).reachable, false);
+      assert.equal(reach.reachable, false, "masked scent supplies no active Seek path");
+    } else {
+      assert.equal(reach.ceiling, "hidden");
+      assert.equal(resolveSeek({previous: expected, current: expected, total: 30, dc: 20, natural: 12, ceiling: reach.ceiling}).state,
+        "hidden", "precautions do not grant immunity to a new successful Seek");
+    }
+  });
+}
 
 test("See the Unseen upgrades stale invisible sensory records only with visual reach", () => {
   const f = fixture();
