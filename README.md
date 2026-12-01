@@ -1,12 +1,12 @@
-# Karses Wonderful Module — 1.3.0 local development
+# Karses Wonderful Module 1.3.0
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.2.5](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.5)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.5/multi-point-token-vision-1.2.5.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.3.0](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.3.0)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.3.0/multi-point-token-vision-1.3.0.zip) · [Changelog](CHANGELOG.md)
 
-## Local development 1.3.0 — unpublished
+## Update 1.3.0 — optional 3D vision and cover
 
-The 1.3 source and installable ZIP are local only. GitHub and its stable installation manifest remain on 1.2.5. Nothing in this development update has been pushed or released.
+Enable it under **Configure Settings → Module Settings → Karses Wonderful Module → Vision → Vision and cover geometry → 3D**, then reload every client. **2D remains the default.** Configure creature dimensions and eye height in Token/Prototype Token Configuration. Existing cover mappings migrate to percentage bands.
 
 - Optional **Vision and cover geometry → 3D** under Vision settings; **2D remains default**.
 - Creature-size dimensions, GM Token/Prototype Token overrides, five eye-height origins, and nine weighted samples per occupied full-height grid column. Shared column vertices are tested once with their original weights.
@@ -15,7 +15,7 @@ The 1.3 source and installable ZIP are local only. GitHub and its stable install
 - Attack cover is separate from event-prepared ordinary sight. Seek/Search use early-out 3D sight; existing Hide/Sneak cover eligibility/bonuses retain their established 2D path.
 - 3D samples, heights, weighted counts, hierarchy/interval metrics, ray/inclusion cache hits and timings are available in the existing GM debugger.
 
-**389 automated tests pass**, including exhaustive sampling comparisons. See [3D behavior, benchmark and test instructions](GEOMETRY-3D.md) before testing. This is a locally tested development build, not live Foundry/PF2e certification.
+**397 automated tests pass**, including exhaustive sampling comparisons. See [3D behavior, benchmark and test instructions](GEOMETRY-3D.md) before testing. These are automated geometry/integration fixtures, not live Foundry/PF2e certification. Square and gridless scenes are supported; hex grids and cross-native-level body sight are not. Roofs retain native occlusion settings.
 
 
 ## Update 1.2.5 — Real Time, See the Unseen and window vision
@@ -36,7 +36,7 @@ New GM world setting under **Vision → Single vision cone through proximity win
 
 **372 automated tests pass**, including v13/v14 native-config fixtures and Seek cache invalidation. Reload clients once after installing, then compare a 10-foot proximity window with attenuation enabled. Live browser/GPU/third-party acceptance remains pending. Fog already explored stays explored. Multiple distinct windows can legitimately produce separate views.
 
-See [PF2e rules baseline and explicit module options](RULES.md). Standard PF2e Seek is unchanged: Success changes Undetected to Hidden; Critical Success changes it to Observed. Success against an already Hidden target can reveal it as Observed. 3D remains unpublished.
+See [PF2e rules baseline and explicit module options](RULES.md). Standard PF2e Seek is unchanged: Success changes Undetected to Hidden; Critical Success changes it to Observed. Success against an already Hidden target can reveal it as Observed. Optional 3D is available in 1.3.0.
 
 ## Previous update 1.2.4 — adjustable cover margin
 
@@ -46,7 +46,7 @@ GM setting: **Configure Settings → Module Settings → Karses Wonderful Module
 - Changes apply immediately to new calculations. Press Stealth Management/Global Update to reassess saved checks; old attack cards are unchanged. No client reload is needed when changing this setting.
 - Strict cover ignores it. Origins remain wall-safe, target samples stay inside footprints, and the five samples remain distinct even for tiny tokens.
 
-**363 automated tests pass.** Reload clients once after installing 1.2.4 to load the new setting. The 3D update remains local and unpublished; its separate 3D solver does not use this 2D relaxed margin.
+**363 automated tests pass.** Reload clients once after installing 1.2.4 to load the new setting. The separate 3D solver does not use this 2D relaxed margin.
 
 ## Previous hotfix 1.2.3 — imprecise senses and override clarity
 
@@ -54,7 +54,7 @@ GM setting: **Configure Settings → Module Settings → Karses Wonderful Module
 - Without Foil Senses or the GM setting that assumes appropriate precautions, a confirmed applicable imprecise special sense keeps the creature's location known: Hidden instead of Undetected/Unnoticed. Out-of-range, blocked, vague and uncertain senses do not impose that automatic limit. Normal sight/hearing are not treated as unfoiled special senses.
 - GM chat cards explicitly label active GM overrides and show the separate calculated state. An Observed override still wins until the GM clears it; successful rolls do not silently remove it.
 
-**362 automated tests pass.** If a popup says **Calculated: hidden · Override: observed**, open the hiding creature's Stealth Management eye button and **Clear override** on that observer's row. This immediately applies Hidden without rerolling. Reload clients after updating; older chat cards are historical snapshots. 3D remains unpublished.
+**362 automated tests pass.** If a popup says **Calculated: hidden · Override: observed**, open the hiding creature's Stealth Management eye button and **Clear override** on that observer's row. This immediately applies Hidden without rerolling. Reload clients after updating; older chat cards are historical snapshots. Optional 3D is available in 1.3.0.
 
 ## Previous hotfix 1.2.2 — immediate Invisible appearance
 
@@ -72,7 +72,7 @@ GM setting: **Configure Settings → Module Settings → Karses Wonderful Module
 - Effect creation, expiry and removal reject stale scent entries immediately, without rebuilding an unchanged observer area. Scent remains active when the general special-sense review switch is off.
 - Truesight recognizes Disappearance's effect even before its Invisible grant is prepared; counteract still needs GM resolution. Foil Senses supplies precautions and successful Stealth remains respected.
 
-**354 automated tests pass.** Reload all clients after updating; use Seek/Update to refresh saved scene results. Live Foundry/third-party rendering still needs acceptance. The optional 3D work is held on a separate local branch and is not part of this release. See [scent rules and regression checks](SCENT.md).
+**354 automated tests pass.** Reload all clients after updating; use Seek/Update to refresh saved scene results. Live Foundry/third-party rendering still needs acceptance. Optional 3D was added in 1.3.0. See [scent rules and regression checks](SCENT.md).
 
 ## Update 1.2.0
 

@@ -1,6 +1,6 @@
-# Optional 3D geometry — 1.3 local development
+# Optional 3D geometry — 1.3.0
 
-This build is unpublished. GitHub's stable version remains 1.2.5. The local ZIP can be manually extracted into the Foundry modules directory for testing while the world is stopped. Keep a test-world backup and reload every client after switching builds/modes. The local manifest's future 1.3.0 download URL is intentionally not published; do not use it for remote installation yet.
+Available in the 1.3.0 release through the existing stable manifest. 2D remains the default. Keep a test-world backup and reload every client after switching builds/modes. Start live acceptance in a test scene before enabling 3D in an active session.
 
 ## Settings and dimensions
 
@@ -70,7 +70,7 @@ The existing GM debugger now collects 3d-attack-cover, 3d-vision and 3d-native-p
 
 Run npm run benchmark:3d. The synthetic benchmark uses 35 finite-height walls, two observers, twenty Medium/Huge targets, 40 attacks/pass, Node 22.16 and the median of five cold runs. It compares the existing strict 2D solver, exhaustive weighted 3D, optimized 3D and optional hierarchy. All 3D methods must produce identical categories. 2D has different geometry and is not expected to give the same categories. A warmed-cache pass is primed with exhaustive rays before measurement.
 
-Timings vary; the measured report is in the local ignored dist/geometry-3d-benchmark.json. In one run, 2D took about 3.7 ms/40 attacks, exhaustive 3D 28 ms, adaptive 3D 31 ms and hierarchy 45 ms. Hierarchy reduced uncached rays from 8,356 to 1,969 but increased total spatial queries; fewer rays did not make that scene faster. A warm 3D pass made zero new collision/spatial queries. These are synthetic CPU results, not browser FPS or a guaranteed improvement. Native inclusion probes, surface collision, rendering and third-party module overhead require real-world measurement.
+Timings vary; the measured report is in the local ignored dist/geometry-3d-benchmark.json. In one run, 2D took about 3.7 ms/40 attacks, exhaustive 3D 30.4 ms, adaptive 3D 26.3 ms and hierarchy 30.7 ms. Hierarchy reduced uncached rays from 8,356 to 1,969 but increased total spatial queries; fewer rays did not make that scene faster. A warm 3D pass took about 14.7 ms and made zero new collision/spatial queries. These are synthetic CPU results, not browser FPS or a guaranteed improvement. Native inclusion probes, surface collision, rendering and third-party module overhead require real-world measurement.
 
 ## Live acceptance checklist
 

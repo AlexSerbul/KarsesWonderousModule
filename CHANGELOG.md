@@ -1,4 +1,4 @@
-# 1.3.0 — local development, unpublished — 2026-12-01
+# 1.3.0 — 2026-12-01
 
 - Added opt-in 3D token sight and attack cover. 2D remains the default, including the established Hide/Sneak cover eligibility and bonus path.
 - Added creature dimensions/GM Token and Prototype Token overrides, 90% eye-height five-point origins, and nine full-height samples per occupied grid column. Deduplicated shared vertices retain weights.
@@ -6,8 +6,8 @@
 - Migrated five-point cover choices to positive visibility bands in 20% increments plus exact zero. Preserved all five outcomes and custom mappings.
 - Added adaptive weighted sampling, provable hierarchical region classification (optional/off), visibility intervals/early category decisions, ordinary-sight early termination, bounded geometry/ray/inclusion caches, and animation-aware batched updates. Native render-time queries read prepared results only.
 - Extended debugging with 3D points/elevations, ray/cache statistics and optimization metrics. Added reproducible 2D/3D synthetic benchmark and exhaustive-oracle regression tests.
-- 389 automated tests pass, including exhaustive sampling comparisons.
-- Not pushed, tagged or published. Native browser/third-party integration and acceptance checks remain pending; see GEOMETRY-3D.md.
+- 397 automated tests pass, including exhaustive sampling comparisons.
+- Released with 2D still the default and hierarchical optimization off by default. Includes all 1.2.5 fixes and the scent-protection regression audit. Native browser/third-party integration and acceptance checks remain pending; see GEOMETRY-3D.md.
 
 # 1.2.5 — 2026-12-01
 
