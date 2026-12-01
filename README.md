@@ -1,10 +1,18 @@
-# Karses Wonderful Module 1.2.1
+# Karses Wonderful Module 1.2.2
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.2.1](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.1)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.1/multi-point-token-vision-1.2.1.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.2.2](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.2.2)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.2.2/multi-point-token-vision-1.2.2.zip) · [Changelog](CHANGELOG.md)
 
-## Hotfix 1.2.1 — special senses and invisibility
+## Hotfix 1.2.2 — immediate Invisible appearance
+
+- Repair missed native Invisible filter notifications after applying/removing a condition or spell effect, including in-memory grants from Invisibility/Disappearance.
+- Refresh the existing native status-effect handler on every client after actor preparation. Linked tokens, expiry and mesh replacement are covered; duplicate notifications are coalesced.
+- No custom filter, opacity edit, document write, new detection state or extra roll. Native PF2e rules-based-vision/status settings remain authoritative.
+
+**358 automated tests pass.** Reload clients once to load this update, then test applying/removing Invisible without another reload. The token should immediately gain/lose its native translucent appearance when visible to that client. Live browser/GPU acceptance is still pending. 3D remains local and is not included.
+
+## Previous hotfix 1.2.1 — special senses and invisibility
 
 - Disappearance no longer removes precise scent's cached physical path. Seek can use indirect signs to find the creature as Hidden; the spell still prevents automatic precise-sense observation.
 - Precise scent without geometric line of sight stays Hidden against an invisible target. Blinded observers retain their usable precise scent; visual blindness does not block air or the geometric path.

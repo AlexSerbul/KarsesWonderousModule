@@ -1,3 +1,11 @@
+# 1.2.2 — 2026-12-01
+
+- Added an all-client repair for missed native Invisible token-filter updates after direct conditions and in-memory spell grants. Applies/removes the native appearance without requiring a page reload.
+- Coalesces actor/item/effect notifications after preparation and skips unchanged statuses. Handles linked tokens, expiry, mesh replacement and synthetic actors; cancels old-scene work and ignores previews/destroyed meshes.
+- Respects native token status and PF2e rules-based-vision settings. No custom shader/filter, alpha/document changes or detection/roll logic changes.
+- 358 automated tests pass, including player-client, lifecycle and batching fixtures. Native callback verified against Foundry v14 source; live GPU/third-party acceptance remains pending.
+- Based on the published 1.2 branch; no 3D functionality is included.
+
 # 1.2.1 — 2026-12-01
 
 - Fixed cached precise scent losing all Seek reach against Disappearance. Retained physical path/range while suppressing precise observation; indirect Seek remains capped at Hidden.

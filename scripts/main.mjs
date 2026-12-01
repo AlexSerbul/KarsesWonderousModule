@@ -1,3 +1,4 @@
+import {installInvisibleAppearance} from "./invisible-appearance.mjs";
 import {installDebugger} from "./detection-debug.mjs";
 import {installReviewTools} from "./review-tools.mjs";
 import {installExplorationCompatibility} from "./exploration-compatibility.mjs";
@@ -355,6 +356,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     Hooks.once("ready", () => ui.notifications.warn("Karses Wonderful Module: PF2e attack-roll integration unavailable; cover remains report-only."));
   }
   installStealth({calculateCover});
+  installInvisibleAppearance();
   installScent({
     visualLOS: (observer, target) => {
       const result = calculateCover(observer.object, target.object);
