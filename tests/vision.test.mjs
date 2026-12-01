@@ -193,7 +193,7 @@ test("setup registers shared GM world controls and handles direct core attachmen
   game.user.isGM = false;
   const previousCount = registrations.length;
   setup();
-  assert.equal(registrations.length - previousCount, 43);
+  assert.equal(registrations.length - previousCount, 44);
   assert.ok(registrations.slice(previousCount).every(setting => setting.config.scope === "world" && !setting.config.config));
   assert.ok(registrations.every(setting => !setting.key.includes("player-")));
   for (const key of ["Hooks", "game", "CONFIG", "foundry", "ui", "libWrapper"]) delete globalThis[key];

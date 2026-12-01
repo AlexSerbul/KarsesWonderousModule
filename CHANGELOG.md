@@ -6,8 +6,15 @@
 - Migrated five-point cover choices to positive visibility bands in 20% increments plus exact zero. Preserved all five outcomes and custom mappings.
 - Added adaptive weighted sampling, provable hierarchical region classification (optional/off), visibility intervals/early category decisions, ordinary-sight early termination, bounded geometry/ray/inclusion caches, and animation-aware batched updates. Native render-time queries read prepared results only.
 - Extended debugging with 3D points/elevations, ray/cache statistics and optimization metrics. Added reproducible 2D/3D synthetic benchmark and exhaustive-oracle regression tests.
-- 379 automated tests pass, including exhaustive sampling comparisons.
+- 380 automated tests pass, including exhaustive sampling comparisons.
 - Not pushed, tagged or published. Native browser/third-party integration and acceptance checks remain pending; see GEOMETRY-3D.md.
+
+# 1.2.4 — 2026-12-01
+
+- Added GM world setting Cover → Relaxed cover margin (%): 100 retains the previous automatic margin, 0 removes the allowance and 200 doubles it; range 0–300.
+- Read the setting for each new calculation, including saved-check updates, without a reload. Strict cover and historical attack results remain unchanged.
+- Retained checked origins and footprint clipping, with an additional distinct-point safety bound at maximum margin on tiny tokens.
+- 363 automated tests pass. No 3D functionality included; the held 3D solver is independent of this 2D setting.
 
 # 1.2.3 — 2026-12-01
 

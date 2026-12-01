@@ -10,7 +10,7 @@ export const COVER_TYPES = Object.freeze({
 export const DEFAULT_COVER_RULES = Object.freeze(["blocked", "greater", "standard", "lesser", "none", "none"]);
 export const SETTINGS_CATEGORIES = Object.freeze([
   {label: "Vision", keys: ["visionEnabled", "geometryMode", "geometry3DHierarchy"]},
-  {label: "Cover", keys: ["coverEnabled", "coverMode", "applyCoverAC", "takeCoverEnabled", ...[100, 80, 60, 40, 20, 0].map(n => `coverPercent${n}`), ...[5, 4, 3, 2, 1, 0].map(n => `coverPoints${n}`), "coverPercentageMigration"]},
+  {label: "Cover", keys: ["coverEnabled", "coverMode", "coverMarginPercent", "applyCoverAC", "takeCoverEnabled", ...[100, 80, 60, 40, 20, 0].map(n => `coverPercent${n}`), ...[5, 4, 3, 2, 1, 0].map(n => `coverPoints${n}`), "coverPercentageMigration"]},
   {label: "Stealth & Detection", keys: ["stealthEnabled", "stealthUpdateOnMovement", "detectionDebugEnabled", "stealthApplyResults", "stealthCoverBonuses", "stealthBlockedCover", "stealthSenseReview", "stealthSensePrecautions", "stealthSenseEnvironment", "stealthOffGuard", "stealthNativeConditions", "stealthEffect"]},
   {label: "Seek & Search", keys: ["seekEnabled", "seekMode", "seekBurstRadius", "searchEnabled", "searchRadius"]},
   {label: "Scent", keys: ["scentOnMovement", "scentDoorMode", "scentDoorPenalty", "scentIgnoreAdjacentDoors"]},
@@ -82,6 +82,11 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
     name: "Cover calculation mode",
     hint: "Relaxed (default) allows a small sampling margin inside token footprints for rays grazing walls. Strict preserves the original point calculation. Applies to new attacks throughout the world.",
     type: String, choices: {strict: "Strict cover", relaxed: "Relaxed cover"}, default: "relaxed"
+  });
+  register("coverMarginPercent", {
+    name: "Relaxed cover margin (%)",
+    hint: "100% preserves the current automatic margin; 0% disables the extra allowance; 200% doubles it. Adjust immediately for new calculations, or press Update to reassess Stealth. Strict cover ignores this setting. Safety limits keep samples inside token footprints and cap the margin at one quarter of the smaller footprint.",
+    type: Number, default: 100, range: {min: 0, max: 300, step: 10}
   });
   register("takeCoverEnabled", {
     name: "Automate Take Cover",

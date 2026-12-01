@@ -1,6 +1,6 @@
 # Optional 3D geometry — 1.3 local development
 
-This build is unpublished. GitHub's stable version remains 1.2.3. The local ZIP can be manually extracted into the Foundry modules directory for testing while the world is stopped. Keep a test-world backup and reload every client after switching builds/modes. The local manifest's future 1.3.0 download URL is intentionally not published; do not use it for remote installation yet.
+This build is unpublished. GitHub's stable version remains 1.2.4. The local ZIP can be manually extracted into the Foundry modules directory for testing while the world is stopped. Keep a test-world backup and reload every client after switching builds/modes. The local manifest's future 1.3.0 download URL is intentionally not published; do not use it for remote installation yet.
 
 ## Settings and dimensions
 
