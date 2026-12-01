@@ -138,36 +138,28 @@ test('hierarchy matches exhaustive sampling in randomized finite-wall scenes and
   }
 });
 
-test('3D event batching updates during movement and native mode rendering never queries walls', async () => {
+test('3D installation leaves native detection untouched and performs no movement-time body preparation', () => {
   const hooks = new Map(), old = {game: globalThis.game, canvas: globalThis.canvas, CONFIG: globalThis.CONFIG, Hooks: globalThis.Hooks};
   const observer = token('a'), target = token('t', 250, 50), {c} = system();
   c.ready = true; c.scene = {tokens: [observer.document, target.document]}; c.perception = {update() {}};
-  const sample = geometry3D.prepareGeometry; let finish;
-  observer.vision = {active: true}; observer.movementAnimationPromise = new Promise(resolve => {finish = resolve;});
-  const mode = {_testLOS: () => 'native', angle: true, _testAngle: () => true};
+  const native = () => 'native', mode = {_testLOS: native};
   globalThis.canvas = c; globalThis.CONFIG = {Canvas: {detectionModes: {basicSight: mode}}};
   globalThis.game = {settings: {get: (_id, key) => key === 'geometryMode' ? '3d' : false}, modules: new Map([[ID, {}]])};
   globalThis.Hooks = {on(name, callback) {hooks.set(name, callback);}};
-  geometry3D.clear(); const before = geometry3D.stats.batches;
+  geometry3D.clear(); const before = {...geometry3D.stats};
   try {
-    installGeometry3D(); hooks.get('updateToken')(observer.document, {x: 1}); hooks.get('updateToken')(target.document, {y: 1});
-    await new Promise(resolve => setTimeout(resolve, 5)); assert.equal(geometry3D.stats.batches, before + 1);
-    finish(); await new Promise(resolve => setTimeout(resolve, 15));
-    assert.equal(geometry3D.stats.batches, before + 1);
-    const source = {...geometry3D.peekGeometry(observer).origins[0], object: observer};
-    const point = geometry3D.peekGeometry(target).points[0], queries = geometry3D.stats.queries;
-    for (let i = 0; i < 40; i++) assert.equal(mode._testLOS(source, {}, target, {point}), true);
-    assert.equal(mode._testLOS(source, {}, null, {point, _kwm3DTarget: target}), true);
-    assert.notEqual(mode._testLOS(source, {}, target, {point}), 'native', 'no horizontal fallback during movement');
-    assert.equal(mode._testLOS(source, {}, target, {point: {...point, x: -999}}), false,
-      'missing or blocked 3D samples must not become native 2D visibility');
-    assert.equal(geometry3D.stats.queries, queries);
-    const batches = geometry3D.stats.batches;
-    hooks.get('updateToken')(target.document, {flags: {[ID]: {stealth: {state: 'hidden'}}}});
-    await new Promise(resolve => setTimeout(resolve, 5)); assert.equal(geometry3D.stats.batches, batches);
-    const oldPair = geometry3D.native.get('a|t'); target.center.x += 7.25;
-    hooks.get('refreshToken')(target, {refreshPosition: true});
-    assert.notEqual(geometry3D.native.get('a|t'), oldPair, 'animated position refresh prepares new 3D samples synchronously');
+    installGeometry3D();
+    assert.equal(mode._testLOS, native, 'native LOS must not be replaced by a body-cache gate');
+    assert.equal(hooks.has('refreshToken'), false);
+    assert.equal(hooks.has('initializeVisionSources'), false);
+    observer.movementAnimationPromise = Promise.resolve();
+    for (let frame = 0; frame < 120; frame++) {
+      observer.center.x += 1.35; target.center.y += .71;
+      hooks.get('updateToken')(observer.document, {x: observer.center.x, y: observer.center.y});
+      assert.equal(mode._testLOS({}, {}, target, {point: target.center}), 'native');
+    }
+    assert.deepEqual(geometry3D.stats, before); assert.equal(geometry3D.native.size, 0);
+    hooks.get('updateWall')(); assert.equal(geometry3D.rays.size, 0);
     hooks.get('canvasTearDown')();
   } finally {geometry3D.clear(); for (const [name, value] of Object.entries(old)) if (value === undefined) delete globalThis[name]; else globalThis[name] = value;}
 });

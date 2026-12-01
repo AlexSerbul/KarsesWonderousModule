@@ -533,7 +533,7 @@ test("corner sources retain native window sight data and never replace the sourc
   }
 });
 
-test('3D sources use eye height and cached wall-safe corners; animation updates perform no rays', () => {
+test('3D sources use the native five-point pipeline at eye height with no body-sampler work', () => {
   const oldGame = globalThis.game, oldCanvas = globalThis.canvas;
   globalThis.game = {settings: {get: (_id, key) => key === 'geometryMode' ? '3d' : false}};
   globalThis.canvas = {grid: {size: 100, distance: 5}, dimensions: {distancePixels: 20}, walls: {quadtree: {getObjects: () => []}}};
@@ -552,9 +552,18 @@ test('3D sources use eye height and cached wall-safe corners; animation updates 
     token.movementAnimationPromise = null; source.syncCorners();
     assert.equal(source._mpvChildren.length, 4); assert.equal(geometry3D.stats.rays, rays);
     const config = targetVisionTests({tests: [{point: {x: 0, y: 0, elevation: 0}, los: new Map()}]}, token);
-    assert.equal(config.tests.length, sample.points.length);
-    assert.ok(config.tests.some(test => test.point.elevation === 20));
-    assert.ok(config.tests.every(test => test._kwm3DTarget === token)); source.destroy();
+    assert.equal(config.tests.length, 6, 'same native footprint tests as 2D, not a nine-point body matrix');
+    assert.ok(config.tests.every(test => !test._kwm3DTarget));
+    const stats = {...geometry3D.stats};
+    for (let frame = 0; frame < 120; frame++) {
+      document.x += 1.37; document.y += .71;
+      token.movementAnimationPromise = Promise.resolve();
+      source.initialize({x: document.x + 100, y: document.y + 100, elevation: 10});
+      assert.equal(source.elevation, 19); assert.equal(source._mpvChildren.length, 4);
+      assert.ok(source._mpvChildren.every(child => child.elevation === 19));
+    }
+    assert.deepEqual(geometry3D.stats, stats, 'zero additional body rays, spatial queries or pair preparation across 120 movement frames');
+    source.destroy();
   } finally {geometry3D.clear(); if (oldGame === undefined) delete globalThis.game; else globalThis.game = oldGame; if (oldCanvas === undefined) delete globalThis.canvas; else globalThis.canvas = oldCanvas;}
 });
 

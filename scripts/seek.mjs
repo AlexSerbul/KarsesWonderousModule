@@ -110,7 +110,6 @@ const visualSignature = seeker => [seeker.parent?.id, ...[seeker.object?.vision,
 /** Event-time scene-wide polygons remove token detection/range gates, retaining native wall/window geometry. */
 export function prepareVisualSeek(seeker) {
   seeker = doc(seeker);
-  if (threeDEnabled()) {geometry3D.prepareGeometry(seeker); return [];}
   const profile = beginProfile("seek-visual-geometry", {observer: seeker.id});
   const source = seeker.object?.vision, sources = [source, ...(source?._mpvChildren ?? [])].filter(Boolean);
   const backend = globalThis.CONFIG?.Canvas?.polygonBackends?.sight;
@@ -140,11 +139,11 @@ export function prepareVisualSeek(seeker) {
   return polygons;
 }
 /** Visual Seek reads the event-time geometry; never consult native target detectors or hearing distance. */
-export function visualSeekReach(seeker, target) {
+export function visualSeekReach(seeker, target, {body3D = false} = {}) {
   if (has(seeker.actor, "blinded") || (seeker.actor?.perception?.hasVision ?? seeker.actor?.system?.perception?.vision) === false) return false;
   const level = token => token.level?.id ?? token.level ?? null;
   if (level(seeker) !== level(target)) return false;
-  if (threeDEnabled()) return geometry3D.visible(seeker, target);
+  if (body3D && threeDEnabled()) return geometry3D.visible(seeker, target);
   const cached = seekVisualAreas.get(seeker);
   const cachedHit = cached?.signature === visualSignature(seeker); cacheSample("visual-polygons", cachedHit);
   const polygons = cachedHit ? cached.polygons : prepareVisualSeek(seeker);
@@ -156,9 +155,9 @@ export function visionObserves(seeker, target) {
     && !has(target.actor, "concealed") && !has(seeker.actor, "dazzled");
 }
 /** Seek geometry is independent of native target-condition/detection-mode vetoes. */
-export function seekReach(seeker, target, {nativeHearing = false} = {}) {
+export function seekReach(seeker, target, {nativeHearing = false, body3D = false} = {}) {
   seeker = doc(seeker); target = doc(target);
-  const sight = visualSeekReach(seeker, target);
+  const sight = visualSeekReach(seeker, target, {body3D});
   const invisible = has(target.actor, "invisible") || hasDisappearance(target.actor);
   const concealed = has(target.actor, "concealed") || has(seeker.actor, "dazzled");
   const seesInvisible = invisible && seesInvisibleSense(seeker, target);
@@ -216,7 +215,7 @@ export async function prepareSeekRoll(context) {
   const sensoryTargets = Array.from(seeker.parent.tokens).filter(target => target.id !== seeker.id && target.actor
     && inSeekArea(target, area) !== false && !visionObserves(seeker, target));
   if (sensoryTargets.length) await prepareScentObserver(seeker, sensoryTargets, {includeHearing: true});
-  for (const target of seeker.parent.tokens) if (target.id !== seeker.id && target.actor && inSeekArea(target, area) !== false) reach[target.id] = seekReach(seeker, target);
+  for (const target of seeker.parent.tokens) if (target.id !== seeker.id && target.actor && inSeekArea(target, area) !== false) reach[target.id] = seekReach(seeker, target, {body3D: true});
   return {...context, kwmSeekArea: area, kwmSeekReach: reach, kwmSeekSubject: seeker.uuid, kwmDetectionAction: action,
     rollMode: "blindroll", messageMode: "blind"};
 }

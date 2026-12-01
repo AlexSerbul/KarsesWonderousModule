@@ -2,6 +2,7 @@ import {installRealTime} from "./real-time.mjs";
 import {installInvisibleAppearance} from "./invisible-appearance.mjs";
 import {installDebugger} from "./detection-debug.mjs";
 import {geometry3D, threeDEnabled, installGeometry3D} from "./vision-3d.mjs";
+import {dimensions3D} from "./geometry-3d.mjs";
 import {installGeometryControls} from "./geometry-controls.mjs";
 import {installReviewTools} from "./review-tools.mjs";
 import {installExplorationCompatibility} from "./exploration-compatibility.mjs";
@@ -127,11 +128,10 @@ export function install({Base, enabled, backend, clone, report, generation = 14,
     // No field initializers: core constructors may call virtual methods.
     initialize(data = {}, options = {}) {
       if (threeDEnabled() && this.object?.document && !this.object.isPreview) {
-        const sample = geometry3D.prepareGeometry(this.object);
-        data = {...data, elevation: sample.origins[0].elevation};
+        const dim = dimensions3D(this.object, canvas.dimensions?.distancePixels ?? canvas.grid.size / canvas.grid.distance, canvas.grid.size);
+        data = {...data, elevation: dim.bottom + dim.height * dim.eyePercent / 100};
       }
       const result = super.initialize(data, options);
-      if (threeDEnabled() && this.object?.document && !this.object.isPreview) geometry3D.alignSource(this.object, this);
       this.syncCorners();
       return result;
     }
@@ -170,9 +170,7 @@ export function install({Base, enabled, backend, clone, report, generation = 14,
         const windowPolicy = !!singleWindowCone();
         if (this._mpvWindowPolicy !== windowPolicy) {this.clearCorners(); this._mpvWindowPolicy = windowPolicy;}
         const physical = globalThis.CONFIG?.Canvas?.polygonBackends?.move;
-        const points = threeDEnabled()
-          ? geometry3D.cachedSafeOrigins(token).filter(p => p.corner !== "center")
-          : corners(this, token).filter(p => safeOrigin(this, p, backend(), generation)
+        const points = corners(this, token).filter(p => safeOrigin(this, p, backend(), generation)
             && (!physical?.testCollision || safeOrigin(this, p, physical, generation, "move")));
         while (this._mpvChildren.length > points.length) {
           const child = this._mpvChildren.pop();
@@ -217,17 +215,6 @@ function visibilityTestData(template) {
 /** Preserve native height/level samples and add the target's full inset footprint. */
 export function targetVisionTests(config, target) {
   if (!config.tests?.length || expandedVisibilityConfigs.has(config)) return config;
-  if (threeDEnabled()) {
-    const sample = geometry3D.peekGeometry(target), template = config.tests[0], data = visibilityTestData(template);
-    const tests = (sample?.points ?? []).map(point => {
-      const test = {...data, _kwm3DTarget: target, point: {...template.point, x: point.x, y: point.y,
-        elevation: point.elevation, z: point.elevation * (globalThis.canvas?.dimensions?.distancePixels ?? 1)}, los: new Map()};
-      for (const [name, value] of Object.entries(data)) if (value instanceof Map) test[name] = new Map();
-      return test;
-    });
-    if ("_levels" in config.tests) tests._levels = config.tests._levels;
-    const expanded = {...config, tests}; expandedVisibilityConfigs.add(expanded); return expanded;
-  }
   const center = target.center;
   const footprint = [center, ...corners({x: center.x, y: center.y}, target)];
   const tests = [...config.tests];
@@ -434,10 +421,6 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   proto.initializeVisionSource = function (...args) {
     const result = original.apply(this, args);
     if (this.vision instanceof MultiPoint) this.vision.syncCorners();
-    if (threeDEnabled() && canvas.ready && canvas.scene) {
-      const tokens = Array.from(canvas.scene.tokens).filter(t => t.actor?.isOfType?.("creature") && t.object && !t.object.isPreview);
-      geometry3D.prepareChanged(tokens, this);
-    }
     return result;
   };
   installCornerOcclusion({enabled: () => game.settings.get(ID, key),

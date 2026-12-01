@@ -1,3 +1,11 @@
+# 1.3.2 — 2026-12-02
+
+- Restore the native five-point rendering pipeline in both modes. 3D mode only raises the five native origins to configured eye height; keep the existing corner safety, native lighting/status filters, fog and animation behavior.
+- Remove the body-cache override of native detection LOS and nine-point body replacement of native visibility tests. Stop automatic full-body observer-target preparation on source initialization and movement; this supersedes the laggy 1.3.1 implementation.
+- Keep full-height weighted body sampling for attack cover and explicitly requested Seek/Search. Routine detection-state reads use native eye-height sight rather than invoking the body solver.
+- Refresh native eye-height sources when dimension overrides change; ordinary token movement does not schedule body work.
+- 400 tests pass. Native rendering regression covers 120 movement frames with zero additional body-sampler rays/queries/pair preparation and all four corners retained. Browser/GPU acceptance remains pending.
+
 # 1.3.1 — 2026-12-01
 
 - Match 3D ray origins to Foundry's integer-rounded source positions and actual native wall-offset center; prevent normal visual detection falling back to Hidden outlines because cache keys differ.

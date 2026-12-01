@@ -35,7 +35,7 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
       const prior = previousReport?.scene === seeker.parent.id ? previousReport.rows?.find(row => row.observer === target.id) : null;
       const previous = recheck && prior ? prior.previous : creature ? stateOf(target, seeker) : "undetected";
       // A dialog may have stayed open across movement or a door change: use the prepared current cache.
-      const reach = seekReach(seeker, target);
+      const reach = seekReach(seeker, target, {body3D: true});
       if (reach.reachable === false) continue;
       const issues = membership === null ? ["Search-area membership unavailable"] : [];
       if (reach.review || reach.reachable === null) issues.push(...reach.reasons);

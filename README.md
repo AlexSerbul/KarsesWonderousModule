@@ -1,10 +1,18 @@
-# Karses Wonderful Module 1.3.1
+# Karses Wonderful Module 1.3.2
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.3.1](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.3.1)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.3.1/multi-point-token-vision-1.3.1.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.3.2](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.3.2)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.3.2/multi-point-token-vision-1.3.2.zip) · [Changelog](CHANGELOG.md)
 
-## Hotfix 1.3.1 — normal rendering and animated 3D sight
+## Hotfix 1.3.2 — native five-point vision at eye level
+
+Restores the working native five-point rendering/detection pipeline. With 3D selected, the center and four wall-safe inset corner sources are simply raised to the configured eye height. No nine-point body cache gates token rendering, no scene-wide pair preparation runs during source initialization, and token movement does not run the body sampler. Native vision, lighting, condition filters, fog and animation remain in control.
+
+Full-height nine-point-per-column geometry remains for attack cover and explicit Seek/Search checks. This is intentionally a simpler rendered view: native source/Wall Height sight is not the exhaustive full-body ray solver, and native roofs/level limitations remain. 2D remains available and unchanged.
+
+**400 tests pass**, including 120 movement frames with all five sources retained and zero additional body-sampler work, and native detection methods left untouched. Reload every client after updating. Live Foundry/GPU verification remains pending.
+
+## Previous hotfix 1.3.1 — superseded movement implementation
 
 Fixed fractional/off-grid source positions and native center wall offsets failing to match the 3D cache, which could leave normally visible tokens rendered with the native Hidden outline. Five corner/center sources now remain active during movement. 3D stays in use throughout movement: native animation/source events update only affected pairs, batched wall queries replace per-ray queries, and unchanged pairs reuse their cache. No automatic switch to 2D and no cover calculation during movement. 2D remains selectable and remains the default.
 

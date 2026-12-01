@@ -1,6 +1,6 @@
-# Optional 3D geometry — 1.3.1
+# Optional eye-height vision and 3D cover — 1.3.2
 
-Available in the 1.3.1 release through the existing stable manifest. 2D remains the default. Keep a test-world backup and reload every client after switching builds/modes. Start live acceptance in a test scene before enabling 3D in an active session.
+Available in the 1.3.2 release through the existing stable manifest. 2D remains the default. Keep a test-world backup and reload every client after switching builds/modes. Start live acceptance in a test scene before enabling 3D in an active session.
 
 ## Settings and dimensions
 
@@ -19,7 +19,7 @@ GM Token Configuration and Prototype Token Configuration expose width, length, h
 
 A larger Gargantuan native footprint expands the default horizontal dimensions; GM overrides can increase any dimension, including height. Feet are PF2e scene units; other measurement units are not converted. Footprints are axis-aligned and ignore artwork rotation/texture scaling. Native Token document geometry determines positions. Foundry v14 updates those values along the animated path, so vision follows its animation positions; the module does not independently interpolate the artwork. Source coordinates use Foundry’s integer rounding and actual native center wall offset.
 
-Five vision origins are the horizontal center and four slightly inset corners at base token elevation + 90% of height (or the chosen eye percentage). Origins on/across a blocking wall are rejected using bidirectional sight and physical checks at eye elevation. Native center-source terrain rendering remains native; corner sources are native sources at the configured eye elevation.
+Rendered vision uses the proven native five-point pipeline: token center and four slightly inset token-footprint corners at base elevation + 90% of creature height (or the chosen eye percentage). The existing native bidirectional sight/physical safety checks reject corners on/across walls. Native source polygons, lighting, detection modes, condition filters, fog and animation remain responsible for rendering. There is no full-body cache gate or body sampler in ordinary rendering/movement. Width/length overrides define the body used for 3D calculations; native rendered corner positions retain the token footprint.
 
 The target body is split along square grid boundaries into occupied horizontal columns, clipping partial/off-grid edge columns. Each column spans the full body height and contributes **eight corners plus its center**. There are no extra stacked vertical cubes. Adjacent columns share vertices. Those vertices are deduplicated, and their weights are summed: a 2×2-column body has 36 logical samples represented by 22 unique points. A vertex shared by four columns retains weight four. This is mathematically equivalent to testing the original 36 samples separately.
 
@@ -31,7 +31,7 @@ Wall Height's current wall-height bottom/top flags and legacy wallHeightBottom/w
 
 Foundry v14 native surface collision is also checked, retaining region floors/ceilings. Changes to walls, doors, regions, scene environment, geometry and relevant lighting invalidate the necessary collision context. Cross-native-level token sight is denied and attack cover reports unavailable; this build does not guess about different native Level surfaces. Same-level tokens can have different elevations.
 
-Native visual detection still decides range, lighting, angle, conditions and filters. The module supplies prepared 3D LOS for the nine-point body tests. Hidden-location tests use the same cached geometry and the existing native outline. Scent, fog, terrain and roofs do not gain a custom renderer. Seek/Search use 3D geometric sight with early termination and then retain their existing special-sense/Stealth logic.
+Native visual detection is left untouched and decides LOS, range, lighting, angle, conditions and filters. Native Hidden outlines remain only where the established detection/Stealth pipeline calls for them; a missing body cache cannot force normal tokens into outlines. Scent, fog, terrain and roofs do not gain a custom renderer. Explicit Seek/Search use 3D body sight with early termination, then retain their existing special-sense/Stealth logic. Routine detection reads use native eye-height polygons.
 
 This is a wall-volume/token-sampling system, not a general 3D mesh engine. Roof tiles remain controlled by their native occlusion mode. Terrain/fog are still native horizontal vision-source projections; finite-height body sampling does not turn them into volumetric terrain rendering. Arbitrary 3D models and third-party tile solids are not inferred. v13 floor/ceiling solids supplied only by third-party Levels geometry are not added to the new ray engine. Wall Height/Levels/roof integration requires live acceptance testing on the supported builds.
 
@@ -52,7 +52,7 @@ This convention preserves the previous mapping at 0/1/2/3/4/5 of five points. Th
 
 3D attack cover uses the largest weighted visible fraction from one of the five safe origins; it never unions points seen from different origins. Take Cover and existing nonstacking AC behavior remain in the attack path. Blocked is still a warning rather than cancellation of the roll. The old relaxed sampling margin belongs to the existing 2D cover path. 3D uses its explicit full-height points without shifting those points to gain a better result.
 
-Full 3D percentage cover runs only when attack cover is requested. Ordinary/event vision prepares LOS booleans without assigning cover categories. Native rendering reads those booleans without geometry queries. The pre-existing Hide/Sneak cover eligibility and cover-bonus calculations intentionally retain their established 2D path; they do not run the new 3D percentage solver. This preserves that behavior but means vertically unusual hiding situations still need GM adjudication in this development build.
+Full 3D percentage cover runs only when attack cover is requested. Ordinary rendering uses native eye-height source polygons and never prepares full-body LOS matrices. The pre-existing Hide/Sneak cover eligibility and cover-bonus calculations intentionally retain their established 2D path; they do not run the new 3D percentage solver. This preserves that behavior but means vertically unusual hiding situations still need GM adjudication in this development build.
 
 ## Optimization and exactness
 
@@ -60,9 +60,9 @@ Full 3D percentage cover runs only when attack cover is requested. Ordinary/even
 - Previously visible points are prioritized, followed by central and nearby 3D samples. Priority affects work order, not weights or outcomes.
 - Cover retains a lower/upper bound on the best-origin visible percentage. It can stop when every category band intersecting that interval has the same category, including with nonmonotonic GM settings. An early stop reports the interval, with exact percentage/count left null; it never presents an unmeasured percentage as exact.
 - Optional hierarchy proves empty swept regions clear only when no native surface can intervene. It proves blocked regions only when the same normal two-way rectangular wall blocks every corner of the enclosing region. Ambiguous regions subdivide; remaining ambiguity uses individual rays. Limited/proximity/directional walls are not guessed into whole-region proofs.
-- Ordinary boolean sight stops once a visible point is found. Preparing native lighting-compatible body tests may need all point/source LOS entries so that a geometrically visible but unlit point cannot hide a different lit point. This preparation runs on native source/position events, including animation updates; detection/render queries themselves cast no rays.
+- Explicit boolean body sight stops once visibility is established. Ordinary rendered vision uses native tests instead; it does not build per-observer full-body visibility matrices.
 - Geometry persists until its token/dimensions/grid signature changes. Collision and native-inclusion caches are bounded at 20,000 entries each; adaptive pair preferences are bounded at 1,000 pairs. Unchanged rays survive movement-only updates. Wall/environment changes invalidate collision context; stale native entries fail closed until rebuilt.
-- Simultaneous document changes are coalesced. Native source/position animation events prepare current 3D safe origins and LOS for affected observer-target pairs; unchanged pairs retain their results. Corner sources stay active, and 3D does not switch to horizontal LOS during movement. Wall candidates are gathered once per safety region or body pair and reused across its rays. Detection/render queries do no new geometry queries. Unrelated Stealth flag writes/HP changes do not rebuild 3D geometry.
+- Native source/position animation updates retain the same five-point pipeline as 2D, raised to eye height when 3D is selected. There is no automatic body preparation or body raycasting during movement. Dimension override edits coalesce a native source refresh. Unrelated Stealth flag writes/HP changes do not rebuild body geometry.
 
 The existing GM debugger now collects 3d-attack-cover, 3d-vision and 3d-native-preparation profiles, including elevations, weighted/raw/unique counts, raycasts, subdivisions, classified samples, interval stops, collision cache hits/misses and timings. The overlay is a 2D projection of samples/rays; export retains elevations. Debugging remains off by default.
 
@@ -82,11 +82,11 @@ Automated tests compare duplicate/weighted sampling, 800 randomized interval/ada
 4. Test transparent, proximity and one-way windows, limited walls, exact wall contacts and sealed diagonal corners. Verify sight respects light, cones, invisibility and native Hidden filters.
 5. Exercise partial/off-grid footprints and a 2×2-column body. Debug output should show 36 logical points and 22 unique points for an aligned 2×2 body.
 6. Enable/disable hierarchy. Categories must agree; debug intervals may differ. Try customized category mappings and percentage boundaries.
-7. Move several tokens together and edit walls/doors/regions. Verify 3D vision follows the animation, normal visible tokens retain normal rendering, detection/render reads cast no rays, and movement does not create new cover rolls.
+7. Move several tokens together and edit walls/doors/regions. Verify native eye-height vision follows the animation, normal visible tokens retain normal rendering, the body-sampler counters remain unchanged, and movement creates no cover rolls.
 8. Check fog, roofs, Seek/Search, per-observer Stealth, flat checks and Mirror Image. Then switch back to 2D and reload to check fallback behavior. GM adjudicates vertically unusual Hide/Sneak eligibility until that separate path is upgraded.
 
-## 1.3.1 animated-vision benchmark
+## Historical 1.3.1 animated-vision benchmark — no longer the runtime path
 
 Run npm run benchmark:3d-motion. It compares 24 fractional-position movement steps with 2 active vision observers, 8 targets and 18 finite-height walls, using the median of three runs. Every observer-target sample visibility set must match the full-scene/per-ray-query reference. One measured run took 132 ms for the reference and 45 ms for affected-pair/batched-query preparation across all 24 steps. Spatial queries fell from 16,620 to 156; both performed 16,176 uncached rays. This is an algorithm comparison, not a measurement of the old build's browser FPS. The report is saved under ignored dist/geometry-3d-motion-benchmark.json.
 
-Current animated preparation deliberately replaces the earlier end-of-movement-only policy: staying in 3D during motion requires work when the position changes. Expensive percentage cover remains attack-only. Native source/fog rendering is retained; this is not volumetric terrain rendering.
+The 1.3.1 body-matrix preparation path was removed in 1.3.2 following live lag reports. The synthetic speedup did not establish acceptable browser performance. The current regression measures zero additional body-sampler rays, spatial queries or pair preparations across 120 movement frames; the native five-point pipeline still performs its established source-polygon and corner-safety work. This is not volumetric terrain rendering.

@@ -186,55 +186,28 @@ export class Geometry3DSystem {
 }
 export const geometry3D = new Geometry3DSystem();
 export function installGeometry3D() {
-  let scheduled = false, dirtyWalls = false, epoch = 0, requests = 0;
-  const schedule = (walls = false) => {
-    if (!threeDEnabled() || !globalThis.canvas?.ready) return;
-    requests++;
-    if (walls && !dirtyWalls) geometry3D.invalidate({walls: true});
-    dirtyWalls ||= walls;
-    if (scheduled) return; scheduled = true; const runEpoch = epoch;
-    setTimeout(async () => {
-      const request = requests;
-      try {
-        const c = canvas, scene = c.scene, tokens = Array.from(scene.tokens).filter(t => t.actor?.isOfType?.('creature') && t.object && !t.object.isPreview);
-        if (runEpoch !== epoch || !threeDEnabled() || canvas.scene !== scene) return;
-        dirtyWalls = false; geometry3D.stats.batches++;
-        geometry3D.prepareChanged(tokens);
-        c.perception.update({refreshVision: true});
-      } catch (e) {console.warn(ID + ' | 3D geometry unavailable', e);}
-      finally {if (runEpoch === epoch) {scheduled = false; if (request !== requests) schedule(dirtyWalls);}}
-    }, 0);
+  // Native five-point sources render at eye elevation. The body sampler is only
+  // used by attack cover and explicit detection actions, never by animation hooks.
+  const invalidate = () => geometry3D.clear();
+  Hooks.on('canvasTearDown', invalidate);
+  Hooks.on('canvasReady', invalidate);
+  for (const name of ['createWall', 'updateWall', 'deleteWall', 'updateScene', 'updateAmbientLight', 'createAmbientLight', 'deleteAmbientLight', 'createRegion', 'updateRegion', 'deleteRegion', 'updateLevel'])
+    Hooks.on(name, () => {if (threeDEnabled()) geometry3D.invalidate({walls: true});});
+  Hooks.on('deleteToken', token => {geometry3D.geometry.delete(key(token));});
+  const dimensionsChanged = change => !!change.flags?.[ID]?.dimensions3D
+    || Object.keys(change).some(name => name.startsWith(`flags.${ID}.dimensions3D`));
+  let refreshing = false;
+  const refreshDimensions = () => {
+    if (refreshing || !threeDEnabled() || !canvas.ready) return;
+    refreshing = true;
+    setTimeout(() => {refreshing = false; geometry3D.clear();
+      if (canvas.ready) canvas.perception.update({initializeVision: true, refreshVision: true});}, 0);
   };
-  Hooks.on('canvasTearDown', () => {epoch++; scheduled = false; geometry3D.clear();});
-  Hooks.on('canvasReady', () => schedule(true));
-  Hooks.on('initializeVisionSources', () => schedule());
-  // Foundry refreshes interpolated Token document data before this hook. Process
-  // only affected pairs, before detection consumes them; no ray work in _testLOS.
-  Hooks.on('refreshToken', (token, flags = {}) => {
-    if (!threeDEnabled() || !canvas.ready || token.isPreview || !flags.refreshPosition && !flags.refreshElevation) return;
-    const tokens = Array.from(canvas.scene.tokens).filter(t => t.actor?.isOfType?.('creature') && t.object && !t.object.isPreview);
-    if (geometry3D.prepareChanged(tokens, token)) canvas.perception.update({refreshVision: true});
-  });
-  Hooks.on('updateToken', (_token, change) => {if (['x', 'y', 'elevation', 'width', 'height', 'level', 'sight'].some(k => Object.hasOwn(change, k))
-    || change.flags?.[ID]?.dimensions3D || Object.keys(change).some(k => k.startsWith(`flags.${ID}.dimensions3D`))) schedule();});
-  Hooks.on('createToken', () => schedule());
-  Hooks.on('deleteToken', token => {geometry3D.geometry.delete(key(token)); schedule();});
-  for (const name of ['createWall', 'updateWall', 'deleteWall', 'updateScene', 'updateAmbientLight', 'createAmbientLight', 'deleteAmbientLight', 'createRegion', 'updateRegion', 'deleteRegion', 'updateLevel']) Hooks.on(name, () => schedule(true));
-  Hooks.on('updateActor', (_actor, change) => {if (change.system?.traits?.size || Object.hasOwn(change, 'system.traits.size.value') || change.flags?.[ID]?.dimensions3D) schedule();});
-  Hooks.on('updateSetting', setting => {if (setting.key === ID + '.geometryMode' || setting.key?.startsWith('wall-height.')) schedule(true);});
-  const modes = globalThis.CONFIG?.Canvas?.detectionModes ?? {};
-  for (const [id, mode] of Object.entries(modes)) {
-    if (!['basicSight', 'lightPerception', 'seeInvisibility'].includes(id) || typeof mode._testLOS !== 'function') continue;
-    const original = mode._testLOS;
-    mode._testLOS = function(source, config, target, test) {
-      const creature = target ?? test._kwm3DTarget;
-      if (!threeDEnabled() || !creature?.actor || !source.object?.actor) return original.call(this, source, config, target, test);
-      if (this.walls === false) return original.call(this, source, config, target, test);
-      const p = test.point;
-      const visible = geometry3D.nativeLOS(source, creature, {x: p.x, y: p.y, elevation: p.elevation});
-      if (!visible) return false;
-      return !this.angle || typeof this._testAngle !== 'function' || this._testAngle(source, config, target, test);
-    };
-  }
-  game.modules.get(ID).api = {...game.modules.get(ID).api, geometry3D: {update: schedule, stats: () => ({...geometry3D.stats})}};
+  Hooks.on('updateToken', (_token, change) => {if (dimensionsChanged(change)) refreshDimensions();});
+  Hooks.on('updateActor', (_actor, change) => {if (dimensionsChanged(change) || change.system?.traits?.size || Object.hasOwn(change, 'system.traits.size.value')) refreshDimensions();});
+  Hooks.on('updateSetting', setting => {if (setting.key === ID + '.geometryMode' || setting.key?.startsWith('wall-height.')) invalidate();});
+  game.modules.get(ID).api = {...game.modules.get(ID).api, geometry3D: {
+    update: () => {invalidate(); if (canvas.ready) canvas.perception.update({initializeVision: true, refreshVision: true});},
+    stats: () => ({...geometry3D.stats})
+  }};
 }
