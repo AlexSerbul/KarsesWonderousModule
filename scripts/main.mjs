@@ -1,3 +1,4 @@
+import {installRealTime} from "./real-time.mjs";
 import {installInvisibleAppearance} from "./invisible-appearance.mjs";
 import {installDebugger} from "./detection-debug.mjs";
 import {installReviewTools} from "./review-tools.mjs";
@@ -323,6 +324,7 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
   };
 }
 
+if (typeof Hooks !== "undefined") Hooks.once("init", installRealTime);
 if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   registerWorldSettings(game.settings, game.user.isGM, refreshWorldVision, refreshStealth);
   installSettingsCategories();

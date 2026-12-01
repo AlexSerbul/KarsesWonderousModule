@@ -194,3 +194,13 @@ test('Seek preserves the single-window threshold policy instead of rebuilding ex
   assert.equal(seekReach(seeker, target).ceiling, 'observed');
   assert.deepEqual(calls, [true, true]);
 });
+
+test('PF2e Seek keeps its degree transitions even with vision, and respects sensory limits', () => {
+  for (const previous of ['hidden', 'undetected', 'unnoticed']) for (const [total, degree] of [[5, 0], [15, 1], [25, 2], [35, 3]]) {
+    const result = resolveSeek({previous, current: previous, total, dc: 20, natural: 12, ceiling: 'observed'});
+    const expected = degree < 2 ? previous : degree === 3 || previous === 'hidden' ? 'observed' : 'hidden';
+    assert.equal(result.state, expected, `${previous}/${degree}`);
+    const imprecise = resolveSeek({previous, current: previous, total, dc: 20, natural: 12, ceiling: 'hidden'});
+    assert.equal(imprecise.state, degree < 2 ? previous : 'hidden');
+  }
+});

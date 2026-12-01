@@ -2,7 +2,7 @@ import {beginProfile, finishProfile} from "./detection-debug.mjs";
 import {calculateRecord, calculatedState, overrideState, overrideRecord, clearOverrideRecord, correctRecord, obsoleteStealth} from "./detection-records.mjs";
 import {applyTakeCover, takeCoverEffects, isNativeCover, coverSelection} from "./take-cover.mjs";
 import {prepareScentObserver, scentDetection, scentRules} from "./scent.mjs";
-import {prepareVisualSeek, visionObserves, prepareSeekRoll, seekAction, seekReach} from "./seek.mjs";
+import {prepareVisualSeek, visualSeekReach, visionObserves, prepareSeekRoll, seekAction, seekReach} from "./seek.mjs";
 import {installDetectionTools} from "./detection-tools.mjs";
 import {auditSenses, preparedSenses, formatSense, senseDistance, hasDisappearance, blindedPenaltyRelief, seesInvisibleSense} from "./stealth-senses.mjs";
 import {installInvisibility, endHostileInvisibility} from "./invisibility.mjs";
@@ -116,9 +116,18 @@ export function detectionState(subject, observer) {
   subject = documentOf(subject); observer = documentOf(observer);
   const entry = stateData(subject).observers?.[observer?.id];
   const override = overrideState(entry); if (override) return override;
+  // Spell-only invisibility is not a successful Hide/Sneak. A stale sensory
+  // record must not veto native See Invisibility's filter or attack options.
+  if (canSeeInvisibleRecord(entry) && !["hidden", "undetected", "unnoticed"].some(slug => hasExternalCondition(subject.actor, slug))
+    && (has(subject.actor, "invisible") || hasDisappearance(subject.actor))
+    && seesInvisible(observer, subject) && visualSeekReach(observer, subject)) return "concealed";
   const ignoreVisibility = entry?.manualVisibility && entry.visibilityKey === visibilityKey(subject, observer);
   const state = effectiveState(baseDetectionState(subject, observer), subject, observer, {ignoreVisibility});
   return scentDetection(subject, observer, state, entry, stateData(subject).active === true);
+}
+
+export function canSeeInvisibleRecord(entry) {
+  return !overrideState(entry) && !entry?.correction?.active && !entry?.stealth?.valid;
 }
 
 export function naturalResult(roll) {
