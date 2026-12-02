@@ -14,6 +14,7 @@ export const SETTINGS_CATEGORIES = Object.freeze([
   {label: "Stealth & Detection", keys: ["stealthEnabled", "stealthUpdateOnMovement", "detectionDebugEnabled", "stealthApplyResults", "stealthCoverBonuses", "stealthBlockedCover", "stealthSenseReview", "stealthSensePrecautions", "stealthSenseEnvironment", "stealthOffGuard", "stealthNativeConditions", "stealthEffect"]},
   {label: "Seek & Search", keys: ["seekEnabled", "seekMode", "seekBurstRadius", "searchEnabled", "searchRadius"]},
   {label: "Scent", keys: ["scentOnMovement", "scentDoorMode", "scentDoorPenalty", "scentIgnoreAdjacentDoors"]},
+  {label: "Door interactions", keys: ["doorsEnabled", "doorClick"]},
   {label: "Spells & Flat Checks", keys: ["mirrorImageEnabled", "flatCheckEnabled"]}
 ]);
 /** Rearrange only this module's native form rows; values, field names and save handlers stay native. */
@@ -64,6 +65,9 @@ export async function migrateCoverPercentages(settings) {
 export function registerWorldSettings(settings, isGM, onVisionChange, onStealthChange = () => {}) {
   const register = (key, data) => settings.register(MODULE_ID, key,
     {scope: "world", config: !!isGM, restricted: true, ...data});
+  register("doorsEnabled", {name: "Extended door interactions", hint: "Modifier-click a nearby door to peek, pick, force, use a key, or disable a discovered trap. Seek/Search handles hearing and discoveries. An active GM on this scene resolves private checks.", type: Boolean, default: true});
+  register("doorClick", {name: "Door interaction click", hint: "Use the chosen modifier and mouse button on the native door control.", type: String,
+    choices: {'alt+left':'Alt + left click', 'ctrl+left':'Ctrl + left click', 'shift+left':'Shift + left click', 'alt+shift+left':'Alt + Shift + left click', 'ctrl+shift+left':'Ctrl + Shift + left click', 'alt+right':'Alt + right click', 'ctrl+right':'Ctrl + right click'}, default: 'alt+left'});
   register("geometryMode", {name: "Vision and cover geometry", hint: "2D is the default. Optional 3D uses creature dimensions, token elevation and Wall Height boundaries. Reload clients after switching.",
     type: String, choices: {"2d": "2D (existing)", "3d": "3D"}, default: "2d", onChange: onVisionChange});
   register("geometry3DHierarchy", {name: "3D hierarchical occlusion", hint: "Classify provably clear or blocked sample regions together; subdivide ambiguous regions. Results match exhaustive weighted sampling. No effect in 2D.", type: Boolean, default: false});

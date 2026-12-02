@@ -8,7 +8,7 @@ for (const isGM of [true, false]) {
   test(`${isGM ? "GM" : "player"}: every setting is world-scoped, restricted, and only shown to a GM`, () => {
     const entries = [];
     registerWorldSettings({register: (id, key, config) => entries.push({id, key, config})}, isGM, () => {});
-    assert.equal(entries.length, 45);
+    assert.equal(entries.length, 47);
     for (const entry of entries) {
       assert.equal(entry.id, "multi-point-token-vision");
       assert.equal(entry.config.scope, "world"); assert.equal(entry.config.restricted, true);
@@ -40,7 +40,7 @@ test("settings categories cover every registered key exactly once without changi
   registerWorldSettings({register: (_id, key) => keys.push(key)}, true, () => {});
   const grouped = SETTINGS_CATEGORIES.flatMap(category => category.keys);
   assert.equal(new Set(grouped).size, grouped.length); assert.deepEqual([...grouped].sort(), keys.sort());
-  assert.deepEqual(SETTINGS_CATEGORIES.map(category => category.label), ["Vision", "Cover", "Stealth & Detection", "Seek & Search", "Scent", "Spells & Flat Checks"]);
+  assert.deepEqual(SETTINGS_CATEGORIES.map(category => category.label), ["Vision", "Cover", "Stealth & Detection", "Seek & Search", "Scent", "Door interactions", "Spells & Flat Checks"]);
 });
 test("settings grouping moves native rows once and preserves all form values and other modules' rows", () => {
   class Element {
@@ -63,8 +63,8 @@ test("settings grouping moves native rows once and preserves all form values and
   globalThis.document = {createElement: () => new Element()};
   try {
     groupSettingsRows(root); groupSettingsRows(root);
-    assert.equal(parent.children.length, 7); assert.equal(parent.children[0], other);
-    assert.equal(parent.children.slice(1).flatMap(section => section.children.slice(1)).length, 45);
+    assert.equal(parent.children.length, 8); assert.equal(parent.children[0], other);
+    assert.equal(parent.children.slice(1).flatMap(section => section.children.slice(1)).length, 47);
     for (const [key, row] of rows) assert.equal(row.value, key + "-saved");
   } finally {globalThis.document = oldDocument;}
 });

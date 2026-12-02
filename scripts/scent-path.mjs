@@ -37,7 +37,7 @@ export function wallRecord(wall) {
   const override = doc.getFlag?.("multi-point-token-vision", "scentBlock") ?? doc.flags?.["multi-point-token-vision"]?.scentBlock;
   if (override === "allow") return null;
   const door = Number(doc.door) > 0;
-  if (override !== "block" && (door ? Number(doc.ds) === 2 : Number(doc.move ?? 1) === 0)) return null;
+  if (override !== "block" && (door ? Number(doc.ds) === 1 : Number(doc.move ?? 1) === 0)) return null;
   return {id: doc.id ?? c.join(","), a: {x: c[0], y: c[1]}, b: {x: c[2], y: c[3]}, door: door && override !== "block"};
 }
 export class ScentGraph {

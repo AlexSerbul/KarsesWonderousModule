@@ -1,10 +1,22 @@
-# Karses Wonderful Module 1.3.5
+# Karses Wonderful Module 1.4.0
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.3.5](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.3.5)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.3.5/multi-point-token-vision-1.3.5.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.4.0](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.4.0)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.4.0/multi-point-token-vision-1.4.0.zip) · [Changelog](CHANGELOG.md)
 
-## Hotfix 1.3.5 — browser-safe Real Time startup
+## 1.4.0 — doors, keys and traps
+
+**Alt + left-click** a nearby native door control with one owned creature selected. Configure individual or selected doors for peeking, locks, keys, secret-door DCs and traps. Generate editable keys or assign existing items; inventory copies work without consuming keys. Native PF2e actions resolve picking, forcing and disabling a discovered trap.
+
+Seek/Search already handles hearing, secret doors and trap discovery; redundant Listen and Inspect buttons were removed. Drop a hazard into wall configuration for quick trap setup. Discovered traps get a party-visible warning beside the native door icon. Opening an undiscovered trapped door pauses and sends the GM a short private alert with a clickable hazard link.
+
+Peeking grants only the requesting client a temporary native 60-degree doorway view, with cached LOS and mouse updates capped at 20 Hz. Secret DCs/progress stay in a private journal. Ordinary door clicks remain native. An active GM must view the same scene.
+
+**434 automated tests and ten real-browser configuration checks pass.** Live Foundry multiplayer/GPU acceptance remains pending. Hazard-specific prose requirements, damage/reactions, toolkit repairs and later reroll reconciliation remain GM-handled. [Door configuration and limits](DOORS.md).
+
+Also fixes scent/hearing confusing native Open and Locked door values; soundproof doors affect hearing only. Feature boundaries and shared-service checks are recorded for future module extraction.
+
+## Previous hotfix 1.3.5 — browser-safe Real Time startup
 
 Restore the direct browser timer calls used by the supplied working time macro. The clock adapter had rebound Window.setInterval/clearInterval to a clock object, causing Illegal invocation in browsers. A failed timer installation also now resets the running state instead of leaving a phantom clock. Reload every client after updating.
 

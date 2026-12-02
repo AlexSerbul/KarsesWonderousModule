@@ -55,7 +55,7 @@ test("See the Unseen upgrades stale invisible sensory records only with visual r
 function fixture({acuity = "imprecise", range = 30, visualLOS = false, nativeSight = null, movement = false, walls = []} = {}) {
   const hooks = new Map(), settings = {scentOnMovement: movement, scentDoorMode: "block", scentDoorPenalty: 10,
     scentIgnoreAdjacentDoors: false, stealthEnabled: true, stealthSenseReview: true, stealthSenseEnvironment: "review"};
-  const scene = {id: "scene", grid: {size: 100}, tokens: []};
+  const scene = {id: "scene", grid: {size: 100}, tokens: [], walls};
   const actor = id => ({uuid: `Actor.${id}`, id, documentName: "Actor", itemTypes: {effect: [], feat: [], condition: []},
     statuses: new Set(), system: {traits: {value: []}}, perception: {senses: new Map(), hasVision: true},
     hasCondition(slug) {return this.statuses.has(slug);}});
@@ -132,7 +132,7 @@ test("wall/door updates invalidate connections and areas; unrelated wall changes
   const door = {id: "door", parent: f.scene, c: [500, 0, 500, 1200], move: 1, door: 1, ds: 0}; f.walls.push(door);
   await f.dispatch("createWall", door); assert.equal(f.system.stats.builds, builds + 1);
   assert.equal(lookupScent(f.observer, f.target).reachable, false);
-  door.ds = 2; await f.dispatch("updateWall", door, {ds: 2});
+  door.ds = 1; await f.dispatch("updateWall", door, {ds: 1});
   assert.equal(lookupScent(f.observer, f.target).reachable, true);
   const next = f.system.stats.builds; await f.dispatch("updateWall", door, {light: 0}); assert.equal(f.system.stats.builds, next);
 });
@@ -247,7 +247,7 @@ test("Seek hearing uses a cached 30-foot physical path, door policies and no nat
   f.settings.scentDoorMode = "penalty"; f.settings.scentDoorPenalty = 10; await prepare();
   assert.equal(lookupHearing(f.observer, f.target).reachable, true);
   f.settings.scentDoorPenalty = 30; await prepare(); assert.equal(lookupHearing(f.observer, f.target).reachable, false);
-  wall.ds = 2; await f.dispatch("updateWall", wall, {ds: 2}); await prepare();
+  wall.ds = 1; await f.dispatch("updateWall", wall, {ds: 1}); await prepare();
   assert.equal(lookupHearing(f.observer, f.target).reachable, true);
   f.observer.actor.statuses.add("deafened"); await prepare(); assert.equal(lookupHearing(f.observer, f.target), null);
   assert.equal(seekReach(f.observer, f.target).reachable, false);
@@ -270,6 +270,25 @@ test("hearing and scent reuse identical cached physical grid connections", async
   await prepareScentObserver(f.observer, [f.target], {includeHearing: true});
   assert.equal(f.queries(), warmed);
   assert.equal(lookupHearing(f.observer, f.target).reachable, true);
+});
+
+test('soundproof doors block only hearing even with zero door penalties and scent allow override',async()=>{
+  const door={id:'door',c:[500,0,500,1200],move:1,door:1,ds:0,flags:{[ID]:{scentBlock:'allow',doorPublic:{soundproof:true}}}};
+  const f=fixture({walls:[door]});door.parent=f.scene;f.settings.scentDoorMode='penalty';f.settings.scentDoorPenalty=0;
+  await prepareScentObserver(f.observer,[f.target],{includeHearing:true});
+  assert.equal(lookupScent(f.observer,f.target).reachable,true);
+  assert.equal(lookupHearing(f.observer,f.target).reachable,false);
+  door.ds=1;await f.dispatch('updateWall',door,{ds:1});
+  await prepareScentObserver(f.observer,[f.target],{includeHearing:true});
+  assert.equal(lookupHearing(f.observer,f.target).reachable,true,'an open soundproof door is an opening');
+});
+
+test('Seek hearing honors deafness and silence without suppressing scent',async()=>{
+  const f=fixture();f.target.actor.itemTypes.effect.push({slug:'spell-effect-silence'});
+  await prepareScentObserver(f.observer,[f.target],{includeHearing:true});
+  assert.equal(lookupHearing(f.observer,f.target).reachable,false);assert.equal(lookupScent(f.observer,f.target).reachable,true);
+  f.target.actor.itemTypes.effect=[];f.observer.actor.perception.hasHearing=false;
+  await prepareScentObserver(f.observer,[f.target],{includeHearing:true});assert.equal(lookupHearing(f.observer,f.target),null);
 });
 
 test("Seek prepares no hearing/scent area when every target is visually Observed", async () => {

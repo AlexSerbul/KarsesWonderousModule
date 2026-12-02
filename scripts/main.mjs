@@ -1,4 +1,6 @@
 import {installRealTime} from "./real-time.mjs";
+import {installDoors} from "./doors/index.mjs";
+import {wrapDoorRoll} from "./doors/platform.mjs";
 import {installInvisibleAppearance} from "./invisible-appearance.mjs";
 import {installDebugger} from "./detection-debug.mjs";
 import {geometry3D, threeDEnabled, installGeometry3D} from "./vision-3d.mjs";
@@ -369,10 +371,10 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   if (typeof game.pf2e?.Check?.roll === "function") {
     if (globalThis.libWrapper?.register) {
       globalThis.libWrapper.register(ID, "game.pf2e.Check.roll", function (wrapped, ...args) {
-        return wrapStealthRoll(preRollCover({...rollOptions, original: wrapMirrorRoll(wrapped)})).apply(this, args);
+        return wrapDoorRoll(wrapStealthRoll(preRollCover({...rollOptions, original: wrapMirrorRoll(wrapped)}))).apply(this, args);
       }, "WRAPPER");
     } else {
-      game.pf2e.Check.roll = wrapStealthRoll(preRollCover({...rollOptions, original: wrapMirrorRoll(game.pf2e.Check.roll)}));
+      game.pf2e.Check.roll = wrapDoorRoll(wrapStealthRoll(preRollCover({...rollOptions, original: wrapMirrorRoll(game.pf2e.Check.roll)})));
     }
   } else {
     Hooks.once("ready", () => ui.notifications.warn("Karses Wonderful Module: PF2e attack-roll integration unavailable; cover remains report-only."));
@@ -392,6 +394,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   installGeometryControls();
   Hooks.once("ready", async () => {if (game.user.isGM && game.users.activeGM?.id === game.user.id) await migrateCoverPercentages(game.settings);});
   installReviewTools();
+  installDoors();
   installExplorationCompatibility();
   installTakeCover();
   installMirrorImage();

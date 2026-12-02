@@ -380,6 +380,7 @@ function sceneObserverState(subject, observer, previous, computed, calculateCove
 async function processStealth(message, calculateCover, {subject: selected, recheck = false, sceneRecheck = false} = {}) {
   const context = message.flags?.pf2e?.context;
   const action = stealthAction(recheck ? {...context, isReroll: false} : context);
+  if (context?.kwmDoorInteraction) return;
   if (!action || !recheck && message.getFlag(ID, "stealthProcessed") || !get("stealthEnabled")) return;
   const origin = context.origin?.token ? fromUuidSync(context.origin.token) : null;
   const scene = selected?.parent ?? origin?.parent ?? game.scenes.get(message.speaker?.scene);
@@ -561,6 +562,7 @@ async function updateDetection(subject, calculateCover) {
 /** Isolated wrapper: no temporary global actor conditions or roll-state mutation. */
 export function wrapStealthRoll(original) {
   return async function (check, context = {}, ...args) {
+    if (context.kwmDoorInteraction) return original.call(this, check, context, ...args);
     if (!get("stealthEnabled")) return original.call(this, check, context, ...args);
     const detection = seekAction(context);
     if (detection && get("seekEnabled") !== false) {

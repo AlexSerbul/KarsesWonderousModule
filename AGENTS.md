@@ -10,6 +10,7 @@
 - Do not claim live Foundry/PF2e verification based on stub tests. Document what was actually tested.
 - Preserve the native center source, native detection, and native fog pipeline. Reject unchecked corner origins.
 - Never commit credentials, Foundry proprietary files, world data, or generated ZIP archives.
+- Before adding an action or helper, check whether native PF2e or an existing module service already provides it. Extend the shared service instead of creating a parallel detection, propagation, roll or state pipeline. Point out redundant requested controls and recommend a simpler design. Keep feature areas behind small adapters for eventual extraction into separate modules.
 - The user requested version control going forward: make a local commit for completed module changes after checks pass, and report it. Preserve unrelated work and do not rewrite existing history. Do not push, publish releases, or change repository visibility without user authorization.
 
 - Before changing detection outcomes, read the current PF2e action/condition text and relevant Paizo errata. Use RULES.md as the checked baseline; preserve explicitly requested table/geometry options and label them as such. Never promote a normal Seek success from Undetected directly to Observed merely because vision was used.

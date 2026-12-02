@@ -1,0 +1,60 @@
+import {actionsFor, adjacent, possessesKey, lockOutcome, forceOutcome, disableOutcome, DOOR} from './rules.mjs';
+
+export const doorStamp = wall => JSON.stringify([wall.uuid, wall.door, wall.ds, wall.c, wall._stats?.modifiedTime]);
+/** Authority-side policy, injectable for tests and future module separation. */
+export class DoorService {
+  constructor(adapters) {Object.assign(this, adapters);}
+  async resolve(request, user) {
+    if (!user?.active) throw Error('User is not connected');
+    const wall = await this.document(request.wall), token = await this.document(request.token);
+    if (wall?.documentName !== 'Wall' || token?.documentName !== 'Token' || !wall.door
+      || wall.parent?.id !== token.parent?.id || wall.parent?.id !== this.scene().id) throw Error('Door and token must be on the viewed scene');
+    if (!token.actor?.isOfType?.('creature') || !user.isGM && !token.actor.testUserPermission(user, 'OWNER')) throw Error('You must own the interacting creature');
+    if (!user.isGM && wall.door === DOOR.SECRET) throw Error('Door unavailable');
+    if (!user.isGM && (!user.can('WALL_DOORS') || this.paused())) throw Error('Door interaction is not permitted');
+    if (!adjacent(wall, token, this.scale()) || !await this.approach(wall, token)) throw Error('Move next to the door on the same accessible level');
+    const config = await this.store.get(wall);
+    const actions = actionsFor(wall, config, {isGM: user.isGM, inReach: true, hasKey: possessesKey(token.actor, config.keys),trapFound:!!wall.flags?.['multi-point-token-vision']?.doorPublic?.trapDiscovered});
+    return {wall, token, config, actions};
+  }
+  async execute(request, user) {
+    if (!['menu', 'execute'].includes(request.op)) throw Error('Invalid door operation');
+    const before = await this.resolve(request, user), {wall, token, config, actions} = before;
+    if (request.op === 'menu') return {actions, stamp: doorStamp(wall)};
+    if (!actions.includes(request.action) || request.stamp !== doorStamp(wall)) throw Error('Door changed; reopen the interaction menu');
+    if (['open', 'close', 'lock', 'unlock'].includes(request.action)) {
+      const states = {open: DOOR.OPEN, close: DOOR.CLOSED, lock: DOOR.LOCKED, unlock: DOOR.CLOSED};
+      await wall.update({ds: states[request.action]}, {sound: true});
+      if (request.action === 'lock' || request.action === 'unlock') await this.store.patch([wall], {progress: 0});
+      return {ok: true};
+    }
+    const result = await this.roll(request.action, token, wall, config, user);
+    if (!result) return {cancelled: true};
+    // Rolling can leave a dialog open. Revalidate ownership, adjacency, key and state.
+    const after = await this.resolve(request, user);
+    if (request.stamp !== doorStamp(wall) || after.config.revision !== config.revision || !after.actions.includes(request.action)) {
+      await this.review('Door or creature changed while rolling; no door change applied', wall, token); return {cancelled: true};
+    }
+    if (request.action === 'pick') {
+      const outcome = lockOutcome(config, result.degree);
+      await this.store.patch([wall], {progress: outcome.progress});
+      if (outcome.unlocked) await wall.update({ds: DOOR.CLOSED}, {sound: true});
+      if (outcome.toolkitBroken) await this.review('Critical failure: toolkit broken; repair or replacement picks required', wall, token);
+    } else if (request.action === 'disable') {
+      if (config.disableDC == null) {await this.review('Disable a Device rolled without a configured DC; GM resolves the result',wall,token);return {ok:true};}
+      const outcome = disableOutcome(config,result.degree);
+      await this.store.patch([wall],{disableProgress:outcome.progress,trapDisabled:outcome.disabled});
+      if (outcome.disabled) await wall.update({'flags.multi-point-token-vision.doorPublic.trapDiscovered':false});
+      else if (config.disableComplexity == null) await this.review('Disabling progress recorded; GM must configure required successes for this hazard',wall,token);
+      if (outcome.triggered) await this.trigger(wall,{user:user.id,token,reason:'Critical failure to Disable a Device'});
+    } else if (request.action === 'force') {
+      const outcome = forceOutcome(config, result.degree);
+      await this.store.patch([wall], {broken: outcome.broken, jammed: outcome.jammed});
+      if (outcome.opened) await wall.update({ds: DOOR.OPEN}, {sound: true});
+    } else if (request.action === 'peek') {
+      await this.detect(result, token, wall);
+      return {ok: true, peek: {wall: wall.uuid, token: token.uuid, stamp: doorStamp(wall)}};
+    }
+    return {ok: true};
+  }
+}

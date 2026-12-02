@@ -5,6 +5,14 @@ const doc = token => token?.document ?? token;
 const get = key => globalThis.game?.settings?.get(ID, key);
 const levelOf = token => token?.level?.id ?? token?.level ?? null;
 const position = token => [token.x, token.y, token.width, token.height, token.elevation ?? 0, levelOf(token)].join(":");
+const silent = actor => (actor?.itemTypes?.effect ?? []).some(item => !item.isExpired && !item.system?.expired && /^(spell-effect-|effect-)?silence$/.test(item.slug ?? item.system?.slug ?? ''));
+/** Soundproof overrides hearing only; keep scent and native wall data untouched. */
+export function hearingWall(wall) {
+  const d = doc(wall);
+  if (!d.door || d.ds === 1 || !d.flags?.[ID]?.doorPublic?.soundproof) return wall;
+  return {document:{id:d.id,c:d.c,door:d.door,ds:d.ds,move:d.move,levels:d.levels,
+    flags:{...d.flags,[ID]:{...d.flags[ID],scentBlock:'block'}}}};
+}
 function scentOf(actor) {
   const senses = Array.from(actor?.perception?.senses?.values?.() ?? actor?.system?.perception?.senses ?? []).filter(sense => sense.type === "scent");
   return senses.length === 1 ? senses[0] : null;
@@ -23,7 +31,7 @@ export function scentRules(actor) {
   const effects = (actor?.itemTypes?.effect ?? []).filter(item => !item.isExpired && !item.system?.expired)
     .map(item => [item.slug ?? item.system?.slug, !!item.getFlag?.(ID, "disappearanceSpell")]);
   return JSON.stringify([Array.from(actor?.perception?.senses?.values?.() ?? actor?.system?.perception?.senses ?? []).map(s => [s.type, s.acuity, s.range]),
-    actor?.emitsSound, actor?.hasCondition?.("deafened"), actor?.hasCondition?.("blinded"), actor?.hasCondition?.("invisible"), actor?.hasCondition?.("concealed"), actor?.perception?.hasVision,
+    actor?.emitsSound, actor?.perception?.hasHearing, silent(actor), actor?.hasCondition?.("deafened"), actor?.hasCondition?.("blinded"), actor?.hasCondition?.("invisible"), actor?.hasCondition?.("concealed"), actor?.perception?.hasVision,
     actor?.traits?.has?.("incorporeal") ?? actor?.system?.traits?.value?.includes("incorporeal"), effects.filter(([s, d]) => d || /negate-aroma|disappearance|see-the-unseen/.test(s ?? ""))]);
 }
 function disappearance(actor) {
@@ -67,10 +75,17 @@ export class ScentSystem {
     if (!canvas?.ready || !(grid?.isSquare || grid?.isGridless) || !rect || !canvas.walls?.quadtree?.getObjects) throw Error("Scent requires a square/gridless scene and native wall index");
     const size = grid.isSquare ? grid.size : canvas.dimensions.distancePixels * 5, feet = grid.isSquare ? grid.distance : 5;
     if (!(size > 0 && feet > 0)) throw Error("Scent grid scale unavailable");
-    const id = [canvas.scene.id, size, feet, observer.elevation ?? 0, levelOf(observer), this.epoch].join(":");
+    if (this.ignoreMask && this.soundproofEpoch !== this.epoch) {
+      this.hasSoundproof = Array.from(canvas.scene.walls ?? []).some(w => w.door && w.ds !== 1 && w.flags?.[ID]?.doorPublic?.soundproof);
+      this.soundproofEpoch = this.epoch;
+    }
+    const id = [this.ignoreMask && this.hasSoundproof ? 'soundproof-hearing' : 'physical', canvas.scene.id, size, feet, observer.elevation ?? 0, levelOf(observer), this.epoch].join(":");
     if (!this.graphs.has(id)) this.graphs.set(id, new ScentGraph({size, feet, bounds: rect,
       ...(grid.isSquare ? {cellOf: point => grid.getOffset(point), centerOf: (i, j) => grid.getCenterPoint({i, j})} : {}),
-      queryWalls: r => canvas.walls.quadtree.getObjects(new PIXI.Rectangle(r.x, r.y, r.width, r.height)),
+      queryWalls: r => {
+        const walls = canvas.walls.quadtree.getObjects(new PIXI.Rectangle(r.x, r.y, r.width, r.height));
+        return this.ignoreMask ? Array.from(walls, hearingWall) : walls;
+      },
       wallApplies: wall => {
         const d = doc(wall), level = levelOf(observer);
         if (d.levels && level && !d.levels.has(level)) return false;
@@ -125,7 +140,7 @@ export class ScentSystem {
     if (old?.signature === sig) return;
     const sameLayer = levelOf(target) === levelOf(record.observer) && (target.elevation ?? 0) === (record.observer.elevation ?? 0);
     this.actorRules.set(target.actor.uuid ?? target.actor.id, scentRules(target.actor));
-    const result = sameLayer && (!this.ignoreMask || target.actor.emitsSound !== false) && (this.ignoreMask || !scentMask(target.actor)) ? scentAtPoints(record.area, scentPoints(target)) : {reachable: false, cost: null};
+    const result = sameLayer && (!this.ignoreMask || target.actor.emitsSound !== false && !silent(target.actor)) && (this.ignoreMask || !scentMask(target.actor)) ? scentAtPoints(record.area, scentPoints(target)) : {reachable: false, cost: null};
     let visualLOS = false, nativeSight = false;
     if (result.reachable) {
       try {visualLOS = this.visualLOS(record.observer, target);} catch { /* Missing native visual context cannot grant Observed. */ }
@@ -180,8 +195,8 @@ export function scentTokenVisibility(subject, observers, stateOf) {
 }
 export function installScent(options) {
   system = new ScentSystem(options);
-  hearingSystem = new ScentSystem({...options, ignoreMask: true, senseOf: actor => actor?.hasCondition?.("deafened") || actor?.statuses?.has?.("deafened") ? null : {type: "hearing", acuity: "imprecise", range: 30}});
-  hearingSystem.graphs = system.graphs; // Physical connections are identical; share the lazy spatial-query cache.
+  hearingSystem = new ScentSystem({...options, ignoreMask: true, senseOf: actor => actor?.hasCondition?.("deafened") || actor?.statuses?.has?.("deafened") || actor?.perception?.hasHearing === false || silent(actor) ? null : {type: "hearing", acuity: "imprecise", range: 30}});
+  hearingSystem.graphs = system.graphs; // One cache pool, keyed by propagation type because soundproof doors affect hearing only.
   let queue = Promise.resolve();
   const schedule = task => {queue = queue.then(task).catch(error => console.error(ID + " | Scent update", error));};
   const refresh = () => {if (canvas.ready) canvas.perception.update({refreshVision: true});};

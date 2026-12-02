@@ -22,7 +22,7 @@ The five-point origins, point-to-cover mapping, relaxed margin, single-center pr
 
 The single-window setting uses the unchanged native center (the mean of the five original origins) and restricts corner threshold-window contributions. It does not average success degrees, fill polygons across blocked walls or create a second rules-based definition of Observed. Existing explored fog is not erased.
 
-The user requested no movement-route tracking: the GM checks Sneak route/speed/maintained-cover legality. Search automation handles creature detection; hazards and secret doors remain the GM's responsibility. When a decision depends on unavailable information, report the limitation instead of claiming complete rules automation. Review warnings remain advisory for computable results; missing essential data cannot produce an invented outcome.
+The user requested no movement-route tracking: the GM checks Sneak route/speed/maintained-cover legality. Search automation handles creature detection and, from 1.4.0, explicitly configured door/trap discovery. Hazard-specific reactions, damage and unstructured requirements remain the GM's responsibility. When a decision depends on unavailable information, report the limitation instead of claiming complete rules automation. Review warnings remain advisory for computable results; missing essential data cannot produce an invented outcome.
 
 ## Verification scope
 
@@ -37,3 +37,9 @@ Regression fixtures cover the standard Seek degree matrix and sensory ceilings, 
 Disappearance alone suppresses precise scent for ordinary observation, but does not supply precautions against imprecise scent. A successful Sneak without such precautions can therefore remain Hidden against that observer. Foil Senses supplies precautions for Hide, Sneak and Avoid Notice; appropriate described precautions can also be assumed through the existing GM setting. Neither grants immunity to a subsequent successful Seek.
 
 The regression matrix checks precise and imprecise scent separately against Disappearance, Foil Senses, assumed precautions and Negate Aroma. It verifies the Sneak outcome, persistence through a committed movement/cache update, native-visibility fallback suppression for Undetected, and subsequent active Seek. Negate Aroma blocks the scent path; Foil Senses and precautions protect the Stealth result without removing the observer's sense or range. All eight cases pass; no runtime change is required for the reported Disappearance-only case. This verifies module fixtures, not the user's live world or third-party automation.
+
+## Door rules — 2026-12-02
+
+[Pick a Lock](https://2e.aonprd.com/Actions.aspx?ID=2412) adds one/two successes on success/critical success; failure does not erase progress, and critical failure breaks the toolkit. [Force Open](https://2e.aonprd.com/Actions.aspx?ID=2375) uses native outcomes, with a dynamic configured DC fallback and the stated jam penalty. [Disable a Device](https://2e.aonprd.com/Actions.aspx?ID=2411) adds one/two successes and triggers the device on critical failure. Existing [Seek](https://2e.aonprd.com/Actions.aspx?ID=2301) supplies the discovery roll for configured secret doors and traps.
+
+The native action objects retain PF2e modifiers and initial degrees. Toolkit repairs, subsequent reroll reconciliation and hazard prose/alternative methods remain GM-resolved. Peeking, party trap markers and pause-on-undiscovered-door-opening are table automation choices. See [door configuration](DOORS.md).

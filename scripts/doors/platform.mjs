@@ -1,0 +1,84 @@
+import {MODULE_ID as ID} from '../settings.mjs';
+import {doorPoint, sideOf} from './rules.mjs';
+const scopes = new Map();
+const outcomes = ['criticalFailure', 'failure', 'success', 'criticalSuccess'];
+export function wrapDoorRoll(original) {
+  return function(check, context = {}, ...args) {
+    const scope = scopes.get(context.actor?.uuid ?? context.origin?.actor?.uuid);
+    if (!scope) return original.call(this, check, context, ...args);
+    return original.call(this, check, {...context, kwmDoorInteraction: scope, rollMode: 'blindroll', messageMode: 'blind', skipDialog: true}, ...args);
+  };
+}
+export async function nativeDoorRoll(action, token, wall, config, user) {
+  const slug = {pick: 'pick-a-lock', force: 'force-open', peek: 'hide', disable:'disable-device'}[action];
+  const native = game.pf2e.actions.get(slug);
+  if (!native?.use) throw Error(`Native PF2e ${slug} action unavailable`);
+  if (scopes.has(token.actor.uuid)) throw Error('A door check is already running for this creature');
+  const dc = action === 'pick' ? config.lockDC : action === 'force' ? config.forceDC ?? config.lockDC : action === 'disable' ? config.disableDC : null;
+  const modifiers = action === 'force' && config.jammed ? [new game.pf2e.Modifier({slug: 'door-jammed', label: 'Jammed door', modifier: -2, type: 'circumstance'})] : [];
+  scopes.set(token.actor.uuid, {action, wall: wall.uuid, token: token.uuid, requester: user.id});
+  try {
+    const hazard=action==='disable' && config.hazardUuid ? await fromUuid(config.hazardUuid) : null;
+    const results = await native.use({actors: [token.actor], target: hazard?.type==='hazard'?hazard:null, modifiers,
+      difficultyClass: dc == null ? undefined : {value: dc, visible: false},
+      rollOptions: [`door:${action}`], event: new MouseEvent('click', {shiftKey: true})});
+    const result = Array.isArray(results) ? results[0] : results;
+    if (!result?.roll) return null;
+    const degree = outcomes.indexOf(result.outcome);
+    if (dc != null && degree < 0) throw Error('Native action returned no degree of success; door unchanged');
+    return {...result, degree};
+  } finally {scopes.delete(token.actor.uuid);}
+}
+export function doorApproach(wall, token) {
+  const level = token.level?.id ?? token.level;
+  if (wall.levels?.size && level && !wall.levels.has(level)) return false;
+  const center = token.object.center, p = doorPoint(wall, center), delta = Math.hypot(center.x - p.x, center.y - p.y);
+  const near = delta ? {x: p.x + (center.x - p.x) / delta * 2, y: p.y + (center.y - p.y) / delta * 2} : p;
+  const backend = CONFIG.Canvas.polygonBackends.move;
+  return backend.testCollision({...center, elevation: token.elevation}, {...near, elevation: token.elevation},
+    {type: 'move', mode: 'any', source: token.object.vision, level: token.object.vision?.level ?? canvas.level}) === false;
+}
+/** Socket notifications carry only sanitized replies; requests use server-authored ChatMessage hooks. */
+export function installDoorTransport(handle) {
+  const pending = new Map(), processed = new Set(), channel = `module.${ID}`;
+  let queue = Promise.resolve();
+  const activeGM = () => game.user.isGM && game.users.activeGM?.id === game.user.id;
+  const request = async payload => {
+    if (activeGM()) return handle(payload, game.user);
+    if (!game.users.activeGM) throw Error('An active GM is required for door interactions');
+    const id = foundry.utils.randomID();
+    const promise = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {pending.delete(id); reject(Error('Door request timed out'));}, 120000);
+      pending.set(id, {resolve, reject, timer});
+    });
+    try {await ChatMessage.create({content: 'Door interaction request', blind: true,
+      whisper: game.users.filter(user => user.isGM).map(user => user.id), flags: {[ID]: {doorRequest: {id, payload}}}});}
+    catch (error) {const job = pending.get(id); clearTimeout(job?.timer); pending.delete(id); job?.reject(error);}
+    return promise;
+  };
+  Hooks.on('createChatMessage', (message, _options, creatorId) => {
+    const packet = message.getFlag(ID, 'doorRequest');
+    if (!activeGM() || typeof packet?.id !== 'string' || packet.id.length > 100 || processed.has(message.id)) return;
+    processed.add(message.id); if (processed.size > 1000) processed.delete(processed.values().next().value);
+    const user = game.users.get(creatorId);
+    queue = queue.catch(() => {}).then(async () => {
+      let reply;
+      try {
+        if (!activeGM()) throw Error('Door authority changed; retry the interaction');
+        if (!user?.active || message.author?.id !== creatorId || !message.blind || !message.whisper?.length || !message.whisper.every(id => game.users.get(id)?.isGM)) throw Error('Invalid door request author or recipients');
+        reply = {value: await handle(packet.payload, user)};
+      } catch (error) {reply = {error: error.message};}
+      game.socket.emit(channel, {type: 'kwm-door-result', id: packet.id, user: creatorId, ...reply});
+      await message.delete();
+    });
+  });
+  Hooks.once('ready', () => game.socket.on(channel, packet => {
+    if (packet?.type !== 'kwm-door-result' || packet.user !== game.user.id) return;
+    const job = pending.get(packet.id); if (!job) return;
+    clearTimeout(job.timer); pending.delete(packet.id); packet.error ? job.reject(Error(packet.error)) : job.resolve(packet.value);
+  }));
+  Hooks.on('renderChatMessageHTML', (message, html) => {if (message.getFlag(ID, 'doorRequest')) (html?.[0] ?? html).hidden = true;});
+  return request;
+}
+export const oppositeTargets = (wall, token, targets) => targets.filter(target => target.id !== token.id && target.object
+  && sideOf(wall, target.object.center) * sideOf(wall, token.object.center) < 0);

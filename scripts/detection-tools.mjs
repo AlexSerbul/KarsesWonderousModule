@@ -14,6 +14,7 @@ const keyOf = token => token.parent.id + ":" + token.id;
 export function installDetectionTools({stateOf, applyState, refresh, recheckScene, describe, naturalResult}) {
   async function process(message, {subject = null, recheck = false} = {}) {
     const context = message.flags?.pf2e?.context ?? {}, action = seekAction({...context, isReroll: recheck ? false : context.isReroll});
+    if (context.kwmDoorInteraction) return;
     if (!get("stealthEnabled") || !action || get("seekEnabled") === false || action === "search" && get("searchEnabled") === false
       || !recheck && message.getFlag(ID, "seekProcessed")) return;
     const seeker = subject ?? (context.kwmSeekSubject ? await fromUuid(context.kwmSeekSubject) : null)
@@ -75,11 +76,13 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
       rows.push({...result, gmOverride: !!overrideState(pair), status: pair?.review === false ? "resolved" : result.status, state: stateOf(target, seeker), calculatedState: pair ? calculatedState(pair) : computed, pairRevision: pair?.revision ?? 0, applied: apply, review: (pair ? pair.review : result.status === "review") || !apply && !preserveManual, observer: target.id, uuid: target.uuid, name: target.name,
         previous, dc, dcLabel: "Stealth DC", total, senses: reach.senses, reasons: [...(result.reasons ?? []), ...reach.reasons]});
     }
-    const data = {source: message.id, subject: seeker.uuid, actor: seeker.actor.uuid, scene: seeker.parent.id, action, rows, total: roll.total, area};
+    const doors = await game.modules.get(ID)?.api?.doors?.discover?.({seeker, roll, area}) ?? [];
+    const doorHTML = game.modules.get(ID)?.api?.doors?.summary?.(doors) ?? '';
+    const data = {source: message.id, subject: seeker.uuid, actor: seeker.actor.uuid, scene: seeker.parent.id, action, rows, doors, total: roll.total, area};
     if (!recheck) {
       const details = nativeStealthDetails(message.flavor ?? "", undefined, await describe(action));
       await message.update({blind: true, whisper: game.users.filter(user => user.isGM).map(user => user.id),
-        flavor: details.html + chatReportHTML(seeker, action, roll.total, rows, {heading: details.heading}),
+        flavor: details.html + chatReportHTML(seeker, action, roll.total, rows, {heading: details.heading}) + doorHTML,
         ["flags." + ID + ".seekReport"]: data, ["flags." + ID + ".seekProcessed"]: true});
     } else await message.setFlag(ID, "seekAssessments", {...message.getFlag(ID, "seekAssessments"), [keyOf(seeker)]: data});
     if (action === "search") await seeker.actor.setFlag(ID, "searchRoll", {message: message.id, active: true});

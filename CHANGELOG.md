@@ -1,3 +1,16 @@
+# 1.4.0 — 2026-12-02
+
+- Add configurable modifier-click native door interactions, default Alt + LMB, with adjacency, ownership, state and pending-result validation.
+- Add GM-only bulk door configuration: peeking, soundproofing, lock DC/progress/complexity, optional Force Open DC and secret-door/trap Stealth DCs. Preserve unchanged individual values.
+- Reuse native PF2e Pick a Lock, Force Open, Hide and Disable a Device. Generate/edit keys or assign existing items; persistent identities support inventory copies and many-door/many-key relationships without consumption.
+- Add client-local native 60-degree peeking, one cached doorway LOS polygon, 20 Hz latest-event throttling, and cleanup on movement/control/geometry/sense changes.
+- Use existing Seek/Search for hearing and secret-door/trap discovery; remove redundant Listen/Inspect actions and a duplicate hearing implementation. Successful secret-door discovery preserves lock state, keys and other settings.
+- Add hazard Actor drag-and-drop, editable trap/disable settings, party-visible discovered trap markers and native Disable a Device progress. Opening an undiscovered trap or critically failing to disable pauses and sends one concise GM-only alert with a clickable hazard link. Hazard-specific effects remain GM-resolved.
+- Store private DCs/progress/references in a permission-checked journal, authenticate player requests through server-created message authors, and serialize initial vault creation and writes.
+- Correct native Open=1/Locked=2 in scent/hearing paths. Soundproof closed doors block hearing independently of scent; common physical connection caches remain shared. Hearing respects deafness and Silence effects.
+- Add architecture guidance to prefer native/shared services over parallel implementations and keep feature adapters separable for later module extraction.
+- 434 Node tests pass. Ten real-browser DOM configuration checks pass with test document adapters. Native v13/v14 APIs inspected; full Foundry multiplayer/GPU/third-party acceptance remains pending. See DOORS.md for scope and GM-handled cases.
+
 # 1.3.5 — 2026-12-02
 
 - Fix browser timer receiver binding: call setInterval and clearInterval directly on globalThis, preserving the supplied macro's working calling semantics. Rebinding native Window timers to the clock instance could throw Illegal invocation before startup broadcast.

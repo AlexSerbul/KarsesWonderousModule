@@ -33,7 +33,7 @@ test("touching diagonal corners cannot leak scent through sealed walls", () => {
 test("open doors pass scent; closed and locked doors block by default", () => {
   for (const ds of [0, 1, 2]) {
     const area = buildScentArea(graph([wall("door", [10, 0, 10, 100], {door: 1, ds})]), [p(1, 1)], 10);
-    assert.equal(scentAtPoints(area, [p(2, 1)]).reachable, ds === 2);
+    assert.equal(scentAtPoints(area, [p(2, 1)]).reachable, ds === 1);
   }
 });
 test("each crossed closed door consumes its configured fixed range penalty", () => {
@@ -55,7 +55,7 @@ test("adjacency ignores penalties only: it never bypasses blocking doors or forc
   const closed = graph([wall("door", [10, 0, 10, 100], {door: 1})]);
   for (const mode of ["penalty", "half"]) assert.equal(scentAtPoints(buildScentArea(closed, [p(1)], 5, policy(mode, 10, true)), [p(2)]).reachable, true);
   assert.equal(scentAtPoints(buildScentArea(closed, [p(1)], 5, policy("block", 10, true)), [p(2)]).reachable, false);
-  const forced = graph([wall("forced", [10, 0, 10, 100], {door: 1, ds: 2, flags: {"multi-point-token-vision": {scentBlock: "block"}}})]);
+  const forced = graph([wall("forced", [10, 0, 10, 100], {door: 1, ds: 1, flags: {"multi-point-token-vision": {scentBlock: "block"}}})]);
   assert.equal(scentAtPoints(buildScentArea(forced, [p(1)], 30, policy("penalty", 0, true)), [p(2)]).reachable, false);
 });
 test("wall-level allow overrides physical blocking without changing geometry", () => {
