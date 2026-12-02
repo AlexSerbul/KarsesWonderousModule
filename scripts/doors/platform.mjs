@@ -1,7 +1,21 @@
 import {MODULE_ID as ID} from '../settings.mjs';
-import {doorPoint, sideOf} from './rules.mjs';
+import {doorPoint, sideOf, matchesDoorClick} from './rules.mjs';
 const scopes = new Map();
 const outcomes = ['criticalFailure', 'failure', 'success', 'criticalSuccess'];
+export function installDoorClicks(open) {
+  const proto=CONFIG.Canvas.doorControlClass.prototype;
+  for(const name of ['_onMouseDown','_onRightDown']) {
+    const wrapper=function(wrapped,event,...args){
+      if(!game.settings.get(ID,'doorsEnabled')||!matchesDoorClick(event,game.settings.get(ID,'doorClick'))) return wrapped(event,...args);
+      event.stopPropagation();
+      return open(this).catch(error=>ui.notifications.warn(error.message));
+    };
+    // Modifier-click consumes the event instead of opening the native door.
+    // WRAPPER would unregister itself on that intentional no-chain branch.
+    if(globalThis.libWrapper?.register)libWrapper.register(ID,`CONFIG.Canvas.doorControlClass.prototype.${name}`,wrapper,'MIXED');
+    else {const original=proto[name];proto[name]=function(...args){return wrapper.call(this,original.bind(this),...args);};}
+  }
+}
 export function wrapDoorRoll(original) {
   return function(check, context = {}, ...args) {
     const scope = scopes.get(context.actor?.uuid ?? context.origin?.actor?.uuid);

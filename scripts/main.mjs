@@ -372,7 +372,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     if (globalThis.libWrapper?.register) {
       globalThis.libWrapper.register(ID, "game.pf2e.Check.roll", function (wrapped, ...args) {
         return wrapDoorRoll(wrapStealthRoll(preRollCover({...rollOptions, original: wrapMirrorRoll(wrapped)}))).apply(this, args);
-      }, "WRAPPER");
+      }, "MIXED");
     } else {
       game.pf2e.Check.roll = wrapDoorRoll(wrapStealthRoll(preRollCover({...rollOptions, original: wrapMirrorRoll(game.pf2e.Check.roll)})));
     }

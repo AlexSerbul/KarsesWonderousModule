@@ -23,7 +23,7 @@ export function installPeeking() {
     if (ignored && ignored === (edge.object?.document?.uuid ?? edge.object?.uuid)) return false;
     return wrapped(edge, ...args);
   };
-  if (globalThis.libWrapper?.register) libWrapper.register(ID, 'CONFIG.Canvas.polygonBackends.sight.prototype._testEdgeInclusion', inclusion, 'WRAPPER');
+  if (globalThis.libWrapper?.register) libWrapper.register(ID, 'CONFIG.Canvas.polygonBackends.sight.prototype._testEdgeInclusion', inclusion, 'MIXED');
   else backend.prototype._testEdgeInclusion = function(...args) {return inclusion.call(this, original.bind(this), ...args);};
   // A doorway source must never extend hearing, scent or other nonvisual modes.
   for (const [id, mode] of Object.entries(CONFIG.Canvas.detectionModes)) {

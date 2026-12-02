@@ -1,8 +1,7 @@
 import {MODULE_ID as ID} from '../settings.mjs';
 import {DoorStore} from './store.mjs';
 import {DoorService, doorStamp} from './service.mjs';
-import {matchesDoorClick} from './rules.mjs';
-import {nativeDoorRoll, doorApproach, installDoorTransport} from './platform.mjs';
+import {nativeDoorRoll, doorApproach, installDoorTransport, installDoorClicks} from './platform.mjs';
 import {installPeeking} from './peek.mjs';
 import {installDoorConfiguration} from './config-ui.mjs';
 import {assignKey, createKey} from './keys.mjs';
@@ -80,15 +79,7 @@ export function installDoors() {
     dialog.addEventListener('close',()=>{if(menu?.dialog===dialog)menu=null;},{once:true});
     await dialog.render({force:true});await refresh();
   };
-  const proto=CONFIG.Canvas.doorControlClass.prototype;
-  for(const name of ['_onMouseDown','_onRightDown']) {
-    const wrapper=function(wrapped,event,...args){
-      if(!game.settings.get(ID,'doorsEnabled')||!matchesDoorClick(event,game.settings.get(ID,'doorClick'))) return wrapped(event,...args);
-      event.stopPropagation();open(this).catch(error=>ui.notifications.warn(error.message));
-    };
-    if(globalThis.libWrapper?.register)libWrapper.register(ID,`CONFIG.Canvas.doorControlClass.prototype.${name}`,wrapper,'WRAPPER');
-    else {const original=proto[name];proto[name]=function(...args){return wrapper.call(this,original.bind(this),...args);};}
-  }
+  installDoorClicks(open);
   Hooks.on('updateWall',wall=>{if(menu?.wall.uuid===wall.uuid)refresh();});
   Hooks.on('deleteWall',wall=>{if(menu?.wall.uuid===wall.uuid)close();});
   Hooks.on('updateToken',token=>{if(menu?.token.uuid===token.uuid)close();});

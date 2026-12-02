@@ -1,6 +1,6 @@
 # Door interactions
 
-Control one owned creature adjacent to a door, then **Alt + left-click** its native door control. Change the combination in **Game Settings → Karses Wonderful Module → Door interactions**. Ordinary door clicks retain Foundry's behavior. Extended interactions require an active GM viewing the same scene.
+Control one owned creature adjacent to a door, then **Alt + left-click** its native door control. Change the combination in **Configure Controls → Karses Wonderful Module → Door interaction click**. Ordinary door clicks retain Foundry's behavior. Extended interactions require an active GM viewing the same scene.
 
 The menu offers only currently applicable actions: Open/Close, Peek Inside, Pick a Lock, Force Open, Lock/Unlock with an assigned key, and Disable a Device for a discovered active trap. It refreshes when the door or inventory changes and validates ownership, adjacency and the door again before applying a rolled result. Movement closes the menu.
 
@@ -53,8 +53,8 @@ The feature is isolated under `scripts/doors/`, with injected document/roll/stor
 
 ## Verification
 
-434 Node regression tests pass across the module. Door fixtures exercise action eligibility, ownership/adjacency/stale-result checks, native action dispatch, key copies, bulk patches, private vault initialization and concurrent writes, secret doors, traps, pauses, hazard links, disabling progress, native-control marker lifetime, and peeking cleanup. A 200-mouse-event fixture performs one doorway LOS build and coalesces rotation updates.
+436 Node regression tests pass across the module. Door fixtures exercise action eligibility, ownership/adjacency/stale-result checks, native action dispatch, key copies, bulk patches, private vault initialization and concurrent writes, secret doors, traps, pauses, hazard links, disabling progress, native-control marker lifetime, and peeking cleanup. A 200-mouse-event fixture performs one doorway LOS build and coalesces rotation updates.
 
-A real browser DOM check passed ten checks covering actual configuration inputs, dirty-only bulk edits, hazard drops and key assignment/name display. It used test document adapters. Native Foundry v13/v14 APIs were inspected, but these checks do not constitute a live Foundry multiplayer/GPU test; live acceptance of peeking, Wall Height, third-party modules and real player/GM clients remains pending.
+Browser DOM checks cover actual configuration inputs, dirty-only bulk edits, hazard drops and key assignment/name display. The 1.4.1 check additionally verifies visible native-form attachment and Configure Controls placement/persistence, including preserving old click preferences and GM-only editing. It used test document adapters. Native Foundry v13/v14 APIs were inspected, but these checks do not constitute a live Foundry multiplayer/GPU test; live acceptance of peeking, Wall Height, third-party modules and real player/GM clients remains pending.
 
 Rules: [Pick a Lock](https://2e.aonprd.com/Actions.aspx?ID=2412), [Force Open](https://2e.aonprd.com/Actions.aspx?ID=2375), [Seek](https://2e.aonprd.com/Actions.aspx?ID=2301), and [Disable a Device](https://2e.aonprd.com/Actions.aspx?ID=2411). Peeking and configurable door acoustics are module/table options, not additional core PF2e actions.

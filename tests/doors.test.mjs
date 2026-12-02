@@ -5,8 +5,37 @@ import {DoorService, doorStamp} from '../scripts/doors/service.mjs';
 import {DoorStore, privateOwnership} from '../scripts/doors/store.mjs';
 import {latestThrottle, conePoints} from '../scripts/doors/peek.mjs';
 import {generatedKey, createKey, assignKey} from '../scripts/doors/keys.mjs';
-import {installDoorTransport, nativeDoorRoll, wrapDoorRoll} from '../scripts/doors/platform.mjs';
+import {installDoorTransport, nativeDoorRoll, wrapDoorRoll, installDoorClicks} from '../scripts/doors/platform.mjs';
 const ID='multi-point-token-vision';
+
+test('libWrapper contract: repeated modifier-clicks remain installed while ordinary door clicks chain exactly once',async()=>{
+  const registrations=[],warnings=[];let native=0,opened=0,stopped=0,enabled=true,combination='alt+left',fail=false;
+  class Control{_onMouseDown(){native++;return 'native-left';}_onRightDown(){native++;return 'native-right';}}
+  globalThis.CONFIG={Canvas:{doorControlClass:Control}};
+  globalThis.game={settings:{get:(_id,key)=>key==='doorsEnabled'?enabled:combination}};
+  globalThis.ui={notifications:{warn:message=>warnings.push(message)}};
+  globalThis.libWrapper={register:(_id,path,handler,type)=>{
+    registrations.push({path,type});const key=path.split('.').at(-1),previous=Control.prototype[key];
+    Control.prototype[key]=async function(...args){
+      let chained=false;const next=(...values)=>{chained=true;return previous.apply(this,values);};
+      const result=await handler.call(this,next,...args);
+      if(type==='WRAPPER'&&!chained){Control.prototype[key]=previous;throw Error('WRAPPER unregistered: call chain was skipped');}
+      return result;
+    };
+  }};
+  installDoorClicks(async control=>{assert.ok(control instanceof Control);opened++;if(fail)throw Error('Select a creature');});
+  const control=new Control(),event=(button=0,altKey=false,ctrlKey=false)=>({button,altKey,ctrlKey,stopPropagation(){stopped++;}});
+  assert.equal(await control._onMouseDown(event()),'native-left');
+  await control._onMouseDown(event(0,true));await control._onMouseDown(event(0,true));
+  assert.equal(opened,2);assert.equal(native,1);assert.equal(stopped,2);
+  fail=true;await control._onMouseDown(event(0,true));assert.deepEqual(warnings,['Select a creature']);fail=false;
+  await control._onMouseDown(event(0,true));assert.equal(opened,4,'failed validation cannot unregister the handler');
+  enabled=false;await control._onMouseDown(event(0,true));assert.equal(native,2);
+  enabled=true;combination='ctrl+right';await control._onRightDown(event(2,false,true));assert.equal(opened,5);
+  assert.equal(await control._onRightDown(event(2)), 'native-right');assert.equal(native,3);
+  assert.ok(registrations.every(r=>r.type==='MIXED'));
+  for(const key of ['CONFIG','game','ui','libWrapper'])delete globalThis[key];
+});
 
 test('door menu only shows applicable actions, never exposes secret-door interactions to players',()=>{
   const config=doorConfig({peekable:true,keys:['key']});const wall={door:1,ds:0};

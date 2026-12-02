@@ -1,10 +1,18 @@
-# Karses Wonderful Module 1.4.0
+# Karses Wonderful Module 1.4.1
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.4.0](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.4.0)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.4.0/multi-point-token-vision-1.4.0.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.4.1](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.4.1)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.4.1/multi-point-token-vision-1.4.1.zip) · [Changelog](CHANGELOG.md)
 
-## 1.4.0 — doors, keys and traps
+## Hotfix 1.4.1 — door controls and settings placement
+
+Fixes the confirmed console error where libWrapper disabled the Alt-click door handler after it intentionally consumed a click. Door click handling, peeking's selected-door exclusion and cancellable PF2e checks now use the appropriate conditional-chain registration. Ordinary clicks continue to call the native handler.
+
+The door mouse combination is now edited in **Configure Controls → Karses Wonderful Module**, alongside Real Time's existing keyboard shortcut. It retains the GM's saved world-wide value and is removed from Configure Settings. Also fixes the door-settings panel attaching to a native form's first input instead of the visible form.
+
+**436 tests pass**, including repeated-click/failed-validation/ordinary-click chaining and peeking with libWrapper enabled. Eight browser DOM checks verify visible panels and settings persistence. Reload all clients after updating. Full live Foundry multiplayer/GPU acceptance remains pending. The log's separate Levels/routinglib and other-module deprecation warnings are not resolved by this hotfix.
+
+## Previous 1.4.0 — doors, keys and traps
 
 **Alt + left-click** a nearby native door control with one owned creature selected. Configure individual or selected doors for peeking, locks, keys, secret-door DCs and traps. Generate editable keys or assign existing items; inventory copies work without consuming keys. Native PF2e actions resolve picking, forcing and disabling a discovered trap.
 

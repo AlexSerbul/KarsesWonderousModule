@@ -12,7 +12,7 @@ for (const isGM of [true, false]) {
     for (const entry of entries) {
       assert.equal(entry.id, "multi-point-token-vision");
       assert.equal(entry.config.scope, "world"); assert.equal(entry.config.restricted, true);
-      assert.equal(entry.config.config, isGM && !entry.key.startsWith("coverPoints") && entry.key !== "coverPercentageMigration");
+      assert.equal(entry.config.config, isGM && !entry.key.startsWith("coverPoints") && !['coverPercentageMigration','doorClick'].includes(entry.key));
       assert.equal(/enabled-.*player|cover-enabled-/.test(entry.key), false);
     }
     assert.ok(entries.some(e => e.key === "visionEnabled" && e.config.default === true));

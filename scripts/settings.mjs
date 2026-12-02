@@ -1,5 +1,7 @@
 export const MODULE_ID = "multi-point-token-vision";
 export const MODULE_TITLE = "Karses Wonderful Module";
+export const DOOR_CLICK_CHOICES = Object.freeze({'alt+left':'Alt + left click', 'ctrl+left':'Ctrl + left click', 'shift+left':'Shift + left click',
+  'alt+shift+left':'Alt + Shift + left click', 'ctrl+shift+left':'Ctrl + Shift + left click', 'alt+right':'Alt + right click', 'ctrl+right':'Ctrl + right click'});
 export const COVER_TYPES = Object.freeze({
   none: Object.freeze({label: "No cover", bonus: 0}),
   lesser: Object.freeze({label: "Lesser cover", bonus: 1}),
@@ -37,6 +39,30 @@ export function installSettingsCategories() {
     if (!game.user.isGM) return;
     groupSettingsRows(html instanceof HTMLElement ? html : html?.[0]);
   });
+  Hooks.on('renderControlsConfig',(_app,html)=>renderDoorControls(html?.nodeType===1?html:html?.[0],game.settings,game.user.isGM));
+}
+
+/** Mouse bindings are read-only in core's key editor; put our editable mouse
+ * combination in the native module category, retaining its saved world value. */
+export function renderDoorControls(root,settings,isGM) {
+  const category=root?.querySelector?.(`[data-category="${MODULE_ID}"]`);
+  if(!isGM || !category || category.querySelector('.kwm-door-control')) return;
+  const row=document.createElement('div');row.className='form-group kwm-door-control';
+  const label=document.createElement('label');label.textContent='Door interaction click';
+  const select=document.createElement('select');select.setAttribute('aria-label','Door interaction click');
+  for(const [value,text] of Object.entries(DOOR_CLICK_CHOICES)){
+    const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option);
+  }
+  select.value=settings.get(MODULE_ID,'doorClick') ?? 'alt+left';
+  const save=document.createElement('button');save.type='button';save.textContent='Save';
+  const hint=document.createElement('p');hint.className='hint';hint.textContent='GM: mouse combination for the whole world. Keyboard shortcuts are edited in the rows above.';
+  save.addEventListener('click',async event=>{
+    event.preventDefault();event.stopPropagation();save.disabled=true;
+    try {if(!Object.hasOwn(DOOR_CLICK_CHOICES,select.value))throw Error('Choose a supported mouse combination');
+      await settings.set(MODULE_ID,'doorClick',select.value);hint.textContent='Saved for the whole world.';
+    } catch(error){hint.textContent=error.message;} finally {save.disabled=false;}
+  });
+  row.append(label,select,save,hint);category.append(row);return row;
 }
 
 export function coverRule(visible, rules = DEFAULT_COVER_RULES) {
@@ -66,8 +92,8 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
   const register = (key, data) => settings.register(MODULE_ID, key,
     {scope: "world", config: !!isGM, restricted: true, ...data});
   register("doorsEnabled", {name: "Extended door interactions", hint: "Modifier-click a nearby door to peek, pick, force, use a key, or disable a discovered trap. Seek/Search handles hearing and discoveries. An active GM on this scene resolves private checks.", type: Boolean, default: true});
-  register("doorClick", {name: "Door interaction click", hint: "Use the chosen modifier and mouse button on the native door control.", type: String,
-    choices: {'alt+left':'Alt + left click', 'ctrl+left':'Ctrl + left click', 'shift+left':'Shift + left click', 'alt+shift+left':'Alt + Shift + left click', 'ctrl+shift+left':'Ctrl + Shift + left click', 'alt+right':'Alt + right click', 'ctrl+right':'Ctrl + right click'}, default: 'alt+left'});
+  register("doorClick", {name: "Door interaction click", hint: "Edit in Configure Controls → Karses Wonderful Module.", type: String,
+    choices: DOOR_CLICK_CHOICES, default: 'alt+left',config:false});
   register("geometryMode", {name: "Vision and cover geometry", hint: "2D is the default. Optional 3D uses creature dimensions, token elevation and Wall Height boundaries. Reload clients after switching.",
     type: String, choices: {"2d": "2D (existing)", "3d": "3D"}, default: "2d", onChange: onVisionChange});
   register("geometry3DHierarchy", {name: "3D hierarchical occlusion", hint: "Classify provably clear or blocked sample regions together; subdivide ambiguous regions. Results match exhaustive weighted sampling. No effect in 2D.", type: Boolean, default: false});

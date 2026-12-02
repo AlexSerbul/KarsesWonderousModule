@@ -4,7 +4,7 @@ import {installPeeking} from '../scripts/doors/peek.mjs';
 import {doorStamp} from '../scripts/doors/service.mjs';
 import {connectSecretDoorStore, discoverSecretDoors} from '../scripts/doors/detection.mjs';
 
-test('peeking adapter caches one LOS polygon, coalesces mouse events, and cleans up on Escape or movement',async()=>{
+for(const useLibWrapper of [false,true])test(`peeking adapter (${useLibWrapper?'libWrapper':'fallback'}) caches LOS, coalesces mouse events, and cleans up`,async()=>{
   const hooks=new Map(),stage=new Map(),keys=new Map(),sources=[];let casts=0,paints=0,destroyed=0;
   const polygon={clone(){return this;},applyConstraint(){paints++;return this;},contains:()=>true};
   class Source {
@@ -24,6 +24,13 @@ test('peeking adapter caches one LOS polygon, coalesces mouse events, and cleans
   globalThis.Hooks={on:(n,f)=>hooks.set(n,f)};globalThis.game={user:{id:'player'}};
   globalThis.foundry={utils:{deepClone:structuredClone}};globalThis.PIXI={Polygon:class {constructor(points){this.points=points;}}};
   globalThis.fromUuid=async uuid=>uuid===wall.uuid?wall:token;globalThis.ui={notifications:{info(){}}};
+  if(useLibWrapper)globalThis.libWrapper={register:(_id,_path,handler,type)=>{
+    const previous=Backend.prototype._testEdgeInclusion;
+    Backend.prototype._testEdgeInclusion=function(...args){let chained=false;
+      const result=handler.call(this,(...values)=>{chained=true;return previous.apply(this,values);},...args);
+      if(type==='WRAPPER'&&!chained)throw Error('WRAPPER unregistered: peek door skipped chain');return result;
+    };
+  }};
   const peek=installPeeking(),grant={wall:wall.uuid,token:token.uuid,stamp:doorStamp(wall)};
   await peek.start(grant);assert.equal(casts,1);assert.equal(wall.ds,0);assert.equal(token.x,0);
   const source=sources[0];assert.ok(source.x>100);assert.equal(source.data.elevation,4.5);assert.equal(source.data.angle,60);
@@ -37,7 +44,7 @@ test('peeking adapter caches one LOS polygon, coalesces mouse events, and cleans
   keys.get('keydown')({key:'Escape',preventDefault(){}});assert.equal(destroyed,1);assert.equal(stage.size,0);assert.equal(keys.size,0);
   await peek.start(grant);hooks.get('updateToken')(token);assert.equal(destroyed,2);
   token.object.vision.isBlinded=true;await assert.rejects(peek.start(grant),/suppressed/);
-  for(const key of ['CONFIG','canvas','window','Hooks','game','foundry','PIXI','fromUuid','ui'])delete globalThis[key];
+  for(const key of ['CONFIG','canvas','window','Hooks','game','foundry','PIXI','fromUuid','ui','libWrapper'])delete globalThis[key];
 });
 
 test('native Seek result discovers only configured reachable secret doors and preserves locks and other settings',async()=>{

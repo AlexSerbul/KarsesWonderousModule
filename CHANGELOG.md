@@ -1,3 +1,12 @@
+# 1.4.1 — 2026-12-02
+
+- Fix the supplied libWrapper error: modifier door clicks intentionally skip the next native handler, so register them as MIXED rather than WRAPPER. Retain native chaining for ordinary clicks and keep the handler installed after failed selection validation.
+- Correct the same conditional-chain contract in peeking's selected-door exclusion and cancellable PF2e check integration. Always-chaining handlers remain WRAPPER.
+- Move the editable GM/world door mouse combination to Configure Controls alongside the existing native Real Time keybinding. Hide its old Configure Settings row without changing the saved identifier or value.
+- Normalize native form elements before interpreting jQuery-style render arguments. Door configuration must attach to the visible form, not HTMLFormElement[0].
+- Add strict libWrapper-contract regression cases for repeated left/right modifier clicks, native clicks, disabled controls, failed validation and peeking. 436 tests pass; eight real-browser DOM checks verify visible settings panels, permissions and persistence. Full live Foundry acceptance remains pending.
+- Leave unrelated Levels/routinglib/other-module deprecation warnings and the separate WebGL context-loss report outside this focused hotfix.
+
 # 1.4.0 — 2026-12-02
 
 - Add configurable modifier-click native door interactions, default Alt + LMB, with adjacency, ownership, state and pending-result validation.

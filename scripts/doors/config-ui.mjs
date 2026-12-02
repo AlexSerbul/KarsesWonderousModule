@@ -18,7 +18,7 @@ export async function keyDialog() {
 export function installDoorConfiguration(request) {
   const render = async (app, html, _context, options = {}) => {
     if (!game.user.isGM || !game.settings.get(ID, 'doorsEnabled')) return;
-    const root = html?.[0] ?? html, primary = app.document;
+    const root = html?.nodeType===1?html:html?.[0], primary = app.document;
     if (!root || !primary?.door || root.querySelector('.kwm-doors-config')) return;
     const supplied = options.walls ?? app.options?.walls;
     const selected = (supplied ?? canvas.walls.controlled?.map(w => w.document) ?? []).filter(w => w.door && w.parent.id === primary.parent.id);
