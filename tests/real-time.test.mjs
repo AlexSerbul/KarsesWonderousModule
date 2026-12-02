@@ -2,6 +2,23 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {RealTimeClock, installRealTime} from "../scripts/real-time.mjs";
 
+test('browser timers receive the global receiver, and the started clock advances world time', async () => {
+  const saved = {setInterval: globalThis.setInterval, clearInterval: globalThis.clearInterval};
+  let callback, cancelled = false, time = 0, advanced = 0;
+  globalThis.setInterval = function(fn) {assert.equal(this, globalThis, 'Firefox Window.setInterval requires its Window receiver'); callback = fn; return 123;};
+  globalThis.clearInterval = function(id) {assert.equal(this, globalThis, 'Firefox Window.clearInterval requires its Window receiver'); assert.equal(id, 123); cancelled = true;};
+  try {
+    const clock = new RealTimeClock({advance: async seconds => {advanced += seconds;}, now: () => time});
+    clock.start(); assert.equal(clock.running, true); time = 3000; callback(); await clock.pending;
+    assert.equal(advanced, 3); await clock.stop(); assert.equal(cancelled, true); assert.equal(clock.running, false);
+  } finally {Object.assign(globalThis, saved);}
+});
+
+test('failed timer installation never leaves a phantom running clock', () => {
+  const clock = new RealTimeClock({advance: async () => {}, schedule: () => {throw Error('browser rejected timer');}});
+  assert.throws(() => clock.start(), /rejected timer/); assert.equal(clock.running, false);
+});
+
 test("Real Time serializes slow ticks, accounts for elapsed time, and flushes stop once", async () => {
   let time = 0, callback, cancelled = 0;
   const advances = [];

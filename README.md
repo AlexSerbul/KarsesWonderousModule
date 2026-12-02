@@ -1,10 +1,16 @@
-# Karses Wonderful Module 1.3.4
+# Karses Wonderful Module 1.3.5
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.3.4](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.3.4)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.3.4/multi-point-token-vision-1.3.4.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.3.5](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.3.5)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.3.5/multi-point-token-vision-1.3.5.zip) · [Changelog](CHANGELOG.md)
 
-## Hotfix 1.3.4 — Real Time duplicate activation
+## Hotfix 1.3.5 — browser-safe Real Time startup
+
+Restore the direct browser timer calls used by the supplied working time macro. The clock adapter had rebound Window.setInterval/clearInterval to a clock object, causing Illegal invocation in browsers. A failed timer installation also now resets the running state instead of leaving a phantom clock. Reload every client after updating.
+
+407 automated tests pass, including a Window-receiver regression. A real browser check reproduced the old Illegal invocation and verified the patched clock starts, advances its callback, stops, and performs no advances after stop. The actual Foundry GM/world-time handoff still needs a live retest. Door interactions remain in development and are not included.
+
+## Previous hotfix 1.3.4 — Real Time duplicate activation
 
 Real Time now uses only the supported onChange control handler. Foundry v13/v14 called both that and the legacy onClick handler when both were registered, causing duplicate player requests and immediately undoing direct GM starts. Repeated control preparation also replaces the existing tool instead of adding duplicates. Reload every client. 405 tests pass, including native dual-callback dispatch and player approval/GM start/stop flow. The door feature is still in development and is not part of this hotfix.
 

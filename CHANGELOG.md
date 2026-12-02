@@ -1,3 +1,10 @@
+# 1.3.5 — 2026-12-02
+
+- Fix browser timer receiver binding: call setInterval and clearInterval directly on globalThis, preserving the supplied macro's working calling semantics. Rebinding native Window timers to the clock instance could throw Illegal invocation before startup broadcast.
+- Reset running state if timer installation fails. Keep elapsed-time accounting and native game.time.advance.
+- 407 automated tests pass. A real browser check reproduced the old timer failure and verified patched start/advance/stop/no-post-stop-advance behavior. Actual Foundry world-time integration still needs live retesting.
+- Door interactions remain separate and are not included.
+
 # 1.3.4 — 2026-12-02
 
 - Fix Real Time registering both modern onChange and deprecated onClick. Native v13/v14 dispatch invokes both, duplicating player requests or starting and immediately stopping a GM clock.

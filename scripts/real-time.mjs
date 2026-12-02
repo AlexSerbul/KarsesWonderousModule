@@ -1,15 +1,19 @@
 import {MODULE_ID as ID} from "./settings.mjs";
 
-/** Serialized elapsed-time clock: slow updates never overlap or lose whole seconds. */
+/** Elapsed-time accounting follows the user's working socialEncounterClock macro.
+ * Keep browser timers called on globalThis, never rebound to this clock object. */
 export class RealTimeClock {
-  constructor({advance, now = () => performance.now(), schedule = setInterval, cancel = clearInterval}) {
+  constructor({advance, now = () => performance.now(),
+    schedule = (callback, delay) => globalThis.setInterval(callback, delay),
+    cancel = timer => globalThis.clearInterval(timer)}) {
     Object.assign(this, {advance, now, schedule, cancel});
     this.running = false; this.pending = Promise.resolve();
   }
   start() {
     if (this.running) return;
     this.running = true; this.started = this.now(); this.advanced = 0;
-    this.timer = this.schedule(() => this.tick().catch(console.error), 1000);
+    try {this.timer = this.schedule(() => this.tick().catch(error => console.error('Real Time could not advance world time', error)), 1000);}
+    catch (error) {this.running = false; throw error;}
   }
   tick() {
     const elapsed = Math.floor((this.now() - this.started) / 1000);
