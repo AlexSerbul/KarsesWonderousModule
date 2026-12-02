@@ -38,14 +38,22 @@ test("player control requests approval; active GM starts and pause/combat stop t
   installRealTime(); await hooks.get("ready")[0]();
   const controls = {tokens: {tools: {}}}; hooks.get("getSceneControlButtons")[0](controls);
   assert.equal(controls.tokens.tools["kwm-real-time"].visible, true); assert.equal(binding.restricted, false);
-  binding.onDown(); assert.equal(sent.at(-1).type, "kwm-real-time-request"); assert.equal(prompts.length, 0);
+  const tool = controls.tokens.tools["kwm-real-time"];
+  assert.equal(tool.onClick, undefined, 'v13/v14 must not dispatch both modern and legacy handlers');
+  const before = sent.length;
+  // Mirror native SceneControls: it invokes both callbacks if both are present.
+  tool.onChange?.({}, true); tool.onClick?.(true);
+  assert.equal(sent.length, before + 1); assert.equal(sent.at(-1).type, "kwm-real-time-request"); assert.equal(prompts.length, 0);
   game.user = gm;
   approve = false; await receive(sent.at(-1)); assert.equal(prompts.length, 1);
   approve = true; await receive({type: "kwm-real-time-request", user: "pc"});
   assert.equal(sent.at(-1).running, true);
   game.paused = true; hooks.get("pauseGame")[0](true); assert.equal(sent.at(-1).running, false);
-  game.paused = false; await controls.tokens.tools["kwm-real-time"].onClick();
+  game.paused = false; await tool.onChange?.({}, true); await tool.onClick?.(true);
   assert.equal(sent.at(-1).running, true);
   hooks.get("combatStart")[0](); assert.equal(sent.at(-1).running, false);
+  const legacy = {tokens: {tools: []}};
+  hooks.get("getSceneControlButtons")[0](legacy); hooks.get("getSceneControlButtons")[0](legacy);
+  assert.equal(legacy.tokens.tools.length, 1, 'repeated control preparation does not add duplicate buttons');
   await Promise.resolve();
 });

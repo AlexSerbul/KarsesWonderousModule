@@ -1,3 +1,10 @@
+# 1.3.4 — 2026-12-02
+
+- Fix Real Time registering both modern onChange and deprecated onClick. Native v13/v14 dispatch invokes both, duplicating player requests or starting and immediately stopping a GM clock.
+- Replace an existing Real Time tool on repeated array-based control preparation instead of duplicating it.
+- Extend regression coverage to mirror native dual-handler dispatch, single request emission, GM start remaining active, approval and pause/encounter stops. 405 tests pass. Reload every client.
+- Door interactions remain in development and are not included in this hotfix.
+
 # 1.3.3 — 2026-12-02
 
 - Fix confirmed v13 3D cover crash: pass the native edge-type table from polygon.config.edgeTypes on v13 or polygon._edgeTypes on v14 into the native wall-inclusion evaluator. Preserve native window/direction behavior and independent finite-height ray checks.

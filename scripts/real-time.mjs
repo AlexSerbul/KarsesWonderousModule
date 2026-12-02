@@ -73,8 +73,13 @@ export function installRealTime() {
     const token = Array.isArray(controls) ? controls.find(group => ["token", "tokens"].includes(group.name)) : controls.tokens ?? controls.token;
     if (!token) return;
     const tool = {name: "kwm-real-time", title: running ? "Stop Real Time" : "Start Real Time", icon: "fa-solid fa-clock",
-      visible: true, button: true, order: 100, onChange: request, onClick: request};
-    if (Array.isArray(token.tools)) token.tools.push(tool); else (token.tools ??= {})[tool.name] = tool;
+      visible: true, button: true, order: 100, onChange: request};
+    // v13 and v14 invoke BOTH callbacks when onChange and legacy onClick exist.
+    // That emitted duplicate player requests and toggled GM starts straight off.
+    if (Array.isArray(token.tools)) {
+      const index = token.tools.findIndex(item => item.name === tool.name);
+      if (index < 0) token.tools.push(tool); else token.tools[index] = tool;
+    } else (token.tools ??= {})[tool.name] = tool;
   });
   Hooks.on("renderSceneControls", (app, html) => {
     const root = html?.[0] ?? html;

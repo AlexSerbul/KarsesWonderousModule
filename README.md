@@ -1,10 +1,14 @@
-# Karses Wonderful Module 1.3.3
+# Karses Wonderful Module 1.3.4
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.3.3](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.3.3)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.3.3/multi-point-token-vision-1.3.3.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.3.4](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.3.4)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.3.4/multi-point-token-vision-1.3.4.zip) · [Changelog](CHANGELOG.md)
 
-## Hotfix 1.3.3 — Foundry v13 3D cover compatibility
+## Hotfix 1.3.4 — Real Time duplicate activation
+
+Real Time now uses only the supported onChange control handler. Foundry v13/v14 called both that and the legacy onClick handler when both were registered, causing duplicate player requests and immediately undoing direct GM starts. Repeated control preparation also replaces the existing tool instead of adding duplicates. Reload every client. 405 tests pass, including native dual-callback dispatch and player approval/GM start/stop flow. The door feature is still in development and is not part of this hotfix.
+
+## Previous hotfix 1.3.3 — Foundry v13 3D cover compatibility
 
 Fixes the confirmed console error in 3D cover: Foundry v13 stores native wall edge types on polygon configuration while v14 stores them on the polygon instance. Both are now handled. Cover calculation no longer aborts on that v13 API path. The working native eye-height vision path is unchanged.
 
