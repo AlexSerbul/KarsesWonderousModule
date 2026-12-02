@@ -380,7 +380,8 @@ function sceneObserverState(subject, observer, previous, computed, calculateCove
 async function processStealth(message, calculateCover, {subject: selected, recheck = false, sceneRecheck = false} = {}) {
   const context = message.flags?.pf2e?.context;
   const action = stealthAction(recheck ? {...context, isReroll: false} : context);
-  if (context?.kwmDoorInteraction) return;
+  if (context?.kwmDoorInteraction && context.kwmDoorInteraction.action !== 'peek') return;
+  if(!selected && context?.kwmDoorInteraction?.action==='peek')selected=await fromUuid(context.kwmDoorInteraction.token);
   if (!action || !recheck && message.getFlag(ID, "stealthProcessed") || !get("stealthEnabled")) return;
   const origin = context.origin?.token ? fromUuidSync(context.origin.token) : null;
   const scene = selected?.parent ?? origin?.parent ?? game.scenes.get(message.speaker?.scene);
@@ -562,7 +563,7 @@ async function updateDetection(subject, calculateCover) {
 /** Isolated wrapper: no temporary global actor conditions or roll-state mutation. */
 export function wrapStealthRoll(original) {
   return async function (check, context = {}, ...args) {
-    if (context.kwmDoorInteraction) return original.call(this, check, context, ...args);
+    if (context.kwmDoorInteraction && context.kwmDoorInteraction.action !== 'peek') return original.call(this, check, context, ...args);
     if (!get("stealthEnabled")) return original.call(this, check, context, ...args);
     const detection = seekAction(context);
     if (detection && get("seekEnabled") !== false) {
@@ -751,6 +752,7 @@ export function installStealth({calculateCover}) {
   });
   const api = game.modules.get(ID);
   api.api = {...api.api, detectionState, setDetection, reveal, manageDetection, refreshStealth,
+    assessStealth: (message,subject) => enqueue(() => {if(!authority())throw Error('Stealth assessment is GM-only');return processStealth(message,calculateCover,{subject});}),
     correctDetection: (subject, observer, state, expectedRevision) => enqueue(() => correctDetection(subject, observer, state, expectedRevision)),
     dismissDetectionReview: (subject, observer, revision) => enqueue(() => dismissDetectionReview(subject, observer, revision)),
     clearDetectionOverrides: (subject, observerId = null) => clearDetectionOverrides(subject, observerId, calculateCover),

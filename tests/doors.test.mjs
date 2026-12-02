@@ -1,11 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {actionsFor, adjacent, farOrigin, sideOf, doorConfig, configPatch, mergeDoorConfig, possessesKey, lockOutcome, forceOutcome, disableOutcome, lockPreset, nativeLevelDC, matchesDoorClick} from '../scripts/doors/rules.mjs';
+import {actionsFor, adjacent, farOrigin, sideOf, doorConfig, configPatch, mergeDoorConfig, possessesKey, thievesToolkit, lockOutcome, forceOutcome, disableOutcome, lockPreset, nativeLevelDC, matchesDoorClick} from '../scripts/doors/rules.mjs';
 import {DoorService, doorStamp} from '../scripts/doors/service.mjs';
 import {DoorStore, privateOwnership} from '../scripts/doors/store.mjs';
 import {latestThrottle, conePoints} from '../scripts/doors/peek.mjs';
 import {generatedKey, createKey, assignKey} from '../scripts/doors/keys.mjs';
-import {installDoorTransport, nativeDoorRoll, wrapDoorRoll, installDoorClicks} from '../scripts/doors/platform.mjs';
+import {installDoorTransport, nativeDoorRoll, wrapDoorRoll, installDoorClicks, installDoorState} from '../scripts/doors/platform.mjs';
 const ID='multi-point-token-vision';
 
 test('libWrapper contract: repeated modifier-clicks remain installed while ordinary door clicks chain exactly once',async()=>{
@@ -39,7 +39,7 @@ test('libWrapper contract: repeated modifier-clicks remain installed while ordin
 
 test('door menu only shows applicable actions, never exposes secret-door interactions to players',()=>{
   const config=doorConfig({peekable:true,keys:['key']});const wall={door:1,ds:0};
-  const options={inReach:true,hasKey:true};
+  const options={inReach:true,hasKey:true,hasTools:true};
   assert.deepEqual(new Set(actionsFor(wall,config,options)),new Set(['open','peek','lock']));
   assert.ok(!actionsFor({...wall,ds:2},config,options).includes('open'));
   assert.ok(actionsFor({...wall,ds:2},config,options).includes('pick'));
@@ -73,6 +73,12 @@ test('inventory key copies use persistent IDs and native source ancestry, never 
   assert.equal(possessesKey({items:[{name:'persistent',system:{quantity:1}}]},['persistent']),false);
   assert.equal(possessesKey({items:[{...item,system:{quantity:0}}]},['persistent']),false);
   assert.equal(item.system.quantity,1,'possession checks never consume keys');
+});
+
+test("picking requires a real usable thieves' toolkit, including renamed native copies but not replacement picks",()=>{
+  assert.ok(thievesToolkit({items:[{slug:'thieves-toolkit',system:{quantity:1}}]}));
+  assert.ok(thievesToolkit({items:[{name:'Translated and renamed',_stats:{compendiumSource:'Compendium.pf2e.equipment-srd.Item.zvLyCVD8g2PdHJAc'},system:{quantity:1}}]}));
+  for(const item of [{slug:'thieves-toolkit-replacement-picks'},{slug:'thieves-toolkit',isBroken:true},{slug:'thieves-toolkit',system:{quantity:0}},{name:"Thieves' Toolkit"}])assert.equal(thievesToolkit({items:[item]}),undefined);
 });
 test('lock picking accumulates native successes without resetting progress on failure or critical failure',()=>{
   const config=doorConfig({complexity:3,progress:1});
@@ -112,8 +118,8 @@ test('peeking mouse throttle keeps only the latest input and stops queued work',
 function serviceFixture({state=2,secret=false,key=true}={}){
   const scene={id:'scene'},user={id:'player',active:true,isGM:false,can:()=>true};
   const wall={uuid:'Scene.scene.Wall.door',id:'door',documentName:'Wall',parent:scene,door:secret?2:1,ds:state,c:[100,0,100,100],_stats:{modifiedTime:1},
-    async update(patch){Object.assign(this,patch);this._stats.modifiedTime++;}};
-  const actor={uuid:'Actor.pc',isOfType:()=>true,testUserPermission:who=>who.id==='player',items:key?[{flags:{[ID]:{doorKey:'key'}},system:{quantity:1}}]:[]};
+    async update(patch,options){Object.assign(this,patch);this.lastOptions=options;this._stats.modifiedTime++;}};
+  const actor={uuid:'Actor.pc',isOfType:()=>true,testUserPermission:who=>who.id==='player',items:[{slug:'thieves-toolkit',system:{quantity:1}},...(key?[{flags:{[ID]:{doorKey:'key'}},system:{quantity:1}}]:[])]};
   const token={uuid:'Scene.scene.Token.pc',id:'pc',documentName:'Token',parent:scene,actor,elevation:0,object:{center:{x:0,y:50},w:100,h:100}};
   let config={...doorConfig({keys:['key'],peekable:true,complexity:3}),revision:1},degree=2,rollHook=()=>{},reviews=0,triggers=0;
   const store={get:async()=>structuredClone(config),patch:async(_walls,patch)=>{config={...config,...patch,revision:config.revision+1};}};
@@ -139,8 +145,37 @@ test('shared lock progress unlocks once, force DC follows the current lock DC, a
   const changed=serviceFixture();changed.rollHook(()=>{changed.wall.ds=1;});
   assert.deepEqual(await changed.service.execute(changed.request('pick'),changed.user),{cancelled:true});assert.equal(changed.config().progress,0);assert.equal(changed.reviews(),1);
 });
+
+test('failure cannot unlock a relocked door with old completed progress, and toolkit removal prevents a roll',async()=>{
+  const f=serviceFixture();f.config().progress=3;f.degree(1);
+  await f.service.execute(f.request('pick'),f.user);assert.equal(f.wall.ds,2,'failure must never unlock');
+  f.degree(0);await f.service.execute(f.request('pick'),f.user);assert.equal(f.wall.ds,2);
+  f.token.actor.items=f.token.actor.items.filter(item=>item.slug!=='thieves-toolkit');
+  await assert.rejects(f.service.execute(f.request('pick'),f.user),/toolkit/);
+  assert.ok(!(await f.service.execute({...f.request('pick'),op:'menu'},f.user)).actions.includes('pick'));
+});
+
+test('Force Open success publishes broken state, blocks closing, and checks the trap before opening',async()=>{
+  const f=serviceFixture();f.degree(2);await f.service.execute(f.request('force'),f.user);
+  assert.equal(f.wall.ds,1);assert.equal(f.config().broken,true);assert.equal(f.wall[`flags.${ID}.doorPublic.broken`],true);
+  assert.equal(f.triggers(),1);assert.equal(f.wall.lastOptions[ID].trapHandled,true);
+  await assert.rejects(f.service.execute(f.request('close'),f.user),/changed/);
+  const critical=serviceFixture();critical.degree(3);await critical.service.execute(critical.request('force'),critical.user);
+  assert.equal(critical.wall.ds,1);assert.equal(critical.config().broken,false);
+  const normal=serviceFixture({state:0});await normal.service.execute(normal.request('open'),normal.user);assert.equal(normal.triggers(),1);
+});
+
+test('native relocking resets partial picking progress and native closing is rejected while broken',async()=>{
+  const f=serviceFixture(),hooks=new Map(),warnings=[];f.config().progress=2;
+  const gm={id:'gm',isGM:true};globalThis.game={user:gm,users:{activeGM:gm},settings:{get:()=>true}};
+  globalThis.Hooks={on:(name,fn)=>hooks.set(name,fn)};globalThis.ui={notifications:{warn:m=>warnings.push(m)}};
+  installDoorState(f.service.store);await hooks.get('updateWall')(f.wall,{ds:2});assert.equal(f.config().progress,0);
+  f.wall.flags={[ID]:{doorPublic:{broken:true}}};assert.equal(hooks.get('preUpdateWall')(f.wall,{ds:0}),false);
+  assert.equal(hooks.get('preUpdateWall')(f.wall,{ds:2}),false);assert.equal(hooks.get('preUpdateWall')(f.wall,{ds:1}),undefined);assert.equal(warnings.length,2);
+  for(const key of ['game','Hooks','ui'])delete globalThis[key];
+});
 test('using a valid key only changes door lock state and never consumes inventory',async()=>{
-  const f=serviceFixture();const item=f.token.actor.items[0];await f.service.execute(f.request('unlock'),f.user);assert.equal(f.wall.ds,0);
+  const f=serviceFixture();const item=f.token.actor.items[1];await f.service.execute(f.request('unlock'),f.user);assert.equal(f.wall.ds,0);
   await f.service.execute(f.request('lock'),f.user);assert.equal(f.wall.ds,2);assert.equal(item.system.quantity,1);
 });
 test('generated key pools produce editable names, descriptions and an image',()=>{

@@ -6,7 +6,8 @@ import {connectSecretDoorStore, discoverSecretDoors} from '../scripts/doors/dete
 
 for(const useLibWrapper of [false,true])test(`peeking adapter (${useLibWrapper?'libWrapper':'fallback'}) caches LOS, coalesces mouse events, and cleans up`,async()=>{
   const hooks=new Map(),stage=new Map(),keys=new Map(),sources=[];let casts=0,paints=0,destroyed=0;
-  const polygon={clone(){return this;},applyConstraint(){paints++;return this;},contains:()=>true};
+  let inCone=true;
+  const polygon={clone(){return this;},applyConstraint(){paints++;return this;},contains:()=>inCone};
   class Source {
     constructor(options){Object.assign(this,options);sources.push(this);}
     initialize(data){this.data={...data};this.x=data.x;this.y=data.y;this._createShapes();}
@@ -18,7 +19,7 @@ for(const useLibWrapper of [false,true])test(`peeking adapter (${useLibWrapper?'
   const scene={id:'scene'},wall={uuid:'Wall.door',parent:scene,door:1,ds:0,c:[100,0,100,100]},
     token={uuid:'Token.pc',parent:scene,x:0,y:0,elevation:0,width:1,height:1,actor:{isOwner:true},object:{center:{x:50,y:50},w:100,h:100,
       vision:{active:true,data:{x:50,y:50,elevation:4.5,radius:200,visionMode:'basic'},blinded:{},suppression:{}}}};
-  globalThis.CONFIG={Canvas:{polygonBackends:{sight:Backend},visionSourceClass:Source,detectionModes:{basicSight:{testVisibility:()=>true},scent:{testVisibility:()=>true}}}};
+  globalThis.CONFIG={Canvas:{polygonBackends:{sight:Backend},visionSourceClass:Source,detectionModes:{basicSight:{testVisibility:()=>true},lightPerception:{testVisibility:()=>true},scent:{testVisibility:()=>true}}}};
   globalThis.canvas={ready:true,scene,dimensions:{distancePixels:20,maxR:1000},stage:{on:(n,f)=>stage.set(n,f),off:n=>stage.delete(n)},perception:{update(){}}};
   globalThis.window={addEventListener:(n,f)=>keys.set(n,f),removeEventListener:n=>keys.delete(n)};
   globalThis.Hooks={on:(n,f)=>hooks.set(n,f)};globalThis.game={user:{id:'player'}};
@@ -36,6 +37,11 @@ for(const useLibWrapper of [false,true])test(`peeking adapter (${useLibWrapper?'
   const source=sources[0];assert.ok(source.x>100);assert.equal(source.data.elevation,4.5);assert.equal(source.data.angle,60);
   assert.equal(CONFIG.Canvas.detectionModes.scent.testVisibility(source),false);
   assert.equal(CONFIG.Canvas.detectionModes.scent.testVisibility({}),true);
+  const visible={tests:[{point:{x:150,y:50}}]};
+  assert.equal(CONFIG.Canvas.detectionModes.lightPerception.testVisibility(source,{},visible),true);
+  inCone=false;assert.equal(CONFIG.Canvas.detectionModes.lightPerception.testVisibility(source,{},visible),false,'angle-ignoring native visual modes cannot retain tokens after the cone moves away');
+  assert.equal(CONFIG.Canvas.detectionModes.basicSight.testVisibility(source,{},visible),false);
+  assert.equal(CONFIG.Canvas.detectionModes.lightPerception.testVisibility({}, {},visible),true,'ordinary native sight is unchanged');inCone=true;
   assert.equal(new Backend()._testEdgeInclusion({object:{uuid:wall.uuid}}),true,'ordinary native sources keep the door');
   const backend=new Backend();backend.config={source};assert.equal(backend._testEdgeInclusion({object:{uuid:wall.uuid}}),false);
   for(let i=0;i<200;i++)stage.get('pointermove')({getLocalPosition:()=>({x:200+i,y:90})});

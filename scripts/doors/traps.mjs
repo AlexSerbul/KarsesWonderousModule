@@ -22,9 +22,10 @@ export function hazardPreset(actor) {
 /** Native open events and Disable critical failures share one GM trigger handler. */
 export function installDoorTraps(store) {
   const authority=()=>game.user.isGM && game.users.activeGM?.id===game.user.id;
-  const seen=new Map();
-  const trigger=async(wall,{user,token,reason='Opened an undiscovered trapped door'}={})=>{
+  const seen=new WeakSet();
+  const trigger=async(wall,{user,token,opening=false,reason='Opened an undiscovered trapped door'}={})=>{
     if (!authority() || !game.settings.get(ID,'doorsEnabled')) return;
+    if(opening && wall.flags?.[ID]?.doorPublic?.trapDiscovered)return;
     const config=await store.get(wall);
     if(config.trapDC==null || config.trapDisabled) return;
     game.togglePause(true,{broadcast:true});
@@ -36,11 +37,12 @@ export function installDoorTraps(store) {
     }
     await gmDoorMessage(`<p><strong>Door trap triggered.</strong> ${escape(who)}: ${escape(reason)}.${hazard}</p>`,token);
   };
-  Hooks.on('updateWall',(wall,changes,_options,user)=>{
-    if(!authority() || changes.ds!==1 || !wall.door || wall.flags?.[ID]?.doorPublic?.trapDiscovered) return;
-    const stamp=wall._stats?.modifiedTime ?? JSON.stringify(changes);
-    if(seen.get(wall.uuid)===stamp) return;
-    seen.set(wall.uuid,stamp);if(seen.size>1000)seen.delete(seen.keys().next().value);
+  Hooks.on('updateWall',(wall,changes,options,user)=>{
+    if(!authority() || Number(changes.ds)!==1 || !wall.door || wall.flags?.[ID]?.doorPublic?.trapDiscovered) return;
+    if(options?.[ID]?.trapHandled && game.users.get(user)?.isGM)return;
+    // Embedded walls need not have _stats. Identical {ds:1} payloads are
+    // separate openings, not a permanent duplicate signature for this door.
+    if(seen.has(changes))return;seen.add(changes);
     trigger(wall,{user}).catch(error=>console.error(ID+' | Door trap',error));
   });
   return {trigger};
@@ -48,10 +50,15 @@ export function installDoorTraps(store) {
 
 /** Add a child to the native control: it inherits native visibility and fog rules. */
 export function installTrapMarkers() {
-  let texture;
+  let texture,brokenTexture;
   const refresh=async control=>{
     if(!control || control.destroyed) return;
     const wall=control.wall.document;
+    const broken=!!game.settings.get(ID,'doorsEnabled') && !!wall.flags?.[ID]?.doorPublic?.broken;
+    if(broken && control.icon){
+      brokenTexture ??= foundry.canvas.loadTexture(`modules/${ID}/icons/door-broken.svg`);
+      const asset=await brokenTexture;if(!control.destroyed && asset && wall.flags?.[ID]?.doorPublic?.broken){control.icon.texture=asset;control._kwmBrokenIcon=true;}
+    } else if(control._kwmBrokenIcon && control.icon){control.icon.texture=control._getTexture();control._kwmBrokenIcon=false;}
     const show=!!game.settings.get(ID,'doorsEnabled') && !!wall.flags?.[ID]?.doorPublic?.trapDiscovered && (wall.door!==2 || game.user.isGM);
     if(!show){if(control._kwmTrapIcon)control._kwmTrapIcon.visible=false;return;}
     texture ??= foundry.canvas.loadTexture('icons/svg/hazard.svg');

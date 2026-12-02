@@ -35,7 +35,7 @@ async function visit(path) {
   }
 }
 for (const entry of manifest.esmodules) await visit(entry);
-const files = [...new Set(["module.json", "README.md", "SCENT.md", "DOORS.md", "RULES.md", "DETECTION.md", "GEOMETRY-3D.md", "CHANGELOG.md", "FLAT-CHECK-AUDIT.md", "VERSION-CONTROL.md", ...runtime, ...(manifest.styles ?? [])])];
+const files = [...new Set(["module.json", "README.md", "SCENT.md", "DOORS.md", "RULES.md", "DETECTION.md", "GEOMETRY-3D.md", "CHANGELOG.md", "FLAT-CHECK-AUDIT.md", "VERSION-CONTROL.md", "icons/door-broken.svg", ...runtime, ...(manifest.styles ?? [])])];
 for (const path of files) {
   if (path.includes("..") || path.startsWith("/")) throw Error("Invalid package path");
   const bytes = await readFile(new URL(path, root));

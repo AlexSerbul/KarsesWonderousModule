@@ -11,8 +11,8 @@ There are no separate Listen or Inspect buttons. Existing Seek/Search handles he
 Select the door walls and open wall configuration. The **Door interactions** section supports bulk editing: only changed fields are saved, preserving individual DCs, keys and unrelated native wall settings.
 
 - **Peekable** allows the peeking action. **Soundproof** prevents existing Seek hearing propagation through the closed door, including when ordinary door penalties would allow it. Opening the door allows hearing again. Soundproof does not block scent.
-- **Lock DC** and **Required successes** control picking. Successful picking adds one success; a critical success adds two. Failure does not erase progress. Reaching the requirement unlocks the door.
-- **Force Open DC** follows the current Lock DC when blank. Native success opens and marks the door broken; critical success can avoid damage. Critical failure jams it, applying the native −2 circumstance penalty to subsequent Force Open attempts.
+- **Lock DC** and **Required successes** control picking. Successful picking adds one success; a critical success adds two. Failure does not erase progress and never unlocks the door. Relocking resets progress. A usable native thieves' toolkit must be in inventory; renamed native copies work, replacement picks alone do not. Reaching the requirement on a successful check unlocks the door.
+- **Force Open DC** follows the current Lock DC when blank. Native success opens and marks the door broken, with a distinct icon. Broken doors cannot close or lock through either native controls or this menu until the GM clears **Broken door** after repair; critical success can avoid damage. Critical failure jams it, applying the native −2 circumstance penalty to subsequent Force Open attempts.
 - **Secret door Stealth DC** enables discovery by Seek/Search. Blank disables automatic secret-door discovery. Success or critical success converts the secret door to a regular door while preserving its lock state, keys and remaining settings.
 - **Trap Stealth DC**: blank means untrapped. A number makes the trap eligible for the same Seek/Search roll. A successful discovery adds a small trap warning beside the native door icon for the whole party. It inherits the door control's native visibility; it does not reveal doors through fog or expose an undiscovered secret door control.
 - **Disable a Device DC**, **Disabling successes required**, **Disabling progress** and **Trap disabled** control disarming. Success adds one success; critical success adds two. Reaching the requirement disables the trap and removes its active warning. Critical failure pauses and alerts the GM to resolve the trap. Blank DC or success count leaves completion to GM adjudication.
@@ -35,7 +35,7 @@ One key can operate multiple doors, and a door can accept several keys. Persiste
 
 ## Peeking and native systems
 
-Peeking rolls native Hide once. Failure can reveal the peeker's location through the existing per-observer hearing/detection system; it does not prevent peeking. Existing GM detection overrides remain independent.
+Peeking rolls native Hide once and resolves it through the existing Stealth system, including its applied effect, blind chat report, cover/feats/senses and per-observer records. Assessment completes before the view starts. Failure does not prevent peeking. Existing GM detection overrides remain independent and can mask a new calculated Hidden result until cleared.
 
 Only the requesting client receives an additional native vision source at the doorway. The closed door and token stay stationary. A 60-degree cone follows the mouse, retaining native lighting, vision mode, elevation, surrounding wall geometry and fog behavior. Nonvisual detection modes do not receive extra reach from this source.
 
@@ -53,7 +53,7 @@ The feature is isolated under `scripts/doors/`, with injected document/roll/stor
 
 ## Verification
 
-436 Node regression tests pass across the module. Door fixtures exercise action eligibility, ownership/adjacency/stale-result checks, native action dispatch, key copies, bulk patches, private vault initialization and concurrent writes, secret doors, traps, pauses, hazard links, disabling progress, native-control marker lifetime, and peeking cleanup. A 200-mouse-event fixture performs one doorway LOS build and coalesces rotation updates.
+445 Node regression tests pass across the module. Door fixtures exercise action eligibility, ownership/adjacency/stale-result checks, native action dispatch, key copies, bulk patches, private vault initialization and concurrent writes, secret doors, traps, pauses, hazard links, disabling progress, native-control marker lifetime, and peeking cleanup. A 200-mouse-event fixture performs one doorway LOS build and coalesces rotation updates.
 
 Browser DOM checks cover actual configuration inputs, dirty-only bulk edits, hazard drops and key assignment/name display. The 1.4.1 check additionally verifies visible native-form attachment and Configure Controls placement/persistence, including preserving old click preferences and GM-only editing. It used test document adapters. Native Foundry v13/v14 APIs were inspected, but these checks do not constitute a live Foundry multiplayer/GPU test; live acceptance of peeking, Wall Height, third-party modules and real player/GM clients remains pending.
 

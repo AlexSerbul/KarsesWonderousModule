@@ -1,11 +1,9 @@
 import {MODULE_ID as ID} from '../settings.mjs';
 import {inSeekArea, visualSeekReach} from '../seek.mjs';
 import {degreeOfSuccess} from '../stealth-rules.mjs';
-import {prepareScentObserver, lookupHearing} from '../scent.mjs';
-import {oppositeTargets} from './platform.mjs';
 import {escapeHTML as escape} from '../stealth-ui.mjs';
 import {naturalResult as natural} from '../stealth.mjs';
-const has = (actor, condition) => !!actor?.hasCondition?.(condition) || !!actor?.statuses?.has?.(condition);
+import {doorPoint} from './rules.mjs';
 export function doorSummary(rows) {
   return rows.length ? `<section class="kwm-door-results">${rows.map(row => `<p><strong>${escape(row.name)}</strong>: ${escape(row.text)}</p>`).join('')}</section>` : '';
 }
@@ -13,26 +11,18 @@ export async function gmDoorMessage(content, token) {
   return ChatMessage.create({content, speaker: ChatMessage.getSpeaker({token}), blind: true,
     whisper: game.users.filter(user => user.isGM).map(user => user.id)});
 }
-export async function detectPeek(result, token, wall) {
-  const api = game.modules.get(ID).api, rows = [];
-  // Reuse the existing observer hearing cache and door policy. No second
-  // propagation algorithm or special door-listening exception is needed.
-  for (const observer of oppositeTargets(wall, token, Array.from(token.parent.tokens)).filter(t => t.actor?.isOfType?.('creature'))) {
-    if (has(observer.actor, 'dead')) continue;
-    await prepareScentObserver(observer, [token], {includeHearing:true});
-    if (!lookupHearing(observer, token)?.reachable) continue;
-    const statistic = observer.actor.getStatistic('perception');
-    const dc = (statistic?.withRollOptions?.({origin: token.actor}) ?? statistic)?.dc?.value;
-    if (!Number.isFinite(dc)) {rows.push({name:observer.name,text:'GM review: native opposing DC unavailable'}); continue;}
-    const previous = api.detectionState(token, observer), degree = degreeOfSuccess(result.roll.total, dc, natural(result.roll));
-    if (degree < 2 && ['undetected','unnoticed'].includes(previous)) await api.setDetection(token, observer, 'hidden',
-      {manual:false,source:'door-peek',causes:[{type:'door-peek',wall:wall.uuid}]});
-    rows.push({name:observer.name,text:`${result.roll.total} vs Perception DC ${dc}: ${degree >= 2 ? 'peek unnoticed' : 'peek may be noticed; position located by hearing'}`});
-  }
-  if (rows.length) await gmDoorMessage(doorSummary(rows), token);
-}
 let storeOf = null;
 export function connectSecretDoorStore(store) {storeOf = store;}
+export function doorFaces(wall,seeker) {
+  const origin=seeker.object?.center;if(!origin)return [];
+  const [x,y,bx,by]=wall.c,dx=bx-x,dy=by-y,length=Math.hypot(dx,dy);
+  if(!length)return [];
+  const points=[doorPoint(wall,origin),{x:(x+bx)/2,y:(y+by)/2},
+    {x:x+dx/length*Math.min(2,length/2),y:y+dy/length*Math.min(2,length/2)},
+    {x:bx-dx/length*Math.min(2,length/2),y:by-dy/length*Math.min(2,length/2)}];
+  return points.map(point=>{const d=Math.hypot(origin.x-point.x,origin.y-point.y);
+    return d ? {x:point.x+(origin.x-point.x)/d*Math.min(2,d/2),y:point.y+(origin.y-point.y)/d*Math.min(2,d/2)} : point;});
+}
 export async function discoverSecretDoors({seeker, roll, area}) {
   if (!game.user.isGM || !storeOf || !game.settings.get(ID, 'doorsEnabled')) return [];
   const rows = [];
@@ -43,9 +33,11 @@ export async function discoverSecretDoors({seeker, roll, area}) {
     if(wall.door===2 && config.secretDC!=null) checks.push({kind:'secret',dc:config.secretDC});
     if(config.trapDC!=null && !config.trapDisabled && !wall.flags?.[ID]?.doorPublic?.trapDiscovered) checks.push({kind:'trap',dc:config.trapDC});
     if(!checks.length) continue;
-    const center = {x: (wall.c[0] + wall.c[2]) / 2, y: (wall.c[1] + wall.c[3]) / 2};
-    const sample = {parent: wall.parent, level: seeker.level, object: {center, w: 2, h: 2}};
-    if (inSeekArea(sample, area) !== true || !visualSeekReach(seeker, sample)) continue;
+    const visible=doorFaces(wall,seeker).some(center=>{
+      const sample={parent:wall.parent,level:seeker.level,object:{center,w:2,h:2}};
+      return inSeekArea(sample,area)===true && visualSeekReach(seeker,sample);
+    });
+    if(!visible)continue;
     const updates={};
     for(const check of checks){
       const degree = degreeOfSuccess(roll.total, check.dc, natural(roll));

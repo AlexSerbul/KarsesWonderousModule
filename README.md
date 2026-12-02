@@ -1,10 +1,20 @@
-# Karses Wonderful Module 1.4.1
+# Karses Wonderful Module 1.4.2
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.4.1](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.4.1)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.4.1/multi-point-token-vision-1.4.1.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.4.2](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.4.2)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.4.2/multi-point-token-vision-1.4.2.zip) · [Changelog](CHANGELOG.md)
 
-## Hotfix 1.4.1 — door controls and settings placement
+## Hotfix 1.4.2 — door actions and trap detection
+
+Peeking now constrains native visual detection to its current cone, including modes that normally ignore source angles. Its one Hide roll runs through the existing Stealth report/effect/per-observer system, completing before the view starts. Existing GM overrides remain in force until cleared.
+
+Picking requires a usable native thieves' toolkit in inventory. Relocking resets progress, and a failed/critically failed pick can never unlock a lock from old completed progress. Force Open success gives a distinct broken-door icon and prevents closing or locking through either the menu or native controls until the GM repairs it.
+
+Seek/Search tests the visible door face instead of points exactly on its blocking wall line, fixing missed door/trap discovery. Trap alerts no longer deduplicate separate openings forever on embedded walls without timestamps. Menu Open/Force Open also checks the undiscovered trap directly, pauses and sends the short linked-hazard GM alert once.
+
+**445 regression tests pass**, including native angle-ignoring detection, Peek's full Stealth integration, toolkit requirements, relock/failure transitions, broken door controls/icons, wall-edge trap discovery, and repeated native/menu trap alerts. These are adapter/runtime fixtures; live Foundry multiplayer/GPU acceptance remains pending. Reload every client.
+
+## Previous hotfix 1.4.1 — door controls and settings placement
 
 Fixes the confirmed console error where libWrapper disabled the Alt-click door handler after it intentionally consumed a click. Door click handling, peeking's selected-door exclusion and cancellable PF2e checks now use the appropriate conditional-chain registration. Ordinary clicks continue to call the native handler.
 

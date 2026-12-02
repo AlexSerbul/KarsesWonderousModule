@@ -1,4 +1,5 @@
-import {actionsFor, adjacent, possessesKey, lockOutcome, forceOutcome, disableOutcome, DOOR} from './rules.mjs';
+import {MODULE_ID as ID} from '../settings.mjs';
+import {actionsFor, adjacent, possessesKey, thievesToolkit, lockOutcome, forceOutcome, disableOutcome, DOOR} from './rules.mjs';
 
 export const doorStamp = wall => JSON.stringify([wall.uuid, wall.door, wall.ds, wall.c, wall._stats?.modifiedTime]);
 /** Authority-side policy, injectable for tests and future module separation. */
@@ -13,18 +14,23 @@ export class DoorService {
     if (!user.isGM && wall.door === DOOR.SECRET) throw Error('Door unavailable');
     if (!user.isGM && (!user.can('WALL_DOORS') || this.paused())) throw Error('Door interaction is not permitted');
     if (!adjacent(wall, token, this.scale()) || !await this.approach(wall, token)) throw Error('Move next to the door on the same accessible level');
-    const config = await this.store.get(wall);
-    const actions = actionsFor(wall, config, {isGM: user.isGM, inReach: true, hasKey: possessesKey(token.actor, config.keys),trapFound:!!wall.flags?.['multi-point-token-vision']?.doorPublic?.trapDiscovered});
+    let config = await this.store.get(wall);
+    if(wall.ds===DOOR.LOCKED && config.progress>=config.complexity){
+      await this.store.patch([wall],{progress:0});config=await this.store.get(wall);
+    }
+    const actions = actionsFor(wall, config, {isGM: user.isGM, inReach: true, hasTools:!!thievesToolkit(token.actor),hasKey: possessesKey(token.actor, config.keys),trapFound:!!wall.flags?.[ID]?.doorPublic?.trapDiscovered});
     return {wall, token, config, actions};
   }
   async execute(request, user) {
     if (!['menu', 'execute'].includes(request.op)) throw Error('Invalid door operation');
     const before = await this.resolve(request, user), {wall, token, config, actions} = before;
     if (request.op === 'menu') return {actions, stamp: doorStamp(wall)};
+    if(request.action==='pick' && !thievesToolkit(token.actor))throw Error("A usable thieves' toolkit is required in inventory");
     if (!actions.includes(request.action) || request.stamp !== doorStamp(wall)) throw Error('Door changed; reopen the interaction menu');
     if (['open', 'close', 'lock', 'unlock'].includes(request.action)) {
       const states = {open: DOOR.OPEN, close: DOOR.CLOSED, lock: DOOR.LOCKED, unlock: DOOR.CLOSED};
-      await wall.update({ds: states[request.action]}, {sound: true});
+      if(request.action==='open')await this.trigger(wall,{user:user.id,token,opening:true});
+      await wall.update({ds: states[request.action]}, {sound: true,[ID]:{trapHandled:request.action==='open'}});
       if (request.action === 'lock' || request.action === 'unlock') await this.store.patch([wall], {progress: 0});
       return {ok: true};
     }
@@ -50,9 +56,11 @@ export class DoorService {
     } else if (request.action === 'force') {
       const outcome = forceOutcome(config, result.degree);
       await this.store.patch([wall], {broken: outcome.broken, jammed: outcome.jammed});
-      if (outcome.opened) await wall.update({ds: DOOR.OPEN}, {sound: true});
+      if (outcome.opened) {
+        await this.trigger(wall,{user:user.id,token,opening:true});
+        await wall.update({ds: DOOR.OPEN,[`flags.${ID}.doorPublic.broken`]:outcome.broken}, {sound: true,[ID]:{trapHandled:true}});
+      }
     } else if (request.action === 'peek') {
-      await this.detect(result, token, wall);
       return {ok: true, peek: {wall: wall.uuid, token: token.uuid, stamp: doorStamp(wall)}};
     }
     return {ok: true};

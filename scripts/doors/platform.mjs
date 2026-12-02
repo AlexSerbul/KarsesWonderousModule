@@ -1,12 +1,18 @@
 import {MODULE_ID as ID} from '../settings.mjs';
-import {doorPoint, sideOf, matchesDoorClick} from './rules.mjs';
+import {doorPoint, matchesDoorClick} from './rules.mjs';
 const scopes = new Map();
 const outcomes = ['criticalFailure', 'failure', 'success', 'criticalSuccess'];
 export function installDoorClicks(open) {
   const proto=CONFIG.Canvas.doorControlClass.prototype;
   for(const name of ['_onMouseDown','_onRightDown']) {
     const wrapper=function(wrapped,event,...args){
-      if(!game.settings.get(ID,'doorsEnabled')||!matchesDoorClick(event,game.settings.get(ID,'doorClick'))) return wrapped(event,...args);
+      const enabled=game.settings.get(ID,'doorsEnabled');
+      if(!enabled||!matchesDoorClick(event,game.settings.get(ID,'doorClick'))){
+        if(enabled && this.wall?.document?.flags?.[ID]?.doorPublic?.broken){
+          event.stopPropagation();return ui.notifications.warn('This door is broken open. Repair it before closing or locking it.');
+        }
+        return wrapped(event,...args);
+      }
       event.stopPropagation();
       return open(this).catch(error=>ui.notifications.warn(error.message));
     };
@@ -15,6 +21,25 @@ export function installDoorClicks(open) {
     if(globalThis.libWrapper?.register)libWrapper.register(ID,`CONFIG.Canvas.doorControlClass.prototype.${name}`,wrapper,'MIXED');
     else {const original=proto[name];proto[name]=function(...args){return wrapper.call(this,original.bind(this),...args);};}
   }
+}
+export function installDoorState(store) {
+  Hooks.on('preUpdateWall',(wall,changes)=>{
+    if(game.settings.get(ID,'doorsEnabled') && wall.flags?.[ID]?.doorPublic?.broken && Object.hasOwn(changes,'ds') && Number(changes.ds)!==1){
+      ui.notifications.warn('This door is broken open. Repair it before closing or locking it.');return false;
+    }
+  });
+  Hooks.on('updateWall',(wall,changes)=>{
+    if(!game.user.isGM || game.users.activeGM?.id!==game.user.id || !game.settings.get(ID,'doorsEnabled') || Number(changes.ds)!==2)return;
+    return store.get(wall).then(config=>config.progress ? store.patch([wall],{progress:0}) : null).catch(error=>console.error(ID+' | Reset lock progress',error));
+  });
+  const sync=async()=>{
+    if(!game.user.isGM || game.users.activeGM?.id!==game.user.id || !game.settings.get(ID,'doorsEnabled') || !canvas.ready)return;
+    if(!game.journal.find(journal=>journal.getFlag(ID,'doorVault')))return;
+    for(const wall of canvas.scene.walls){if(!wall.door)continue;const config=await store.get(wall);
+      if(!!wall.flags?.[ID]?.doorPublic?.broken!==config.broken)await wall.update({[`flags.${ID}.doorPublic.broken`]:config.broken,...(config.broken?{ds:1}:{})});
+    }
+  };
+  Hooks.on('canvasReady',()=>sync().catch(error=>console.error(ID+' | Door state',error)));
 }
 export function wrapDoorRoll(original) {
   return function(check, context = {}, ...args) {
@@ -40,6 +65,7 @@ export async function nativeDoorRoll(action, token, wall, config, user) {
     if (!result?.roll) return null;
     const degree = outcomes.indexOf(result.outcome);
     if (dc != null && degree < 0) throw Error('Native action returned no degree of success; door unchanged');
+    if(action==='peek' && result.message)await game.modules?.get(ID)?.api?.assessStealth?.(result.message,token);
     return {...result, degree};
   } finally {scopes.delete(token.actor.uuid);}
 }
@@ -94,5 +120,3 @@ export function installDoorTransport(handle) {
   Hooks.on('renderChatMessageHTML', (message, html) => {if (message.getFlag(ID, 'doorRequest')) (html?.[0] ?? html).hidden = true;});
   return request;
 }
-export const oppositeTargets = (wall, token, targets) => targets.filter(target => target.id !== token.id && target.object
-  && sideOf(wall, target.object.center) * sideOf(wall, token.object.center) < 0);

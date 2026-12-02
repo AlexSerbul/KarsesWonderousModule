@@ -1,21 +1,22 @@
 import {MODULE_ID as ID} from '../settings.mjs';
 import {DoorStore} from './store.mjs';
 import {DoorService, doorStamp} from './service.mjs';
-import {nativeDoorRoll, doorApproach, installDoorTransport, installDoorClicks} from './platform.mjs';
+import {nativeDoorRoll, doorApproach, installDoorTransport, installDoorClicks, installDoorState} from './platform.mjs';
 import {installPeeking} from './peek.mjs';
 import {installDoorConfiguration} from './config-ui.mjs';
 import {assignKey, createKey} from './keys.mjs';
-import {connectSecretDoorStore, detectPeek, discoverSecretDoors, gmDoorMessage, doorSummary} from './detection.mjs';
+import {connectSecretDoorStore, discoverSecretDoors, gmDoorMessage, doorSummary} from './detection.mjs';
 import {escapeHTML as escape} from '../stealth-ui.mjs';
 import {installDoorTraps, installTrapMarkers} from './traps.mjs';
 const LABELS = {open:'Open', close:'Close', peek:'Peek Inside', pick:'Pick a Lock', force:'Force Open', lock:'Lock', unlock:'Unlock',disable:'Disable a Device'};
 export function installDoors() {
   if (!CONFIG.Canvas.doorControlClass?.prototype) return;
   const store = new DoorStore(); connectSecretDoorStore(store);
+  installDoorState(store);
   const traps=installDoorTraps(store);installTrapMarkers();
   const service = new DoorService({document: uuid => fromUuid(uuid), scene: () => canvas.scene,
     scale: () => canvas.dimensions.distancePixels, paused: () => game.paused, store, approach: doorApproach,
-    roll: nativeDoorRoll, detect: detectPeek, trigger:traps.trigger,
+    roll: nativeDoorRoll, trigger:traps.trigger,
     review: (text, _wall, token) => gmDoorMessage(`<p>${escape(text)}</p>`, token)});
   let serverQueue = Promise.resolve();
   const handle = (request, user) => {
@@ -34,7 +35,7 @@ export function installDoors() {
       const records = await store.patch(walls, request.patch);
       for (let i = 0; i < walls.length; i++) {
         const updates = {};
-        for (const name of ['peekable','soundproof']) if (Object.hasOwn(request.patch,name)) updates[`flags.${ID}.doorPublic.${name}`] = records[i].config[name];
+        for (const name of ['peekable','soundproof','broken']) if (Object.hasOwn(request.patch,name)) updates[`flags.${ID}.doorPublic.${name}`] = records[i].config[name];
         if (Object.hasOwn(request.patch,'trapDC') || records[i].config.trapDisabled) updates[`flags.${ID}.doorPublic.trapDiscovered`]=false;
         if (Object.keys(updates).length) await walls[i].update(updates);
       }

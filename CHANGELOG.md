@@ -1,3 +1,14 @@
+# 1.4.2 — 2026-12-02
+
+- Restrict every native visual mode from a temporary peeking source to its current clipped LOS. Modes that ignore source angle cannot retain creatures outside the cone.
+- Route Peek's single native Hide through the existing Stealth report/effect/per-observer pipeline and await assessment before granting the view. Remove the duplicate door-specific detector. Preserve GM overrides and use the requesting token even if another token is selected on the GM client.
+- Require a usable canonical thieves' toolkit or native source copy in inventory for Pick a Lock, excluding standalone replacement picks and broken/empty tools. Revalidate after rolling.
+- Reset partial picking progress on native relock; normalize obsolete completed progress in locked doors. Failure and critical failure never unlock a door merely because an old progress total met its threshold.
+- Publish broken state on Force Open success, display a dedicated broken-door icon, and reject native/menu close or lock actions until repaired. Restore the native icon on GM repair and synchronize older saved broken states when the scene loads.
+- Sample the near-side door face rather than its exact opaque wall edge for Seek/Search door/trap discovery. Reuse the existing roll and visual geometry.
+- Fix trap-alert deduplication on embedded walls without _stats: identical state values from separate openings are not duplicate events. Check undiscovered traps directly during menu Open/Force Open and suppress the corresponding trusted GM native-hook duplicate. Keep the private alert short with the clickable hazard.
+- 445 Node tests pass; full live Foundry/GPU/multiplayer acceptance remains pending. New fixtures cover the reported failure paths and the native event/message contracts.
+
 # 1.4.1 — 2026-12-02
 
 - Fix the supplied libWrapper error: modifier door clicks intentionally skip the next native handler, so register them as MIXED rather than WRAPPER. Retain native chaining for ordinary clicks and keep the handler installed after failed selection validation.

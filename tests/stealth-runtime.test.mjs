@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {installStealth, detectionState, wrapStealthRoll, naturalResult, offGuardDefense, currentDetectionRows} from "../scripts/stealth.mjs";
 import {effectDisplayName} from "../scripts/stealth-ui.mjs";
+import {nativeDoorRoll,wrapDoorRoll} from '../scripts/doors/platform.mjs';
 const ID = "multi-point-token-vision";
 
 function fixture() {
@@ -99,6 +100,29 @@ test("completed Hide resolves every creature with a single roll, creates blind G
   await f.hooks.get("createChatMessage")[0](message);
   assert.equal(f.created.length, 1, "repeat event does not duplicate effects or report");
   assert.equal(f.hooks.has("preUpdateToken"), false, "no movement interception");
+});
+
+test('Peek Hide uses the shared Stealth effect/report once and waits for observer results before returning',async()=>{
+  const f=fixture();installStealth({calculateCover:()=>({status:'calculated',coverType:'standard'})});
+  let rolls=0,context;
+  const rolled=wrapDoorRoll(wrapStealthRoll((_check,value)=>{context=value;return value;}));
+  globalThis.MouseEvent=class{};
+  game.pf2e.actions=new Map([['hide',{use:async()=>{
+    rolls++;await rolled({}, {actor:f.subject.actor,type:'skill-check',options:new Set(['action:hide'])});
+    const message=f.rollMessage('hide',23);message.flags.pf2e.context={...context,options:['action:hide']};
+    message.speaker.token=f.second.id;
+    await f.hooks.get('createChatMessage')[0](message);
+    return[{roll:message.rolls[0],message,outcome:'success'}];
+  }}]]);
+  const api=game.modules.get(ID).api;await api.setDetection(f.subject,f.first,'observed');
+  await nativeDoorRoll('peek',f.subject,{uuid:'Wall.door'},{},game.user);
+  assert.equal(rolls,1);assert.equal(f.created.length,1);assert.equal(f.subject.actor.itemTypes.effect.length,1);
+  const rows=f.created[0].getFlag(ID,'stealthReport').rows;
+  assert.equal(rows.find(row=>row.observer===f.first.id).calculatedState,'hidden');
+  assert.equal(detectionState(f.subject,f.first),'observed','an active GM override remains separate');
+  assert.equal(detectionState(f.subject,f.second),'observed');assert.equal(f.second.actor.itemTypes.effect.length,0,'the requesting token is used, not a different GM-selected speaker');
+  await api.clearDetectionOverrides(f.subject,f.first.id);assert.equal(detectionState(f.subject,f.first),'hidden');
+  delete globalThis.MouseEvent;
 });
 
 test("uncertain senses apply the calculated state automatically and retain advisory GM flags", async () => {

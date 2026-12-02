@@ -73,19 +73,26 @@ export function possessesKey(actor, keys) {
   const ids = new Set(keys);
   return Array.from(actor?.items ?? []).some(item => (item.system?.quantity ?? 1) > 0 && [...itemIdentities(item)].some(id => ids.has(id)));
 }
-export function actionsFor(wall, config, {isGM = false, inReach = false, hasKey = false, trapFound = false} = {}) {
+export function thievesToolkit(actor) {
+  const slugs=new Set(['thieves-toolkit','thieves-toolkit-infiltrator','thieves-tools','infiltrator-thieves-tools','thieves-tools-concealable']);
+  const ids=new Set(['zvLyCVD8g2PdHJAc','6nrCxNQFycUVFOV2','Ejmv9IHGp9Ad9dgu']);
+  return Array.from(actor?.items ?? []).find(item=>(item.system?.quantity ?? 1)>0 && !item.isBroken && !item.isDestroyed
+    && (slugs.has(item.slug ?? item.system?.slug) || [...itemIdentities(item)].some(id=>id.startsWith('Compendium.pf2e.equipment-srd.') && ids.has(id.split('.').at(-1)))));
+}
+export function actionsFor(wall, config, {isGM = false, inReach = false, hasKey = false, hasTools = false, trapFound = false} = {}) {
   if (!wall?.door || wall.door === DOOR.SECRET && !isGM || !inReach) return [];
   const actions = trapFound && config.trapDC != null && !config.trapDisabled ? ['disable'] : [];
+  if(config.broken) return actions;
   if (wall.ds === DOOR.OPEN) return ['close', ...actions];
   if (config.peekable) actions.push('peek');
-  if (wall.ds === DOOR.LOCKED) actions.push('pick', 'force'); else actions.unshift('open');
+  if (wall.ds === DOOR.LOCKED) {if(hasTools)actions.push('pick');actions.push('force');} else actions.unshift('open');
   if (hasKey && !config.broken) actions.push(wall.ds === DOOR.LOCKED ? 'unlock' : 'lock');
   return actions;
 }
 export function lockOutcome(config, degree) {
   if (![0, 1, 2, 3].includes(degree)) throw Error('Missing native degree of success');
   const progress = Math.min(config.complexity, config.progress + (degree === 3 ? 2 : degree === 2 ? 1 : 0));
-  return {progress, unlocked: progress >= config.complexity, toolkitBroken: degree === 0};
+  return {progress, unlocked: degree >= 2 && progress >= config.complexity, toolkitBroken: degree === 0};
 }
 export function disableOutcome(config, degree) {
   if (![0,1,2,3].includes(degree)) throw Error('Missing native degree of success');

@@ -31,6 +31,17 @@ export function installPeeking() {
     const test = mode.testVisibility;
     mode.testVisibility = function(source, ...args) {return source._kwmPeekDoor ? false : test.call(this, source, ...args);};
   }
+  // Some native visual modes intentionally ignore a source's angle and recast
+  // 360-degree LOS. Gate every peek visual test by the current clipped polygon.
+  for(const id of ['basicSight','lightPerception','seeInvisibility']){
+    const mode=CONFIG.Canvas.detectionModes[id];if(!mode?.testVisibility)continue;
+    const test=mode.testVisibility;
+    mode.testVisibility=function(source,modeConfig,config){
+      if(!source?._kwmPeekDoor)return test.call(this,source,modeConfig,config);
+      const tests=(config?.tests ?? []).filter(t=>source.los?.contains(t.point.x,t.point.y));
+      return tests.length>0 && test.call(this,source,modeConfig,{...config,tests});
+    };
+  }
   const stop = () => {
     if (!current) return;
     const old = current; current = null; old.throttle.stop();
