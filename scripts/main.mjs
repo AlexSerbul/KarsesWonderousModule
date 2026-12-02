@@ -257,7 +257,8 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
     if (enabled() && this.tokenVision && isToken(target)) {
       try {
         let config;
-        const activeParents = Array.from(parents()).filter(parent => parent.active && parent.object?.vision === parent && !parent.object.isPreview);
+        const observerSources = Array.from(parents()).filter(source => source.active && source.object && !source.object.isPreview);
+        const activeParents = observerSources.filter(parent => parent.object.vision === parent);
         for (const parent of activeParents) {
           if (!parent.active || parent.object?.vision !== parent || parent.object.isPreview) continue;
           const configured = parent.object.detectionModes;
@@ -301,7 +302,7 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
         // Hidden means the observer knows this occupied space. Query its physical locations,
         // independently of the target-condition veto, and retain Hidden's native outline.
         // This is a location marker, never precise observation or a new fog/vision source.
-        if (!target.document?.hidden) for (const parent of activeParents) {
+        if (!target.document?.hidden) for (const parent of observerSources.filter(source => source.object.vision === source || source._kwmPeekDoor)) {
           if (!knownHidden(target, parent.object)) continue;
           const filter = hiddenFilter();
           if (!filter) continue;
@@ -434,7 +435,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     isToken: target => target instanceof CONFIG.Token.objectClass, report});
   visibility.testVisibility = sightFirst({original: visibility.testVisibility,
     enabled: () => game.settings.get(ID, key) || threeDEnabled(),
-    parents: () => Array.from(canvas.effects.visionSources.values()).filter(source => source instanceof MultiPoint),
+    parents: () => Array.from(canvas.effects.visionSources.values()).filter(source => source instanceof MultiPoint || source._kwmPeekDoor),
     modes: () => CONFIG.Canvas.detectionModes,
     isToken: target => target instanceof CONFIG.Token.objectClass,
     withContext: (target, test) => inLevelsContext(

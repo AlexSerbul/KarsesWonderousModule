@@ -23,9 +23,8 @@ export function hazardPreset(actor) {
 export function installDoorTraps(store) {
   const authority=()=>game.user.isGM && game.users.activeGM?.id===game.user.id;
   const seen=new WeakSet();
-  const trigger=async(wall,{user,token,opening=false,reason='Opened an undiscovered trapped door'}={})=>{
+  const trigger=async(wall,{user,token,opening=false,reason='Opened a trapped door'}={})=>{
     if (!authority() || !game.settings.get(ID,'doorsEnabled')) return;
-    if(opening && wall.flags?.[ID]?.doorPublic?.trapDiscovered)return;
     const config=await store.get(wall);
     if(config.trapDC==null || config.trapDisabled) return;
     game.togglePause(true,{broadcast:true});
@@ -38,7 +37,7 @@ export function installDoorTraps(store) {
     await gmDoorMessage(`<p><strong>Door trap triggered.</strong> ${escape(who)}: ${escape(reason)}.${hazard}</p>`,token);
   };
   Hooks.on('updateWall',(wall,changes,options,user)=>{
-    if(!authority() || Number(changes.ds)!==1 || !wall.door || wall.flags?.[ID]?.doorPublic?.trapDiscovered) return;
+    if(!authority() || Number(changes.ds)!==1 || !wall.door) return;
     if(options?.[ID]?.trapHandled && game.users.get(user)?.isGM)return;
     // Embedded walls need not have _stats. Identical {ds:1} payloads are
     // separate openings, not a permanent duplicate signature for this door.
@@ -65,7 +64,9 @@ export function installTrapMarkers() {
     const asset=await texture;if(control.destroyed || !asset) return;
     const sprite=control._kwmTrapIcon ??= control.addChild(new PIXI.Sprite(asset));
     const scale=canvas.dimensions.uiScale ?? 1;
-    sprite.width=sprite.height=24*scale;sprite.x=44*scale;sprite.y=8*scale;sprite.tint=0xff6040;
+    sprite.width=sprite.height=18*scale;
+    sprite.x=(control.icon?.x ?? 0)+(control.icon?.width ?? 40*scale)-12*scale;
+    sprite.y=(control.icon?.y ?? 0)-6*scale;sprite.tint=0xff6040;
     sprite.eventMode='none';sprite.visible=!!wall.flags?.[ID]?.doorPublic?.trapDiscovered && !!game.settings.get(ID,'doorsEnabled');
   };
   const wrapper=async function(wrapped,...args){const result=await wrapped(...args);await refresh(this);return result;};

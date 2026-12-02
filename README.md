@@ -1,10 +1,18 @@
-# Karses Wonderful Module 1.4.2
+# Karses Wonderful Module 1.4.3
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.4.2](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.4.2)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.4.2/multi-point-token-vision-1.4.2.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.4.3](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.4.3)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.4.3/multi-point-token-vision-1.4.3.zip) · [Changelog](CHANGELOG.md)
 
-## Hotfix 1.4.2 — door actions and trap detection
+## Hotfix 1.4.3 — peeking at Hidden creatures and armed traps
+
+The existing native Hidden-location outline now also checks the temporary peeking source. Known Hidden creatures appear inside its current visible cone and disappear when it turns away or ends; Undetected/Unnoticed creatures remain unrevealed. No extra senses or terrain vision are granted.
+
+Opening an armed trapped door pauses and privately alerts the GM whether or not the trap was discovered. Discovery alone does not disable it. The party trap marker is smaller and overlaps the door icon's upper-right corner.
+
+**447 regression tests pass**, including v13/v14 Hidden peek visibility, cone exit/cleanup, discovered armed trap alerts and disabled-trap suppression. These are automated fixtures; live Foundry multiplayer/GPU acceptance remains pending. Reload all clients.
+
+## Previous hotfix 1.4.2 — door actions and trap detection
 
 Peeking now constrains native visual detection to its current cone, including modes that normally ignore source angles. Its one Hide roll runs through the existing Stealth report/effect/per-observer system, completing before the view starts. Existing GM overrides remain in force until cleared.
 

@@ -1,3 +1,10 @@
+# 1.4.3 — 2026-12-02
+
+- Include temporary peek sources in the existing native Hidden-location rendering path. Preserve observer-specific Hidden mechanics, cone clipping, GM-hidden exclusion and Undetected/Unnoticed suppression. Ending peeking removes its contribution.
+- Trigger armed door traps on opening even after discovery. Only disabling the trap or clearing its configured DC suppresses the alert. Preserve active-GM authority, private hazard links and duplicate-event protection.
+- Place a smaller trap marker over the native door icon's upper-right corner, scaling with the control.
+- 447 regression tests pass. Live Foundry multiplayer/GPU verification remains pending.
+
 # 1.4.2 — 2026-12-02
 
 - Restrict every native visual mode from a temporary peeking source to its current clipped LOS. Modes that ignore source angle cannot retain creatures outside the cone.

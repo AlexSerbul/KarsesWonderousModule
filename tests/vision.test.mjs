@@ -482,6 +482,24 @@ for (const generation of [13, 14]) test("v" + generation + ": known Hidden space
   assert.ok(visualCalls > 0);
 });
 
+for (const generation of [13,14]) test(`v${generation}: peeking renders a known Hidden location only within its current visual cone`,()=>{
+  const observer={isPreview:false,detectionModes:{basicSight:{enabled:true,range:60}}};
+  const parent={active:true,object:observer};observer.vision=parent;
+  const peek={active:true,object:observer,_kwmPeekDoor:'Wall.door'};
+  const target={center:{x:300,y:300},w:100,h:100,document:{hidden:false},state:'hidden'};
+  const filter={native:'Hidden outline'};let inCone=true;
+  const mode={testVisibility(source,_mode,config){return source===peek && inCone && config.object===null;}};
+  const visibility={tokenVision:true,_createVisibilityTestConfig:(_p,o)=>({object:o.object,tests:[{point:target.center,los:new Map()}]})};
+  const run=sightFirst({original:()=>false,enabled:()=>true,parents:()=>[parent,peek],modes:()=>({basicSight:mode}),
+    isToken:value=>value===target,generation,knownHidden:value=>value.state==='hidden',hiddenFilter:()=>filter,report:error=>{throw error;}}).bind(visibility);
+  const points=generation===14?[target.center]:target.center;
+  assert.equal(run(points,{object:target}),true);assert.equal(target.detectionFilter,filter);
+  inCone=false;assert.equal(run(points,{object:target}),false,'turning away must hide the location again');inCone=true;
+  for(const state of ['undetected','unnoticed']){target.state=state;assert.equal(run(points,{object:target}),false);}
+  target.state='hidden';target.document.hidden=true;assert.equal(run(points,{object:target}),false);target.document.hidden=false;
+  peek.active=false;assert.equal(run(points,{object:target}),false,'ending peeking restores ordinary closed-door visibility');
+});
+
 test("ordinary sight from another active observer wins over an imprecise detection", () => {
   const a = {isPreview: false, detectionModes: [{id: "basicSight", enabled: true}, {id: "hearing", enabled: true}]};
   const b = {isPreview: false, detectionModes: [{id: "basicSight", enabled: true}]};

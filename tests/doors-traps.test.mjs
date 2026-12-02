@@ -32,10 +32,10 @@ test('native door opening pauses once and posts a short GM-only message with a c
   assert.match(messages[0].content,/data-uuid="Compendium.traps.Actor.hazard"/);assert.match(messages[0].content,/Poison Dart Trap/);
   assert.ok(messages[0].content.length<400);assert.ok(!messages[0].content.includes('20'));
   wall.flags={[ID]:{doorPublic:{trapDiscovered:true}}};wall._stats.modifiedTime=2;opened(wall,{ds:1},{},'player');
-  await new Promise(resolve=>setImmediate(resolve));assert.equal(pauses,1,'discovered trap opening is left to GM judgement');
-  config.trapDisabled=true;await traps.trigger(wall,{user:'player'});assert.equal(pauses,1);
-  config.trapDisabled=false;config.trapDC=null;await traps.trigger(wall,{user:'player'});assert.equal(pauses,1);
-  config.trapDC=20;game.user=users.get('player');await traps.trigger(wall,{user:'player'});assert.equal(pauses,1);
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(pauses,2,'discovery reveals the trap but does not disarm it');
+  config.trapDisabled=true;await traps.trigger(wall,{user:'player'});assert.equal(pauses,2);
+  config.trapDisabled=false;config.trapDC=null;await traps.trigger(wall,{user:'player'});assert.equal(pauses,2);
+  config.trapDC=20;game.user=users.get('player');await traps.trigger(wall,{user:'player'});assert.equal(pauses,2);
   for(const key of ['game','Hooks','ChatMessage','fromUuid'])delete globalThis[key];
 });
 
@@ -56,7 +56,7 @@ test('opening before trap setup cannot permanently suppress later native trap al
 test('menu Open pauses and sends one hazard-linked GM alert before opening, without a duplicate native-hook message',async()=>{
   const hooks=new Map(),messages=[],gm={id:'gm',isGM:true,active:true},player={id:'player',name:'Player',active:true,isGM:false,can:()=>true};
   const users=new Map([['gm',gm],['player',player]]);users.activeGM=gm;users.filter=fn=>[...users.values()].filter(fn);
-  const scene={id:'scene'},wall={id:'door',uuid:'Wall.door',documentName:'Wall',parent:scene,door:1,ds:0,c:[100,0,100,100],flags:{},
+  const scene={id:'scene'},wall={id:'door',uuid:'Wall.door',documentName:'Wall',parent:scene,door:1,ds:0,c:[100,0,100,100],flags:{[ID]:{doorPublic:{trapDiscovered:true}}},
     async update(change,options){Object.assign(this,change);hooks.get('updateWall')(this,change,options,'gm');}};
   const token={uuid:'Token.pc',documentName:'Token',parent:scene,name:'PC',actor:{items:[],isOfType:()=>true,testUserPermission:()=>true},object:{center:{x:0,y:50},w:100,h:100}};
   let pauses=0;globalThis.game={user:gm,users,settings:{get:()=>true},togglePause:()=>{assert.equal(wall.ds,0);pauses++;}};
@@ -82,7 +82,9 @@ test('trap marker is a native door-control child, reuses its texture, and stays 
   await control.draw();assert.equal(control.children.length,0);assert.equal(loads,0);
   wall.flags[ID].doorPublic.trapDiscovered=true;await control.draw();await control.draw();
   assert.equal(control.children.length,1);assert.equal(loads,1);assert.equal(control._kwmTrapIcon.eventMode,'none');
-  assert.equal(control._kwmTrapIcon.x,44);wall.flags[ID].doorPublic.trapDiscovered=false;await control.draw();assert.equal(control._kwmTrapIcon.visible,false);
+  assert.equal(control._kwmTrapIcon.x,28);assert.equal(control._kwmTrapIcon.y,-6);assert.equal(control._kwmTrapIcon.width,18);
+  canvas.dimensions.uiScale=2;await control.draw();assert.equal(control._kwmTrapIcon.x,56);assert.equal(control._kwmTrapIcon.y,-12);
+  wall.flags[ID].doorPublic.trapDiscovered=false;await control.draw();assert.equal(control._kwmTrapIcon.visible,false);
   wall.flags[ID].doorPublic.trapDiscovered=true;wall.door=2;await control.draw();assert.equal(control._kwmTrapIcon.visible,false);
   for(const key of ['CONFIG','Hooks','game','canvas','foundry','PIXI'])delete globalThis[key];
 });
