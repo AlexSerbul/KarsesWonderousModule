@@ -3,6 +3,23 @@ import {configPatch} from './rules.mjs';
 import {gmDoorMessage} from './detection.mjs';
 import {escapeHTML as escape} from '../stealth-ui.mjs';
 
+/** Read the hazard's native inline skill checks, retaining alternatives and their DCs. */
+export function hazardDisableMethods(actor) {
+  if(actor?.type!=='hazard')return [];
+  const raw=actor.system?.details?.disable ?? actor._source?.system?.details?.disable ?? '';
+  const text=typeof raw==='string'?raw:raw?.value??'';
+  const skills=new Set(['acrobatics','arcana','athletics','crafting','deception','diplomacy','intimidation','medicine','nature','occultism','performance','religion','society','stealth','survival','thievery']);
+  const ranks={trained:1,expert:2,master:3,legendary:4},methods=[];
+  for(const match of text.matchAll(/@Check\[([^\]]+)\]/gi)){
+    const parts=match[1].split('|'),skill=parts[0].replace(/^type:/,'').trim(),value=parts.find(p=>/^dc:\d+$/.test(p));
+    if(!skills.has(skill)||!value)continue;
+    const dc=Number(value.slice(3));if(dc<0||dc>100)continue;
+    const suffix=text.slice(match.index+match[0].length),rank=suffix.match(/^\s*(?:<[^>]+>\s*)*\((trained|expert|master|legendary)\)/i)?.[1]?.toLowerCase();
+    methods.push({id:`${methods.length}:${skill}`,skill,dc,minRank:ranks[rank]??0,traits:parts.find(p=>p.startsWith('traits:'))?.slice(7).split(',').filter(Boolean)??[]});
+  }
+  return methods;
+}
+
 /** Import structured native data only; prose-dependent disabling remains explicit. */
 export function hazardPreset(actor) {
   if (actor?.type !== 'hazard') throw Error('Drop a PF2e hazard actor');
@@ -11,7 +28,7 @@ export function hazardPreset(actor) {
   const trapDC = statistic?.dc?.value ?? actor.system?.attributes?.stealth?.dc ?? (Number.isFinite(raw) ? raw+10 : null);
   if (!Number.isFinite(trapDC)) throw Error('This hazard has no Stealth DC; configure the trap manually');
   const text = String(actor.system?.details?.disable ?? '');
-  const dcs = [...new Set([...text.matchAll(/@Check\[thievery\|([^\]]+)\]/g)].map(m=>m[1].match(/(?:^|\|)dc:(\d+)(?:\||$)/)?.[1]).filter(Boolean).map(Number))];
+  const dcs = [...new Set(hazardDisableMethods(actor).map(method=>method.dc))];
   const complex = !!actor.system?.details?.isComplex;
   return {patch:configPatch({hazardUuid:actor.uuid,trapDC,disableDC:dcs.length===1?dcs[0]:null,
     disableComplexity:complex?null:1,disableProgress:0,trapDisabled:false}),

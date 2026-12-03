@@ -1,5 +1,6 @@
 import {MODULE_ID as ID} from "./settings.mjs";
 import {auditSenses} from "./stealth-senses.mjs";
+import {renderChatResult,attackOutcomeHTML} from './stealth-ui.mjs';
 const active = item => !item.isExpired && !item.system?.expired;
 const has = (actor, slug) => actor?.hasCondition?.(slug) || actor?.statuses?.has?.(slug);
 const items = actor => Array.from(actor?.items?.values?.() ?? Object.values(actor?.itemTypes ?? {}).flat());
@@ -98,6 +99,14 @@ export function wrapAutomationsFlatHook(original) {
   };
 }
 export function installFlatChecks() {
+  Hooks.on('renderChatMessageHTML',(message,html)=>{
+    const saved=message.getFlag(ID,'targetingFlat');
+    if(!saved?.failed || !saved.outcome || message.getFlag(ID,'mirrorImage')?.outcome || message.flags?.pf2e?.context?.isReroll)return;
+    const root=typeof html?.querySelector==='function'?html:html?.[0];if(!root)return;
+    const degree=root.querySelector('.target-dc-result .degree-of-success');
+    if(degree)degree.innerHTML=`Result: ${attackOutcomeHTML(saved)}`;
+    else renderChatResult(root,`<section class="kwm-flat-restored degree-of-success">Result: ${attackOutcomeHTML(saved)}</section>`,'.kwm-flat-restored');
+  });
   Hooks.on("preCreateChatMessage", message => {
     const result = message.getFlag?.(ID, "targetingFlat");
     if (result && message.flags?.pf2e?.context?.isReroll) {
@@ -145,7 +154,8 @@ export async function prepareTargetingFlat(data, live, roll) {
   if (!result.baseDC && !suppressLegacy) return null;
   const die = result.dc ? await new Roll("1d20").evaluate() : null;
   const failed = die ? die.total < result.dc : false;
-  const snapshot = {...result, resolved: true, failed, die: die?.total ?? null, secret: ["undetected", "unnoticed"].includes(result.state)};
+  const originalOutcome=live.outcome;
+  const snapshot = {...result, resolved: true, failed, die: die?.total ?? null, secret: ["undetected", "unnoticed"].includes(result.state),originalOutcome};
   const next = {...data, flags: {...data.flags, [ID]: {...data.flags?.[ID], targetingFlat: snapshot},
     pf2e: {...data.flags.pf2e, context: {...data.flags.pf2e.context}}}};
   if (failed) {
@@ -154,6 +164,8 @@ export async function prepareTargetingFlat(data, live, roll) {
     next.flags.pf2e.flatCheck = {result: "fail"};
     roll.options.degreeOfSuccess = live.outcome === "criticalFailure" ? 0 : 1; roll.options.damaging = false;
   }
+  snapshot.outcome=live.outcome;
+  if(Number.isFinite(roll.total)&&Number.isFinite(live.dc?.value))snapshot.margin=roll.total-live.dc.value;
   next.flavor = `${data.flavor ?? ""}<p class="kwm-targeting-flat">${result.dc ? `Target ${result.state}: flat check DC ${result.dc} — ${failed ? "FAILURE" : "SUCCESS"}` : `Target ${result.state}: flat check waived`}${result.reasons.length ? ` (${result.reasons.join("; ")})` : ""}.${result.review.length ? " GM attention: prerequisites need confirmation." : ""}</p>`;
   return {data: next, snapshot, die};
 }

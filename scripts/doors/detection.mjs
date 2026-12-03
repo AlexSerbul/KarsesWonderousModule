@@ -9,7 +9,7 @@ export function doorSummary(rows) {
   return rows.length ? `<section class="kwm-door-results kwm-stealth-report">${rows.map(row => {
     const margin=row.total-row.dc,degree=Number.isInteger(row.degree)&&row.degree>=0&&row.degree<=3?row.degree:1;
     const name=row.hazardUuid?`<a class="content-link" data-link data-type="Actor" data-uuid="${escape(row.hazardUuid)}">${escape(row.name)}</a>`:`<strong>${escape(row.name)}</strong>`;
-    return `<div class="kwm-door-result"><div>Target: ${name} (Stealth DC ${escape(row.dc)})</div><div class="degree-of-success">Result: <span class="kwm-result ${classes[degree]}">${labels[degree]}</span> by ${margin>=0?'+':''}${margin} — ${degree>=2?'discovered':'not discovered'}</div></div>`;
+    return `<div class="kwm-door-result"><div>Target: ${name} (Stealth DC ${escape(row.dc)})</div><div class="degree-of-success">Result: <span class="kwm-result ${classes[degree]}">${labels[degree]}</span> by ${margin>=0?'+':''}${margin} — ${degree>=2?'discovered':row.discovered?'already discovered':'not discovered'}</div></div>`;
   }).join('')}</section>` : '';
 }
 export async function gmDoorMessage(content, token) {
@@ -36,7 +36,7 @@ export async function discoverSecretDoors({seeker, roll, area}) {
     const config = await storeOf.get(wall);
     const checks=[];
     if(wall.door===2 && config.secretDC!=null) checks.push({kind:'secret',dc:config.secretDC});
-    if(config.trapDC!=null && !config.trapDisabled && !wall.flags?.[ID]?.doorPublic?.trapDiscovered) checks.push({kind:'trap',dc:config.trapDC});
+    if(config.trapDC!=null && !config.trapDisabled) checks.push({kind:'trap',dc:config.trapDC});
     if(!checks.length) continue;
     const visible=doorFaces(wall,seeker).some(center=>{
       const sample={parent:wall.parent,level:seeker.level,object:{center,w:2,h:2}};
@@ -46,9 +46,9 @@ export async function discoverSecretDoors({seeker, roll, area}) {
     const updates={};
     for(const check of checks){
       const degree = degreeOfSuccess(roll.total, check.dc, natural(roll));
-      if(degree>=2){if(check.kind==='secret')updates.door=1;else updates[`flags.${ID}.doorPublic.trapDiscovered`]=true;}
+      if(degree>=2){if(check.kind==='secret')updates.door=1;else if(!wall.flags?.[ID]?.doorPublic?.trapDiscovered)updates[`flags.${ID}.doorPublic.trapDiscovered`]=true;}
       let hazard;try{if(check.kind==='trap'&&config.hazardUuid)hazard=await fromUuid(config.hazardUuid);}catch{}
-      rows.push({name:check.kind==='secret'?'Secret door':hazard?.name??'Door trap',hazardUuid:check.kind==='trap'?config.hazardUuid:undefined,wall:wall.uuid,total:roll.total,dc:check.dc,degree,
+      rows.push({name:check.kind==='secret'?'Secret door':hazard?.name??'Door trap',hazardUuid:check.kind==='trap'?config.hazardUuid:undefined,discovered:degree>=2||check.kind==='trap'&&!!wall.flags?.[ID]?.doorPublic?.trapDiscovered,wall:wall.uuid,total:roll.total,dc:check.dc,degree,
         text:`${roll.total} vs Stealth DC ${check.dc}: ${degree>=2 ? check.kind==='secret'?'discovered; converted to a regular door':'trap discovered; party marker added':'not discovered'}`});
     }
     if(Object.keys(updates).length)await wall.update(updates);

@@ -1241,3 +1241,41 @@ test('Hide report records the active GM override while preserving its independen
   await api.clearDetectionOverrides(f.subject, f.first.id);
   assert.equal(detectionState(f.subject, f.first), 'hidden');
 });
+
+test('HUD Search activation creates one activity effect, rolls once each time and removing it stops updates',async()=>{
+  const f=detectionFixture();let rolls=0;
+  f.subject.actor.itemTypes.action=[];f.subject.actor.items=new Map();
+  const create=f.subject.actor.createEmbeddedDocuments.bind(f.subject.actor);
+  f.subject.actor.createEmbeddedDocuments=async(type,data,options)=>{await create(type,data,options);const items=data.map(source=>f.subject.actor.itemTypes[source.type].at(-1));for(const item of items)f.subject.actor.items.set(item.id,item);return items;};
+  f.subject.actor.getStatistic=()=>({check:{roll:async()=>{rolls++;return 'native';}}});
+  installStealth({calculateCover:()=>({})});
+  const api=game.modules.get(ID).api;
+  await api.startSearch(f.subject);await api.startSearch(f.subject);
+  const effects=f.subject.actor.itemTypes.effect.filter(effect=>effect.getFlag(ID,'explorationActivity')==='search');
+  assert.equal(effects.length,1);assert.equal(effects[0].name,'Search');assert.equal(rolls,2);
+  const activity=f.subject.actor.itemTypes.action[0];assert.deepEqual(f.subject.actor.system.exploration,[activity.id]);
+  await f.subject.actor.setFlag(ID,'searchRoll',{message:'saved',active:true});
+  f.subject.actor.items.set('scout',{slug:'scout'});f.subject.actor.system.exploration=[activity.id,'scout'];
+  await f.hooks.get('updateActor')[1](f.subject.actor,{'system.exploration':[activity.id,'scout']});
+  assert.equal(f.subject.actor.getFlag(ID,'searchRoll').active,true);assert.equal(rolls,2);assert.equal(f.subject.actor.itemTypes.effect.length,1);
+  await f.subject.actor.deleteEmbeddedDocuments('Item',[effects[0].id]);
+  assert.equal(f.subject.actor.getFlag(ID,'searchRoll').active,false);assert.equal(rolls,2);
+  assert.deepEqual(f.subject.actor.system.exploration,['scout']);
+});
+
+test('Hide with unmet cover requirements retains its numeric degree but never grants Hidden',async()=>{
+  const f=fixture();installStealth({calculateCover:()=>({status:'calculated',coverType:'none'})});
+  await f.hooks.get('createChatMessage')[0](f.rollMessage('hide',35));
+  const report=f.created[0].getFlag(ID,'stealthReport');
+  assert.ok(report.rows.every(row=>Number.isInteger(row.degree)&&row.eligible===false));
+  assert.equal(detectionState(f.subject,f.first),'observed');
+  assert.match(f.created[0].flavor,/Critical Success/);assert.match(f.created[0].flavor,/ineligible/);
+});
+
+test('Hide redraw never restores a superseded success on an unresolved kept reroll',async()=>{
+  const f=fixture();installStealth({calculateCover:()=>({status:'calculated',coverType:'standard'})});
+  const old=f.rollMessage('hide',35);await f.hooks.get('createChatMessage')[0](old);
+  const reroll=f.rollMessage('hide',5);reroll.flags[ID]={stealthReport:old.getFlag(ID,'stealthReport')};reroll.flags.pf2e.context.isReroll=true;
+  let rendered=0;const root={querySelector(){rendered++;return null;}};
+  f.hooks.get('renderChatMessageHTML')[0](reroll,root);assert.equal(rendered,0);
+});

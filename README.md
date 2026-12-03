@@ -1,10 +1,22 @@
-# Karses Wonderful Module 1.5.1
+# Karses Wonderful Module 1.5.2
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.5.1](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.5.1)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.5.1/multi-point-token-vision-1.5.1.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.5.2](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.5.2)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.5.2/multi-point-token-vision-1.5.2.zip) · [Changelog](CHANGELOG.md)
 
-## Version 1.5.1 — no artificial version caps
+## Version 1.5.2 — hazard methods, activity effects and chat results
+
+Door checks now show a **Roll/Cancel** prompt before executing. Hazard disabling offers the linked hazard's supported inline skill methods and keeps their DCs private. **Plummeting Doom** offers trained Athletics or expert Religion at DC 40; it no longer rolls a DC-less Thievery check. Existing assignments are read from their linked hazard at roll time, so reassigning the trap is not required. Thievery uses native Disable a Device; other methods use the matching native statistic check. Missing/ambiguous unsupported methods stop before rolling.
+
+**Peekable** and **Soundproof** are back in Door setup, with dirty-only bulk saving. Active discovered traps remain in eligible Seek/Search reports, including failed checks; failed checks never erase a known trap marker.
+
+HUD Search now starts/reuses its **Search effect and native exploration activity**, then makes the existing secret check. Removing the marker stops Search, preserving other activities. Internally creating it does not produce a duplicate provider roll.
+
+Chat outcomes retain their numeric degrees even when Hide/Sneak prerequisites are unmet, explicitly showing **ineligible** without granting Stealth. Saved Stealth, Seek/Search, door and Mirror Image results can be restored after a later render removes their sections. Failed targeting flat checks show the final Miss instead of a stale original hit. Dice and detection outcomes are not recalculated during rendering.
+
+**466 automated tests and 27 browser DOM checks pass.** Live Foundry multiplayer/GPU/third-party acceptance remains pending. Reload every client. No artificial core/system version caps were restored.
+
+## Previous version 1.5.1 — no artificial version caps
 
 Removed Foundry's upper version cap and all PF2e version constraints. Runtime accepts Foundry v13 and newer, using the existing v13 or v14+ API family. It checks required native vision APIs before installing and preserves native vision with a specific missing-API warning if necessary. The old exact-PF2e-version warning is removed. Foundry v13 is the minimum API generation used by this module; the verified field remains the reviewed 14.371 target, not a claim of testing future releases.
 

@@ -3,6 +3,14 @@ import {DETECTION_STATES, stealthEffectName} from "./stealth-rules.mjs";
 
 export const escapeHTML = value => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
+export function attackOutcomeHTML(result){
+  const labels={criticalFailure:'Critical Miss',failure:'Miss',success:'Hit',criticalSuccess:'Critical Hit'};
+  const label=outcome=>`<span class="kwm-mirror-outcome ${Object.hasOwn(labels,outcome)?outcome:'pending'}">${labels[outcome]??'Pending'}</span>`;
+  const changed=result.originalOutcome!==result.outcome;
+  const margin=Number.isFinite(result.margin)?` by ${result.margin>=0?'+':''}${result.margin}`:'';
+  return `<span class="kwm-mirror-transition">${changed?`<s>${label(result.originalOutcome)}</s> → `:''}${label(result.outcome)}${margin}</span>`;
+}
+
 /** Read-only roll summary; current-state controls belong in the token's GM popup. */
 export function chatReportHTML(subject, action, _total, rows, {heading = true} = {}) {
   const titles = {hide: "Hide", sneak: "Sneak", "avoid-notice": "Avoid Notice", manage: "Detection", seek: "Seek", search: "Search"};
@@ -18,6 +26,7 @@ export function chatReportHTML(subject, action, _total, rows, {heading = true} =
     let result = escapeHTML(state[0].toUpperCase() + state.slice(1));
     if (hasDegree) result = `<span class="kwm-result ${classes[row.degree]}">${labels[row.degree]}</span>${delta === null ? "" : ` by ${delta >= 0 ? "+" : ""}${delta}`} — ${escapeHTML(state)}`;
     else if (row.reason) result += " (ineligible)";
+    if(hasDegree && row.eligible===false)result+=` <span title="${escapeHTML(reason)}">(ineligible)</span>`;
     if (row.gmOverride && globalThis.game?.user?.isGM) result += ` <strong class="kwm-gm-override-label">GM override${DETECTION_STATES.includes(row.calculatedState) ? ` (calculated: ${escapeHTML(row.calculatedState)})` : ""}</strong>`;
     return `<div class="kwm-creature-result">
       <div class="target-dc">Target: <a class="kwm-observer-name" tabindex="0" data-kwm-token="${escapeHTML(row.observer)}"${row.uuid ? ` data-kwm-uuid="${escapeHTML(row.uuid)}"` : ""} title="Hover to highlight this token on the scene">${escapeHTML(row.name)}</a>${Number.isFinite(row.dc) ? ` <span class="dc">(${escapeHTML(row.dcLabel ?? "Perception DC")} ${row.dc})</span>` : ""}</div>
@@ -28,6 +37,18 @@ export function chatReportHTML(subject, action, _total, rows, {heading = true} =
   }).join("")}</section>`;
 }
 
+/** Rehydrate saved outcomes if native/third-party rendering replaces the flavor. */
+export function renderChatResult(root,html,selector='.kwm-stealth-report:not(.kwm-door-results)'){
+  const existing=root.querySelector(selector);
+  if(existing){existing.outerHTML=html;return true;}
+  if(!html)return false;
+  const dice=root.querySelector('.dice-roll');
+  if(dice){dice.insertAdjacentHTML('beforebegin',html);return true;}
+  const content=root.querySelector('.message-content');
+  if(content){content.insertAdjacentHTML('beforeend',html);return true;}
+  return false;
+}
+
 /** Preserve native action headings, trait/modifier tags and rules text; replace its single-target result. */
 export function nativeStealthDetails(flavor = "", parse = html => {
   const template = document.createElement("template"); template.innerHTML = html; return template.content;
@@ -35,7 +56,7 @@ export function nativeStealthDetails(flavor = "", parse = html => {
   const rules = description ? `<details class="kwm-action-description"><summary>Action description</summary>${description}</details>` : "";
   if (!flavor.trim()) return {html: rules, heading: true};
   const root = parse(flavor);
-  root.querySelectorAll(`.target-dc-result, .kwm-stealth-report, .kwm-reroll-review${description ? ", .kwm-action-description" : ""}`)
+  root.querySelectorAll(`.target-dc-result, .kwm-stealth-report, .kwm-door-check, .kwm-reroll-review${description ? ", .kwm-action-description" : ""}`)
     .forEach(element => element.remove());
   const heading = !root.querySelector("h4.action, h3.action");
   const html = Array.from(root.childNodes).map(node => node.outerHTML ?? escapeHTML(node.textContent)).join("");

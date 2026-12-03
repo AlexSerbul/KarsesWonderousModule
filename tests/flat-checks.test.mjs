@@ -176,3 +176,13 @@ test("confirmed precise nonvisual awareness while Blinded suppresses a provider'
   const prepared = await prepareTargetingFlat({flags: {pf2e: {context: {type: "attack-roll", outcome: "success"}}}}, live, {options: {}});
   assert.equal(prepared.snapshot.dc, 0); assert.equal(prepared.snapshot.resolved, true); assert.equal(prepared.die, null);
 });
+
+test('failed targeting flat checks render the final Miss instead of retaining the original critical hit',()=>{
+  gameFixture();const hooks=new Map();Hooks.on=(name,fn)=>hooks.set(name,fn);installFlatChecks();
+  const result={failed:true,originalOutcome:'criticalSuccess',outcome:'failure',margin:12};
+  const message={flags:{pf2e:{context:{}}},getFlag:(_id,key)=>key==='targetingFlat'?result:null};
+  const degree={innerHTML:'Critical Hit'},root={querySelector:selector=>selector==='.target-dc-result .degree-of-success'?degree:null};
+  hooks.get('renderChatMessageHTML')(message,root);
+  assert.match(degree.innerHTML,/<s>.*Critical Hit/s);assert.match(degree.innerHTML,/failure.*Miss/s);
+  message.flags.pf2e.context.isReroll=true;degree.innerHTML='Native reroll';hooks.get('renderChatMessageHTML')(message,root);assert.equal(degree.innerHTML,'Native reroll');
+});

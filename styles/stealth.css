@@ -65,3 +65,5 @@
 .kwm-door-action>span {flex:1;}
 .kwm-door-action>i:last-child {font-size:10px;opacity:.45;}
 .kwm-door-result {margin:10px 0;}
+
+.kwm-door-options {display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px;}

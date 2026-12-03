@@ -74,3 +74,10 @@ test("bookkeeping removal does not deactivate an active exploration activity", a
   await f.hooks.get("deleteItem")(effect, {kwmExplorationPreserve: true}, "gm");
   assert.deepEqual(f.actor.system.exploration, ["avoid"]);
 });
+
+test('internally created Search marker never generates another activity roll and deduplicates provider emissions',async()=>{
+  const f=fixture(),effect=f.effect('action-effect-search');f.hooks.get('preCreateItem')(effect);f.actor.itemTypes.effect.push(effect);
+  await f.hooks.get('createItem')(effect,{kwmSearchInternal:true},'gm');assert.equal(f.searches.length,0);
+  const duplicate=f.effect('action-effect-search');duplicate.system.context={origin:{actor:'Actor.pc'}};
+  assert.equal(f.hooks.get('preCreateItem')(duplicate),false);
+});

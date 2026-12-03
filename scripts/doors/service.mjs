@@ -24,7 +24,8 @@ export class DoorService {
   async execute(request, user) {
     if (!['menu', 'execute'].includes(request.op)) throw Error('Invalid door operation');
     const before = await this.resolve(request, user), {wall, token, config, actions} = before;
-    if (request.op === 'menu') return {actions, stamp: doorStamp(wall)};
+    if (request.op === 'menu') return {actions, stamp: doorStamp(wall), disableMethods: actions.includes('disable') && this.methods
+      ? (await this.methods(config)).map(({id,skill,minRank})=>({id,skill,minRank})) : []};
     if(request.action==='pick' && !thievesToolkit(token.actor))throw Error("A usable thieves' toolkit is required in inventory");
     if (!actions.includes(request.action) || request.stamp !== doorStamp(wall)) throw Error('Door changed; reopen the interaction menu');
     if (['open', 'close', 'lock', 'unlock'].includes(request.action)) {
@@ -34,7 +35,7 @@ export class DoorService {
       if (request.action === 'lock' || request.action === 'unlock') await this.store.patch([wall], {progress: 0});
       return {ok: true};
     }
-    const result = await this.roll(request.action, token, wall, config, user);
+    const result = await this.roll(request.action, token, wall, config, user, request.method);
     if (!result) return {cancelled: true};
     // Rolling can leave a dialog open. Revalidate ownership, adjacency, key and state.
     const after = await this.resolve(request, user);
@@ -47,7 +48,7 @@ export class DoorService {
       if (outcome.unlocked) await wall.update({ds: DOOR.CLOSED}, {sound: true});
       if (outcome.toolkitBroken) await this.review('Critical failure: toolkit broken; repair or replacement picks required', wall, token);
     } else if (request.action === 'disable') {
-      if (config.disableDC == null) {await this.review('Disable a Device rolled without a configured DC; GM resolves the result',wall,token);return {ok:true};}
+      if (!Number.isFinite(result.disableDC ?? config.disableDC)) {await this.review('No hazard disabling DC available; open the linked hazard to resolve it',wall,token);return {ok:true};}
       const outcome = disableOutcome(config,result.degree);
       await this.store.patch([wall],{disableProgress:outcome.progress,trapDisabled:outcome.disabled});
       if (outcome.disabled) await wall.update({'flags.multi-point-token-vision.doorPublic.trapDiscovered':false});

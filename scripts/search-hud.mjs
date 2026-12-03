@@ -21,7 +21,7 @@ export function installSearchHUD(){
       const token=controlled.length===1?controlled[0]:matches.length===1?matches[0]:null;
       if(!token){ui.notifications.warn('Select this character’s token in the current scene to Search.');return;}
       busy=true;button.setAttribute('aria-disabled','true');
-      try{await game.modules.get(ID).api.rollSearch(token);}catch(error){ui.notifications.error(error.message);}
+      try{await game.modules.get(ID).api.startSearch(token);}catch(error){ui.notifications.error(error.message);}
       finally{busy=false;button.removeAttribute('aria-disabled');}
     };
     button.addEventListener('click',use);button.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key))use(event);});

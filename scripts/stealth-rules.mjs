@@ -59,15 +59,15 @@ export function resolveStealth({action, previous = "observed", total, dc, natura
     const degree = Number.isFinite(total) && Number.isFinite(dc) ? degreeOfSuccess(total, dc, natural) : undefined;
     const proposed = degree === undefined ? {state: previous} : resolveStealth({action, previous, total, dc, natural, cover, concealed, legendarySneak,
       invisible, preciseSense, specialSenses: [], issues: []});
-    return {state: previous, proposedState: limit(proposed.state), degree, status: "review", reasons: [...new Set([...review, proposed.reason].filter(Boolean))]};
-  }
-  if (action === "sneak" && !isUnseen(previous)) {
-    return {state: "observed", status: "resolved", reason: "Sneak requires being hidden or undetected at its start"};
-  }
-  if (action !== "avoid-notice" && !legendarySneak && !concealed && !invisible && !["standard", "greater", "blocked"].includes(cover)) {
-    return {state: "observed", status: "resolved", reason: "No standard/greater cover or concealment"};
+    return {state: previous, proposedState: limit(proposed.state), eligible:proposed.eligible, degree, status: "review", reasons: [...new Set([...review, proposed.reason].filter(Boolean))]};
   }
   const degree = degreeOfSuccess(total, dc, natural);
+  if (action === "sneak" && !isUnseen(previous)) {
+    return {state: "observed", status: "resolved", degree, eligible:false, reason: "Sneak requires being hidden or undetected at its start"};
+  }
+  if (action !== "avoid-notice" && !legendarySneak && !concealed && !invisible && !["standard", "greater", "blocked"].includes(cover)) {
+    return {state: "observed", status: "resolved", degree, eligible:false, reason: "No standard/greater cover or concealment"};
+  }
   if (action === "hide") {
     // Hide cannot improve hidden into undetected, or erase existing lack of awareness.
     return {state: limit(degree >= 2 ? (isUnseen(previous) ? previous : "hidden") : previous),

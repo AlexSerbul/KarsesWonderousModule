@@ -1,5 +1,5 @@
 import {MODULE_ID as ID} from "./settings.mjs";
-import {escapeHTML as escape} from "./stealth-ui.mjs";
+import {escapeHTML as escape,renderChatResult,attackOutcomeHTML} from "./stealth-ui.mjs";
 import {flatChecksEnabled, prepareTargetingFlat, postTargetingFlat} from "./flat-checks.mjs";
 
 const EFFECT_ID = "0PO5mFRhh9HxGAtv";
@@ -12,12 +12,8 @@ export function automationsFlatChecks() {
   if (!module?.active || module.version !== "1.3.11") return false;
   return ["all", "attack"].includes(game.settings.get("pf2e-automations", "flatCheck"));
 }
-const labels = {criticalFailure: "Critical Miss", failure: "Miss", success: "Hit", criticalSuccess: "Critical Hit"};
 export function mirrorTransitionHTML(result) {
-  const label = outcome => `<span class="kwm-mirror-outcome ${outcome}">${labels[outcome] ?? "Pending"}</span>`;
-  const changed = result.originalOutcome !== result.outcome;
-  const margin = Number.isFinite(result.margin) ? ` by ${result.margin >= 0 ? "+" : ""}${result.margin}` : "";
-  return `<span class="kwm-mirror-transition">${changed ? `<s>${label(result.originalOutcome)}</s> → ` : ""}${label(result.outcome)}${margin}</span>`;
+  return attackOutcomeHTML(result);
 }
 export function mirrorChanceCardHTML(result) {
   const protection = result.imageHit, color = protection ? "green" : "red";
@@ -282,13 +278,18 @@ export function installMirrorImage() {
     });
   });
   const render = (message, html) => {
-    const root = html instanceof HTMLElement ? html : html?.[0];
+    const root = typeof html?.querySelector==='function' ? html : html?.[0];
     const chance = message.getFlag(ID, "mirrorChanceResult");
     if (chance && !message.getFlag(ID, "mirrorCompact") && root) {
       const content = root.querySelector(".message-content");
       if (content) content.innerHTML = mirrorChanceCardHTML(chance);
     }
     const result = message.getFlag(ID, "mirrorImage");
+    if(root && result?.outcome && !result.review && !message.getFlag(ID,'mirrorPending') && !message.flags?.pf2e?.context?.isReroll){
+      const degree=root.querySelector('.target-dc-result .degree-of-success');
+      if(degree)degree.innerHTML=`Result: ${mirrorTransitionHTML(result)}`;
+      else renderChatResult(root,`<section class="kwm-mirror-restored degree-of-success">Result: ${mirrorTransitionHTML(result)}</section>`,'.kwm-mirror-restored');
+    }
     if (message.getFlag(ID, "mirrorPending")) {
       const degree = root?.querySelector(".target-dc-result .degree-of-success");
       if (degree) degree.textContent = "Result: resolving flat check and Mirror Image…";

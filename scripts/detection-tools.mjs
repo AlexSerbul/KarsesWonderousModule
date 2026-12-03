@@ -2,9 +2,10 @@ import {calculatedState, overrideState} from "./detection-records.mjs";
 import {beginProfile, finishProfile} from "./detection-debug.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
 import {visionObserves, prepareVisualSeek, seekAction, seekReach, inSeekArea, resolveSeek} from "./seek.mjs";
-import {chatReportHTML, nativeStealthDetails, bindObserverHover} from "./stealth-ui.mjs";
+import {chatReportHTML, renderChatResult, nativeStealthDetails, bindObserverHover} from "./stealth-ui.mjs";
 import {blindedPenaltyRelief} from "./stealth-senses.mjs";
 import {prepareScentObserver} from "./scent.mjs";
+import {ensureSearchEffect} from './exploration-compatibility.mjs';
 const get = key => game.settings.get(ID, key);
 const authority = () => game.user.isGM && game.users.activeGM?.id === game.user.id;
 let queue = Promise.resolve();
@@ -108,6 +109,13 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     return statistic.check.roll({token: subject, extraRollOptions: ["action:search"], traits: ["concentrate", "exploration", "secret"],
       title: "Search", rollMode: "blindroll", messageMode: "blind"});
   }
+  async function startSearch(subject){
+    subject=subject?.document??subject;
+    if(!get('stealthEnabled') || get('searchEnabled')===false || get('seekEnabled')===false || !subject?.actor
+      || !subject.actor.isOwner&&!game.user.isGM)return;
+    await ensureSearchEffect(subject.actor);
+    return rollSearch(subject);
+  }
   let updating = false;
   async function updateScene({notify = true} = {}) {
     if (!game.user.isGM || updating || !canvas.ready) return;
@@ -179,18 +187,18 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     return fromUuidSync(report.subject);
   };
   const render = (message, html) => {
-    const root = html instanceof HTMLElement ? html : html?.[0];
+    const root = typeof html?.querySelector==='function' ? html : html?.[0];
     if (!root) return;
     const report = message.getFlag(ID, "seekReport");
     const reroll = message.flags?.pf2e?.context?.isReroll;
     if (report && game.user.isGM) {
-      const subject = reportSubject(report), section = root.querySelector(".kwm-stealth-report");
+      const subject = reportSubject(report);
       const data = message.getFlag(ID, "seekAssessments")?.[subject ? keyOf(subject) : ""] ?? report;
       const updated = subject && message.getFlag(ID, "seekAssessments")?.[keyOf(subject)];
       if (subject && (!reroll || updated?.source === message.id)) {
         const summary = chatReportHTML(subject, data.action, data.total, data.rows);
-        if (section) section.outerHTML = summary;
-        else root.querySelector(".dice-roll")?.insertAdjacentHTML("beforebegin", summary);
+        renderChatResult(root,summary);
+        renderChatResult(root,game.modules.get(ID)?.api?.doors?.summary?.(data.doors??[])??'','.kwm-door-results');
       }
       if (subject) bindObserverHover(root, subject);
     }
@@ -200,7 +208,7 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     const controls = document.createElement("div"); controls.className = "kwm-search-controls";
     if (!report) {
       const roll = document.createElement("button"); roll.textContent = "Roll Search"; roll.type = "button";
-      roll.addEventListener("click", () => rollSearch(subject)); controls.append(roll);
+      roll.addEventListener("click", () => startSearch(subject)); controls.append(roll);
     }
     if (game.user.isGM) {
       const update = document.createElement("button"); update.textContent = report?.action === "seek" ? "Update Seek" : "Update Search"; update.type = "button";
@@ -228,7 +236,15 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     const active = (actor.system?.exploration ?? []).some(id => actor.items?.get?.(id)?.slug === "search");
     if (!active) return enqueue(() => actor.setFlag(ID, "searchRoll", {...pointer, active: false}));
   });
+  Hooks.on('deleteItem',(item)=>{
+    const actor=item.actor??item.parent;
+    if(!authority()||!actor||item.getFlag?.(ID,'explorationActivity')!=='search'&&!['kwm-activity-search','action-effect-search'].includes(item.slug??item.system?.slug))return;
+    if((actor.itemTypes?.effect??[]).some(effect=>effect.id!==item.id&&effect.getFlag?.(ID,'explorationActivity')==='search'))return;
+    return enqueue(async()=>{const pointer=actor.getFlag?.(ID,'searchRoll');if(pointer?.active)await actor.setFlag(ID,'searchRoll',{...pointer,active:false});
+      const active=actor.system?.exploration??[],next=active.filter(id=>actor.items?.get(id)?.slug!=='search');
+      if(next.length!==active.length)await actor.update({'system.exploration':next},{kwmSearchInternal:true});});
+  });
   const module = game.modules.get(ID);
-  module.api = {...module.api, rollSearch, updateSearch: subject => enqueue(() => updateSearch(subject)), updateScene: () => enqueue(updateScene)};
+  module.api = {...module.api, rollSearch, startSearch, updateSearch: subject => enqueue(() => updateSearch(subject)), updateScene: () => enqueue(updateScene)};
   return {process, updateSearch, updateScene};
 }

@@ -176,3 +176,13 @@ test('chat identifies an Observed GM override separately from a successful Hidde
   assert.match(html, /Critical Success/); assert.match(html, /GM override \(calculated: hidden\)/);
   game.user.isGM = false; assert.doesNotMatch(chatReportHTML({name: 'Draugr'}, 'hide', 37, rows), /GM override|calculated: hidden/);
 });
+
+import {renderChatResult} from '../scripts/stealth-ui.mjs';
+test('saved chat results rehydrate removed sections and replace repeated renders without changing dice',()=>{
+  let section=null,insertions=0;const dice={total:30,insertAdjacentHTML(where,html){assert.equal(where,'beforebegin');insertions++;section={outerHTML:html};}};
+  const root={querySelector:selector=>selector==='.dice-roll'?dice:section};
+  assert.equal(renderChatResult(root,'<section>Success</section>'),true);assert.equal(insertions,1);
+  renderChatResult(root,'<section>Critical Success</section>');assert.equal(insertions,1);assert.match(section.outerHTML,/Critical Success/);assert.equal(dice.total,30);
+  section=null;renderChatResult(root,'<section>Failure</section>');assert.equal(insertions,2);assert.match(section.outerHTML,/Failure/);
+  let fallback;assert.equal(renderChatResult({querySelector:selector=>selector==='.message-content'?{insertAdjacentHTML:(_position,html)=>{fallback=html;}}:null},'Result'),true);assert.equal(fallback,'Result');
+});

@@ -1,3 +1,15 @@
+# 1.5.2 — 2026-12-03
+
+- Prompt Roll/Cancel before Peek, Pick a Lock, Force Open and hazard disabling. Select hazard skill alternatives on the requesting client; keep DCs on the GM and validate the method/proficiency again before rolling.
+- Parse native inline hazard skill checks rather than assuming Thievery. Plummeting Doom resolves Athletics/Religion DC 40 with its stated trained/expert ranks. Use native Disable a Device for Thievery, native contextual statistics for alternatives, and retain the native degree/target/modifiers. Resolve older linked traps whose stored disabling DC is empty without requiring reassignment. Never produce a DC-less roll for unsupported methods.
+- Restore Peekable and Soundproof selectors with dirty-only mixed/bulk saving.
+- Include already discovered active traps in later eligible Seek/Search reports, including failures, without erasing markers or rewriting unchanged door state.
+- Start/reuse the Search tracking effect and native Search exploration activity from the HUD. Preserve other activities, prevent duplicate provider rolls and clear the saved active session when Search is removed.
+- Preserve computable Hide/Sneak degrees when prerequisites are unmet, marking the action ineligible while leaving its detection result Observed.
+- Rehydrate saved Stealth, Seek/Search, door checks and Mirror Image results after chat redraws replace their sections. Remove the root-level once-only render shortcut. Keep reports private and leave dice/world state untouched during rendering.
+- Make failed targeting flat checks display their final Miss rather than a stale original Hit/Critical Hit. Share attack outcome formatting with Mirror Image and preserve kept-reroll handling.
+- 466 Node tests and 27 browser DOM checks pass. Live Foundry multiplayer/GPU acceptance remains pending.
+
 # 1.5.1 — 2026-12-03
 
 - Remove the Foundry maximum and PF2e minimum/maximum version constraints from the manifest. Keep only Foundry v13 as the minimum API generation.

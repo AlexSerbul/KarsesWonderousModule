@@ -283,3 +283,14 @@ test('door transport trusts the server creator, rejects forged authors, and proc
   await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,1);assert.match(replies[1].error,/author/);
   delete globalThis.game;delete globalThis.Hooks;
 });
+
+test('linked method DC completes disabling even when an older saved trap has no Disable DC',async()=>{
+  const f=serviceFixture({state:0});Object.assign(f.config(),{trapDC:40,disableDC:null,hazardUuid:'Actor.haunt'});
+  f.wall.flags={[ID]:{doorPublic:{trapDiscovered:true}}};let method;
+  f.service.methods=async()=>[{id:'0:athletics',skill:'athletics',minRank:1,dc:40}];
+  const menu=await f.service.execute({...f.request('disable'),op:'menu'},f.user);
+  assert.deepEqual(menu.disableMethods,[{id:'0:athletics',skill:'athletics',minRank:1}]);
+  f.service.roll=async(_action,_token,_wall,_config,_user,chosen)=>{method=chosen;return{degree:2,disableDC:40};};
+  await f.service.execute({...f.request('disable'),method:'0:athletics'},f.user);
+  assert.equal(method,'0:athletics');assert.equal(f.config().trapDisabled,true);assert.equal(f.reviews(),0);
+});

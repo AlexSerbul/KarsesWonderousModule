@@ -8,17 +8,19 @@ import {assignKey, createKey} from './keys.mjs';
 import {connectSecretDoorStore, discoverSecretDoors, gmDoorMessage, doorSummary} from './detection.mjs';
 import {escapeHTML as escape} from '../stealth-ui.mjs';
 import {installDoorTraps, installTrapMarkers} from './traps.mjs';
-import {hazardPreset} from './traps.mjs';
+import {hazardPreset,hazardDisableMethods} from './traps.mjs';
 import {lockPreset, DEFAULTS} from './rules.mjs';
-import {doorActionsHTML,doorMenuHTML} from './presentation.mjs';
+import {doorActionsHTML,doorMenuHTML,promptDoorRoll,installDoorCheckMessages} from './presentation.mjs';
 export function installDoors() {
   if (!CONFIG.Canvas.doorControlClass?.prototype) return;
   const store = new DoorStore(); connectSecretDoorStore(store);
   installDoorState(store);
   const traps=installDoorTraps(store);installTrapMarkers();
+  installDoorCheckMessages();
   const service = new DoorService({document: uuid => fromUuid(uuid), scene: () => canvas.scene,
     scale: () => canvas.dimensions.distancePixels, paused: () => game.paused, store, approach: doorApproach,
     roll: nativeDoorRoll, trigger:traps.trigger,
+    methods:async config=>config.hazardUuid?hazardDisableMethods(await fromUuid(config.hazardUuid)):[],
     review: (text, _wall, token) => gmDoorMessage(`<p>${escape(text)}</p>`, token)});
   let serverQueue = Promise.resolve();
   const handle = (request, user) => {
@@ -75,7 +77,10 @@ export function installDoors() {
         current.busy=true;
         section.querySelectorAll('button').forEach(b=>{b.disabled=true;});
         try {
-          const response=await request({op:'execute',wall:current.wall.uuid,token:current.token.uuid,action:button.dataset.doorAction,stamp:current.stamp});
+          const action=button.dataset.doorAction;
+          const prompt=['peek','pick','force','disable'].includes(action)?await promptDoorRoll(action,current.token,result.disableMethods):{};
+          if(!prompt || menu!==current){current.busy=false;if(menu===current)await refresh();return;}
+          const response=await request({op:'execute',wall:current.wall.uuid,token:current.token.uuid,action,method:prompt.method,stamp:current.stamp});
           current.busy=false;
           if(response.peek) {await close();await peek.start(response.peek);} else if(menu===current) await refresh();
         } catch(error) {current.busy=false;ui.notifications.warn(error.message);if(menu===current) await refresh();}

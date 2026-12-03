@@ -1,5 +1,7 @@
 import {MODULE_ID as ID} from '../settings.mjs';
 import {doorPoint, matchesDoorClick} from './rules.mjs';
+import {hazardDisableMethods} from './traps.mjs';
+import {recordDoorCheck} from './presentation.mjs';
 const scopes = new Map();
 const outcomes = ['criticalFailure', 'failure', 'success', 'criticalSuccess'];
 export function installDoorClicks(open) {
@@ -48,16 +50,41 @@ export function wrapDoorRoll(original) {
     return original.call(this, check, {...context, kwmDoorInteraction: scope, rollMode: 'blindroll', messageMode: 'blind', skipDialog: true}, ...args);
   };
 }
-export async function nativeDoorRoll(action, token, wall, config, user) {
+export async function nativeDoorRoll(action, token, wall, config, user, methodId) {
   const slug = {pick: 'pick-a-lock', force: 'force-open', peek: 'hide', disable:'disable-device'}[action];
-  const native = game.pf2e.actions.get(slug);
-  if (!native?.use) throw Error(`Native PF2e ${slug} action unavailable`);
+  const native = game.pf2e.actions?.get?.(slug);
   if (scopes.has(token.actor.uuid)) throw Error('A door check is already running for this creature');
   const dc = ['pick','force'].includes(action) ? config.lockDC : action === 'disable' ? config.disableDC : null;
   const modifiers = action === 'force' && config.jammed ? [new game.pf2e.Modifier({slug: 'door-jammed', label: 'Jammed door', modifier: -2, type: 'circumstance'})] : [];
   scopes.set(token.actor.uuid, {action, wall: wall.uuid, token: token.uuid, requester: user.id});
   try {
     const hazard=action==='disable' && config.hazardUuid ? await fromUuid(config.hazardUuid) : null;
+    if(action==='disable'&&config.hazardUuid&&hazard?.type!=='hazard')throw Error('The linked hazard is unavailable. Reassign it before disabling.');
+    if(action==='disable' && hazard?.type==='hazard'){
+      const methods=hazardDisableMethods(hazard),method=methodId?methods.find(m=>m.id===methodId):methods.length===1?methods[0]:null;
+      if(!method)throw Error(methods.length?'Choose one of this hazard’s disabling methods':'This hazard has no supported inline skill check. Open its sheet to resolve disabling.');
+      const statistic=token.actor.getStatistic?.(method.skill)??token.actor.skills?.[method.skill];
+      if(!statistic?.check?.roll)throw Error('Native hazard skill check unavailable');
+      if(Number.isFinite(statistic.rank)&&statistic.rank<method.minRank)throw Error('This creature does not meet the hazard’s skill proficiency requirement');
+      if(method.skill==='thievery'&&native?.use){
+        const results=await native.use({actors:[token.actor],target:hazard,difficultyClass:{value:method.dc,visible:false},rollOptions:['door:disable'],event:new MouseEvent('click',{shiftKey:true})});
+        const result=Array.isArray(results)?results[0]:results;if(!result?.roll)return null;
+        const degree=outcomes.indexOf(result.outcome);if(degree<0)throw Error('Native hazard check returned no degree of success; trap unchanged');
+        await recordDoorCheck(result.message,{name:hazard.name,hazardUuid:hazard.uuid,total:result.roll.total,dc:method.dc,degree,action});
+        return {...result,degree,disableDC:method.dc};
+      }
+      let message,outcome;
+      const roll=await statistic.check.roll({token,target:hazard,dc:{value:method.dc,visible:false},title:`Disable ${hazard.name}`,
+        extraRollOptions:['door:disable',...(method.skill==='thievery'?['action:disable-a-device']:[])],traits:method.traits,messageMode:'blind',rollMode:'blindroll',skipDialog:true,
+        callback:(_roll,result,created)=>{outcome=result;message=created;}});
+      if(!roll)return null;
+      const degree=Number.isInteger(roll.degreeOfSuccess)?roll.degreeOfSuccess:outcomes.indexOf(outcome);
+      if(degree<0||degree>3)throw Error('Native hazard check returned no degree of success; trap unchanged');
+      await recordDoorCheck(message,{name:hazard.name,hazardUuid:hazard.uuid,total:roll.total,dc:method.dc,degree,action});
+      return {roll,message,degree,disableDC:method.dc};
+    }
+    if(action==='disable' && dc==null)throw Error('No disabling DC is configured. Assign a hazard with a supported disabling check.');
+    if (!native?.use) throw Error(`Native PF2e ${slug} action unavailable`);
     const results = await native.use({actors: [token.actor], target: hazard?.type==='hazard'?hazard:null, modifiers,
       difficultyClass: dc == null ? undefined : {value: dc, visible: false},
       rollOptions: [`door:${action}`], event: new MouseEvent('click', {shiftKey: true})});
@@ -66,6 +93,7 @@ export async function nativeDoorRoll(action, token, wall, config, user) {
     const degree = outcomes.indexOf(result.outcome);
     if (dc != null && degree < 0) throw Error('Native action returned no degree of success; door unchanged');
     if(action==='peek' && result.message)await game.modules?.get(ID)?.api?.assessStealth?.(result.message,token);
+    if(action!=='peek'&&Number.isFinite(dc))await recordDoorCheck(result.message,{name:hazard?.name??'Door',hazardUuid:hazard?.uuid,total:result.roll.total,dc,degree,action});
     return {...result, degree};
   } finally {scopes.delete(token.actor.uuid);}
 }

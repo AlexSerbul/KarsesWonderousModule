@@ -8,7 +8,7 @@ import {auditSenses, preparedSenses, formatSense, senseDistance, hasDisappearanc
 import {installInvisibility, endHostileInvisibility} from "./invisibility.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
 import {DETECTION_STATES, isUnseen, stealthAction, observerStealthTotal, resolveStealth, stealthAttackDC} from "./stealth-rules.mjs";
-import {reportHTML, chatReportHTML, nativeStealthDetails, bindObserverHover, bindDetectionControls, renderEffectResults, clearLegacyTokenBadge, escapeHTML as escape} from "./stealth-ui.mjs";
+import {reportHTML, chatReportHTML, renderChatResult, nativeStealthDetails, bindObserverHover, bindDetectionControls, renderEffectResults, clearLegacyTokenBadge, escapeHTML as escape} from "./stealth-ui.mjs";
 import {INTERNAL_CHANGE, hasExternalCondition, syncNativeConditions, targetConditionOptions} from "./stealth-conditions.mjs";
 
 const get = key => game.settings.get(ID, key);
@@ -638,17 +638,17 @@ export function installStealth({calculateCover}) {
     });
   });
   const render = (message, html) => {
-    const root = html instanceof HTMLElement ? html : html?.[0];
+    const root = typeof html?.querySelector==='function' ? html : html?.[0];
     if (!root) return;
     if (!game.user.isGM) return;
     const report = message.getFlag(ID, "stealthReport");
     if (!report) return;
-    if (root.dataset.kwmStealthBound) return;
-    root.dataset.kwmStealthBound = "true";
     const subject = fromUuidSync(report.subject);
+    const assessment=subject&&message.getFlag(ID,'stealthAssessments')?.[assessmentKey(subject)];
+    if(message.flags?.pf2e?.context?.isReroll && assessment?.source!==message.id)return;
+    const displayed=message.flags?.pf2e?.context?.isReroll?assessment:report;
     // Reformat saved 0.6.0 reports on display without changing their saved roll data.
-    const section = root.querySelector(".kwm-stealth-report");
-    if (section && subject) section.outerHTML = chatReportHTML(subject, report.action, report.total, report.rows, {heading: report.heading ?? true});
+    if (subject) renderChatResult(root,chatReportHTML(subject, displayed.action, displayed.total, displayed.rows, {heading: report.heading ?? true}));
     bindObserverHover(root, subject);
   };
   Hooks.on("renderChatMessageHTML", render);

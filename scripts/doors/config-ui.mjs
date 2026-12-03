@@ -15,8 +15,10 @@ export async function keyDialog() {
 }
 export function doorConfigHTML(configs, count) {
   const dc=common(configs,'secretDC');
+  const toggle=(key,label)=>{const value=common(configs,key);return `<div class="form-group"><label>${label}</label><select data-door-field="${key}"><option value="" ${value==null?'selected':''}>Mixed — unchanged</option><option value="true" ${value===true?'selected':''}>Yes</option><option value="false" ${value===false?'selected':''}>No</option></select></div>`;};
   return `<legend>Door setup${count>1?` · ${count} doors`:''}</legend>
     <div class="form-group"><label>Door Stealth DC</label><input data-door-field="secretDC" type="number" min="0" max="100" value="${dc??''}" placeholder="${configs.some(c=>c.secretDC!==configs[0].secretDC)?'Mixed — unchanged':'Blank: no secret-door check'}"></div>
+    <div class="kwm-door-options">${toggle('peekable','Peekable')}${toggle('soundproof','Soundproof')}</div>
     <div class="kwm-door-drops">${[['hazard','Hazard','fa-exclamation-triangle','Drop a hazard Actor'],['key','Keys','fa-key','Drop key Items'],['lock','Lock','fa-lock','Drop a PF2e lock Item']].map(([kind,label,icon,hint])=>`<section class="kwm-door-slot"><div class="kwm-door-drop" data-door-drop="${kind}" tabindex="0"><i class="fas ${icon}" inert></i><strong>${label}</strong><span>${hint}</span></div><div data-door-links="${kind}" class="kwm-door-links"></div></section>`).join('')}</div>
     <div class="kwm-door-config-footer"><button type="button" data-generate-key><i class="fas fa-key" inert></i> Generate Key</button>${configs.some(c=>c.broken)?'<button type="button" data-repair-door>Mark repaired</button>':''}<button type="button" data-save-doors>Save</button></div><p data-door-status role="status"></p>`;
 }
@@ -34,17 +36,19 @@ export function installDoorConfiguration(request) {
     (root.querySelector('form')??root).append(box);
     const status=text=>{box.querySelector('[data-door-status]').textContent=text;};
     const safe=fn=>async event=>{event?.preventDefault();event?.stopPropagation();try{await fn(event);}catch(error){ui.notifications.error(error.message);}};
-    let dirty=false, saving=null;
-    const input=box.querySelector('[data-door-field]');input.addEventListener('input',()=>{dirty=true;});input.addEventListener('change',()=>{dirty=true;});
+    const dirty=new Set();let saving=null;
+    const fields=Array.from(box.querySelectorAll('[data-door-field]'));
+    for(const input of fields)for(const event of ['input','change'])input.addEventListener(event,()=>dirty.add(input.dataset.doorField));
     const save=async()=>{
-      if(saving)return saving;if(!dirty)return;
-      const value=input.value;
-      saving=request({op:'save',walls:ids,patch:{secretDC:value}}).then(()=>{if(input.value===value)dirty=false;status('Door Stealth DC saved.');}).finally(()=>{saving=null;});
+      if(saving)return saving;if(!dirty.size)return;
+      const values=new Map(fields.filter(input=>dirty.has(input.dataset.doorField)).map(input=>[input,input.value])),patch={};
+      for(const [input,value] of values){const key=input.dataset.doorField;if(key==='secretDC')patch[key]=value;else if(value!=='')patch[key]=value==='true';}
+      saving=request({op:'save',walls:ids,patch}).then(()=>{for(const [input,value] of values)if(input.value===value)dirty.delete(input.dataset.doorField);status('Door settings saved.');}).finally(()=>{saving=null;});
       return saving;
     };
     box.querySelector('[data-save-doors]').addEventListener('click',safe(save));
     const form=root.matches?.('form')?root:root.querySelector('form');let resubmitting=false;
-    form?.addEventListener('submit',async event=>{if(resubmitting||!dirty)return;event.preventDefault();event.stopImmediatePropagation();
+    form?.addEventListener('submit',async event=>{if(resubmitting||!dirty.size)return;event.preventDefault();event.stopImmediatePropagation();
       try{await save();resubmitting=true;form.requestSubmit(event.submitter??undefined);}catch(error){ui.notifications.error(error.message);}},true);
     let generation=0;
     const refresh=async()=>{
