@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {hazardDisableMethods,hazardPreset} from '../scripts/doors/traps.mjs';
 import {nativeDoorRoll,wrapDoorRoll} from '../scripts/doors/platform.mjs';
 import {doorConfig} from '../scripts/doors/rules.mjs';
-import {promptDoorRoll,doorCheckHTML} from '../scripts/doors/presentation.mjs';
+import {promptDoorRoll,doorCheckHTML,recordDoorCheck} from '../scripts/doors/presentation.mjs';
 import {connectSecretDoorStore,discoverSecretDoors,doorSummary} from '../scripts/doors/detection.mjs';
 const ID='multi-point-token-vision';
 const hazard=()=>({name:'Plummeting Doom',uuid:'Actor.haunt',type:'hazard',system:{attributes:{stealth:{dc:40}},details:{isComplex:false,disable:'<p>@Check[athletics|dc:40|name:Push Spirits Back] (trained) or @Check[religion|dc:40|name:Seal Spirits] (expert)</p>'}}});
@@ -23,7 +23,8 @@ test('linked hazard methods use native contextual skills, private DC and native 
   await assert.rejects(nativeDoorRoll('disable',token,{},config,{},'1:religion'),/proficiency/);assert.equal(calls.length,0);
   const result=await nativeDoorRoll('disable',token,{uuid:'Wall.door'},config,{id:'player'},'0:athletics');
   assert.equal(result.degree,2);assert.equal(result.disableDC,40);assert.equal(calls[0].skill,'athletics');
-  assert.equal(calls[0].args.target,h);assert.deepEqual(calls[0].args.dc,{value:40,visible:false});assert.equal(calls[0].args.messageMode,'blind');
+  assert.equal(calls[0].args.target,h);assert.deepEqual(calls[0].args.dc,{value:40,visible:false});assert.equal(calls[0].args.messageMode,'public');
+  assert.equal(calls[0].args.skipDialog,false);
   assert.ok(!calls[0].args.extraRollOptions.includes('action:disable-a-device'),'alternative skill keeps its own native context');
   for(const key of ['game','fromUuid'])delete globalThis[key];
 });
@@ -61,4 +62,28 @@ test('a linked Thievery method retains native Disable a Device and reads its cur
   const result=await nativeDoorRoll('disable',token,{uuid:'Wall.door'},doorConfig({hazardUuid:h.uuid,disableDC:18}),{id:'player'},'0:thievery');
   assert.equal(result.disableDC,24);assert.equal(result.degree,2);assert.equal(called.target,h);assert.deepEqual(called.difficultyClass,{value:24,visible:false});
   for(const key of ['game','fromUuid','MouseEvent'])delete globalThis[key];
+});
+
+test('all native door actions wait for the check dialog and cancellation never produces a roll',async()=>{
+  const token={uuid:'Token.pc',actor:{uuid:'Actor.pc'}},wall={uuid:'Wall.door'};
+  for(const action of ['peek','pick','force','disable']){
+    let release,captured,finished=false;
+    const wrapped=wrapDoorRoll((_check,context,event)=>{captured={context,event};return new Promise(resolve=>{release=resolve;});});
+    globalThis.game={pf2e:{actions:{get:()=>({use:()=>wrapped({}, {actor:token.actor,skipDialog:true}, {shiftKey:true,ctrlKey:true})})}}};
+    const pending=nativeDoorRoll(action,token,wall,doorConfig({disableDC:24}),{id:'player'}).then(result=>{finished=true;return result;});
+    assert.equal(finished,false);assert.equal(captured.context.skipDialog,false);assert.equal(captured.event,undefined);
+    assert.equal(captured.context.messageMode,action==='peek'?'blind':'public');
+    release(null);assert.equal(await pending,null);
+  }
+  delete globalThis.game;
+});
+
+test('public door results omit DCs and reconstructable margins from module chat and flags',async()=>{
+  const patches=[];
+  for(const action of ['pick','force','disable']){
+    await recordDoorCheck({flavor:'',update:async patch=>patches.push(patch)}, {action,name:'Door',total:45,dc:40,degree:2,hazardUuid:'Actor.private'});
+    const patch=patches.at(-1);assert.equal(patch.blind,false);assert.deepEqual(patch.whisper,[]);
+    const data=patch[`flags.${ID}.doorCheck`];assert.equal(data.dc,undefined);assert.equal(data.hazardUuid,undefined);
+    assert.doesNotMatch(patch.flavor,/DC|by \+5|40|Actor.private/);assert.match(patch.flavor,/Success/);
+  }
 });

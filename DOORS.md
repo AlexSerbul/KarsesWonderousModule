@@ -2,7 +2,7 @@
 
 Control one owned creature adjacent to a door, then **Alt + left-click** its native door control. Change the combination in **Configure Controls → Karses Wonderful Module → Door interaction click**. Ordinary door clicks retain Foundry's behavior. Extended interactions require an active GM viewing the same scene.
 
-Every check offers a Roll/Cancel prompt first; cancelling makes no roll or door change. Open/Close and key use remain native interactions without invented checks. The menu offers only currently applicable actions: Open/Close, Peek Inside, Pick a Lock, Force Open, Lock/Unlock with an assigned key, and Disable a Device for a discovered active trap. It refreshes when the door or inventory changes and validates ownership, adjacency and the door again before applying a rolled result. Movement closes the menu.
+Every check offers a Roll/Cancel prompt first and opens the native PF2e modifier dialog on the active GM before rolling; cancelling either makes no roll or door change. Open/Close and key use remain native interactions without invented checks. The menu offers only currently applicable actions: Open/Close, Peek Inside, Pick a Lock, Force Open, Lock/Unlock with an assigned key, and Disable a Device for a discovered active trap. It refreshes when the door or inventory changes and validates ownership, adjacency and the door again before applying a rolled result. Movement closes the menu.
 
 There are no separate Listen or Inspect buttons. Existing Seek/Search handles hearing and configured door/trap discovery. No extra discovery die is rolled. The blind Seek/Search report lists eligible secret doors and traps like creatures: target name, Stealth DC, colored degree and margin, including failures even after a trap is discovered. Existing markers survive a later failed check. Linked hazards open from their report names.
 
@@ -44,7 +44,7 @@ Only the requesting client receives an additional native vision source at the do
 
 The doorway LOS polygon is built once, then intersected with the rotating cone. Mouse events coalesce to at most 20 updates per second with no idle polling or accumulated work queue. Escape, movement, changed walls/door state, scene changes, lost control, and actor/sense changes remove the temporary source and listeners.
 
-Pick a Lock, Force Open, Hide and Disable a Device use native PF2e actions and roll options. Private rolls execute on the active GM. Native modifiers and initial degrees of success apply. Broken toolkits, unusual hazard requirements and reconciliation after a subsequent hero-point reroll require GM handling; the feature does not invent toolkit HP or a general hazard scripting engine.
+Pick a Lock, Force Open, Hide and Disable a Device use native PF2e actions and roll options. Checks execute on the active GM. Pick a Lock, Force Open and Disable a Device are public rolls with hidden native DCs; public module summaries omit DCs and reconstructable margins. Peek Inside remains blind. Native modifiers and initial degrees of success apply. Broken toolkits, unusual hazard requirements and reconciliation after a subsequent hero-point reroll require GM handling; the feature does not invent toolkit HP or a general hazard scripting engine.
 
 ## Private data and architecture
 

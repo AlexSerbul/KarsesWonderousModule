@@ -1,3 +1,9 @@
+# 1.5.6 — 2026-12-03
+
+- Always open the native PF2e check dialog for rolling door actions; remove forced quick rolls and prevent legacy modifier-click events from overriding the explicit dialog choice. Cancellation does not apply door results.
+- Make Pick a Lock, Force Open and Disable a Device public rolls with native hidden DCs. Public module summaries/flags omit DCs, success margins and private hazard references. Peek Inside remains blind.
+- Validation: 474 Node tests pass. Live Foundry multiplayer dialog acceptance remains pending.
+
 # 1.5.5 — 2026-12-03
 
 - Include the private, clipped Peek Inside cone in the native vision roof mask. Reuse the existing polygon union and elevation channel; update the mask on rotation and remove it on stop. Keep corner-vision settings independent and retain tile occlusion settings.

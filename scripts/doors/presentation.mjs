@@ -29,13 +29,19 @@ export async function promptDoorRoll(action,token,methods=[]){
 
 export function doorCheckHTML(data){
   const labels=['Critical Failure','Failure','Success','Critical Success'],classes=['criticalFailure','failure','success','criticalSuccess'];
-  const margin=data.total-data.dc;
+  const margin=Number.isFinite(data.dc)?data.total-data.dc:null;
   const name=data.hazardUuid?`<a class="content-link" data-link data-type="Actor" data-uuid="${escape(data.hazardUuid)}">${escape(data.name)}</a>`:escape(data.name??'Door');
-  return `<section class="kwm-door-check kwm-stealth-summary"><div>Target: ${name} (DC ${Number(data.dc)})</div><div class="degree-of-success">Result: <span class="kwm-result ${classes[data.degree]}">${labels[data.degree]}</span> by ${margin>=0?'+':''}${margin}</div></section>`;
+  return `<section class="kwm-door-check kwm-stealth-summary"><div>Target: ${name}${margin===null?'':` (DC ${Number(data.dc)})`}</div><div class="degree-of-success">Result: <span class="kwm-result ${classes[data.degree]}">${labels[data.degree]}</span>${margin===null?'':` by ${margin>=0?'+':''}${margin}`}</div></section>`;
 }
 export async function recordDoorCheck(message,data){
   if(!message?.update||!Number.isInteger(data.degree)||data.degree<0||data.degree>3)return;
   const details=nativeStealthDetails(message.flavor??'');
+  if(['pick','force','disable'].includes(data.action)){
+    // Public outcomes must not disclose the private DC through our flags or margin.
+    const publicData={action:data.action,name:data.name,total:data.total,degree:data.degree,public:true};
+    await message.update({flavor:details.html+doorCheckHTML(publicData),blind:false,whisper:[],[`flags.${ID}.doorCheck`]:publicData});
+    return;
+  }
   await message.update({flavor:details.html+doorCheckHTML(data),blind:true,whisper:game.users.filter(user=>user.isGM).map(user=>user.id),[`flags.${ID}.doorCheck`]:data});
 }
 export function installDoorCheckMessages(){
@@ -45,7 +51,8 @@ export function installDoorCheckMessages(){
     message.updateSource({flavor:details.html+'<p class="kwm-door-reroll-review">Door reroll: GM resolves progress and door state.</p>',[`flags.${ID}.-=doorCheck`]:null});
   });
   Hooks.on('renderChatMessageHTML',(message,html)=>{
-    if(!game.user.isGM || message.flags?.pf2e?.context?.isReroll)return;const root=html?.nodeType===1?html:html?.[0],data=message.getFlag(ID,'doorCheck');
+    if(message.flags?.pf2e?.context?.isReroll)return;const root=html?.nodeType===1?html:html?.[0],data=message.getFlag(ID,'doorCheck');
+    if(!game.user.isGM&&!data?.public)return;
     if(root&&data)renderChatResult(root,doorCheckHTML(data),'.kwm-door-check');
   });
 }

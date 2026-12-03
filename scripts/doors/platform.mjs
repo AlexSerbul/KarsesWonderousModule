@@ -4,6 +4,7 @@ import {hazardDisableMethods} from './traps.mjs';
 import {recordDoorCheck} from './presentation.mjs';
 const scopes = new Map();
 const outcomes = ['criticalFailure', 'failure', 'success', 'criticalSuccess'];
+const doorRollMode = action => action === 'peek' ? {rollMode:'blindroll',messageMode:'blind'} : {rollMode:'publicroll',messageMode:'public'};
 export function installDoorClicks(open) {
   const proto=CONFIG.Canvas.doorControlClass.prototype;
   for(const name of ['_onMouseDown','_onRightDown']) {
@@ -47,7 +48,9 @@ export function wrapDoorRoll(original) {
   return function(check, context = {}, ...args) {
     const scope = scopes.get(context.actor?.uuid ?? context.origin?.actor?.uuid);
     if (!scope) return original.call(this, check, context, ...args);
-    return original.call(this, check, {...context, kwmDoorInteraction: scope, rollMode: 'blindroll', messageMode: 'blind', skipDialog: true}, ...args);
+    // Legacy Check.roll merges its event after context; remove that quick-roll
+    // input so it cannot overwrite an explicit dialog or visibility choice.
+    return original.call(this, check, {...context, kwmDoorInteraction: scope, ...doorRollMode(scope.action), skipDialog: false}, undefined, ...args.slice(1));
   };
 }
 export async function nativeDoorRoll(action, token, wall, config, user, methodId) {
@@ -67,7 +70,7 @@ export async function nativeDoorRoll(action, token, wall, config, user, methodId
       if(!statistic?.check?.roll)throw Error('Native hazard skill check unavailable');
       if(Number.isFinite(statistic.rank)&&statistic.rank<method.minRank)throw Error('This creature does not meet the hazard’s skill proficiency requirement');
       if(method.skill==='thievery'&&native?.use){
-        const results=await native.use({actors:[token.actor],target:hazard,difficultyClass:{value:method.dc,visible:false},rollOptions:['door:disable'],event:new MouseEvent('click',{shiftKey:true})});
+        const results=await native.use({actors:[token.actor],target:hazard,difficultyClass:{value:method.dc,visible:false},rollOptions:['door:disable'],...doorRollMode(action),skipDialog:false});
         const result=Array.isArray(results)?results[0]:results;if(!result?.roll)return null;
         const degree=outcomes.indexOf(result.outcome);if(degree<0)throw Error('Native hazard check returned no degree of success; trap unchanged');
         await recordDoorCheck(result.message,{name:hazard.name,hazardUuid:hazard.uuid,total:result.roll.total,dc:method.dc,degree,action});
@@ -75,7 +78,7 @@ export async function nativeDoorRoll(action, token, wall, config, user, methodId
       }
       let message,outcome;
       const roll=await statistic.check.roll({token,target:hazard,dc:{value:method.dc,visible:false},title:`Disable ${hazard.name}`,
-        extraRollOptions:['door:disable',...(method.skill==='thievery'?['action:disable-a-device']:[])],traits:method.traits,messageMode:'blind',rollMode:'blindroll',skipDialog:true,
+        extraRollOptions:['door:disable',...(method.skill==='thievery'?['action:disable-a-device']:[])],traits:method.traits,...doorRollMode(action),skipDialog:false,
         callback:(_roll,result,created)=>{outcome=result;message=created;}});
       if(!roll)return null;
       const degree=Number.isInteger(roll.degreeOfSuccess)?roll.degreeOfSuccess:outcomes.indexOf(outcome);
@@ -87,7 +90,7 @@ export async function nativeDoorRoll(action, token, wall, config, user, methodId
     if (!native?.use) throw Error(`Native PF2e ${slug} action unavailable`);
     const results = await native.use({actors: [token.actor], target: hazard?.type==='hazard'?hazard:null, modifiers,
       difficultyClass: dc == null ? undefined : {value: dc, visible: false},
-      rollOptions: [`door:${action}`], event: new MouseEvent('click', {shiftKey: true})});
+      rollOptions: [`door:${action}`], ...doorRollMode(action),skipDialog:false});
     const result = Array.isArray(results) ? results[0] : results;
     if (!result?.roll) return null;
     const degree = outcomes.indexOf(result.outcome);

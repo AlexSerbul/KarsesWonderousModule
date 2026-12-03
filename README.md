@@ -1,8 +1,8 @@
-# Karses Wonderful Module 1.5.5
+# Karses Wonderful Module 1.5.6
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.5.5](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.5.5)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.5.5/multi-point-token-vision-1.5.5.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.5.6](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.5.6)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.5.6/multi-point-token-vision-1.5.6.zip) · [Changelog](CHANGELOG.md)
 
 ## Version 1.5.2 — hazard methods, activity effects and chat results
 

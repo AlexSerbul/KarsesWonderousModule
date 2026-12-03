@@ -263,7 +263,8 @@ test('door checks call native PF2e actions with private DCs and isolate the roll
   }};}}}};
   const result=await nativeDoorRoll('force',token,wall,doorConfig({lockDC:27,forceDC:45,jammed:true}),{id:'player'});
   assert.equal(slug,'force-open');assert.equal(result.degree,3);assert.deepEqual(options.difficultyClass,{value:27,visible:false});
-  assert.equal(options.modifiers[0].modifier,-2);assert.equal(context.rollMode,'blindroll');assert.equal(context.skipDialog,true);
+  assert.equal(options.modifiers[0].modifier,-2);assert.equal(context.rollMode,'publicroll');assert.equal(context.skipDialog,false);
+  assert.equal(options.skipDialog,false);assert.equal(options.event,undefined);
   assert.equal(context.kwmDoorInteraction.requester,'player');
   wrapped({}, {actor:token.actor,type:'perception-check'});assert.equal(context.kwmDoorInteraction,undefined);
   delete globalThis.game;delete globalThis.MouseEvent;
