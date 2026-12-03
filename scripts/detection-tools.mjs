@@ -6,6 +6,7 @@ import {chatReportHTML, renderChatResult, nativeStealthDetails, bindObserverHove
 import {blindedPenaltyRelief} from "./stealth-senses.mjs";
 import {prepareScentObserver} from "./scent.mjs";
 import {ensureSearchEffect} from './exploration-compatibility.mjs';
+import {installHearingRipples, sendHearingRipple} from './hearing-ripple.mjs';
 const get = key => game.settings.get(ID, key);
 const authority = () => game.user.isGM && game.users.activeGM?.id === game.user.id;
 let queue = Promise.resolve();
@@ -74,6 +75,10 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
             ({type: sense.acuity === "precise" ? "special-sense" : "sensory-limitation", sense: sense.type, acuity: sense.acuity, range: sense.range, distance: sense.distance}))
         ]});
       pair ??= target.getFlag?.(ID, "stealth")?.observers?.[seeker.id];
+      if (!recheck && apply && result.degree >= 2 && computed === 'hidden' && stateOf(target, seeker) === 'hidden'
+        && reach.hearing && !reach.visualLOS && !overrideState(pair)
+        && !(reach.senses ?? []).some(sense => sense.inRange === true && sense.applicable !== false && !sense.uncertain && ['precise','imprecise'].includes(sense.acuity)))
+        await sendHearingRipple(seeker, target);
       rows.push({...result, gmOverride: !!overrideState(pair), status: pair?.review === false ? "resolved" : result.status, state: stateOf(target, seeker), calculatedState: pair ? calculatedState(pair) : computed, pairRevision: pair?.revision ?? 0, applied: apply, review: (pair ? pair.review : result.status === "review") || !apply && !preserveManual, observer: target.id, uuid: target.uuid, name: target.name,
         previous, dc, dcLabel: "Stealth DC", total, senses: reach.senses, reasons: [...(result.reasons ?? []), ...reach.reasons]});
     }
@@ -246,5 +251,6 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
   });
   const module = game.modules.get(ID);
   module.api = {...module.api, rollSearch, startSearch, updateSearch: subject => enqueue(() => updateSearch(subject)), updateScene: () => enqueue(updateScene)};
+  installHearingRipples();
   return {process, updateSearch, updateScene};
 }

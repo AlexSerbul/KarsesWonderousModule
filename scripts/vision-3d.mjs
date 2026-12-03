@@ -1,5 +1,6 @@
 import {MODULE_ID as ID, getCoverRules} from './settings.mjs';
-import {dimensions3D, sampleCreature3D, pointKey3D, wallIntersection3D, sampleVisibility} from './geometry-3d.mjs';
+import {dimensions3D, sampleCreature3D, pointKey3D, wallIntersection3D, sampleVisibility,intervalCategory} from './geometry-3d.mjs';
+import {coverMargin,marginPoint} from './cover.mjs';
 import {beginProfile, finishProfile, profileRay, cacheSample} from './detection-debug.mjs';
 const doc = t => t?.document ?? t;
 export const threeDEnabled = () => globalThis.game?.settings?.get(ID, 'geometryMode') === '3d';
@@ -134,14 +135,36 @@ export class Geometry3DSystem {
     const profile = beginProfile('3d-attack-cover'), a = this.prepareGeometry(attacker), t = this.prepareGeometry(target);
     const before = {...this.stats}, preferredKey = key(attacker) + '|' + key(target);
     const currentKeys = new Set(t.points.map(pointKey3D)), preferred = new Set([...(this.preferred.get(preferredKey) ?? [])].filter(k => currentKeys.has(k)));
-    const origins = this.safeOrigins(a, attacker), metrics = {};
-    const result = sampleVisibility(origins, t.points, (a, b) => this.blocked(a, b, attacker, profile), {rules: getCoverRules({get: (_id, name) => this.settings(name)}), exhaustive,
-      preferred, classify: this.settings('geometry3DHierarchy') ? this.classifier(attacker) : null, metrics, zScale: this.scale()});
+    const baseOrigins = this.safeOrigins(a, attacker), metrics = {}, rules=getCoverRules({get: (_id, name) => this.settings(name)});
+    const footprint=sample=>({center:{x:sample.dim.x,y:sample.dim.y},w:sample.dim.right-sample.dim.left,h:sample.dim.back-sample.dim.top});
+    const af=footprint(a),tf=footprint(t),margin=coverMargin(af,tf,this.canvasOf().grid.size,this.settings('coverMarginPercent'));
+    const classifier=this.settings('geometry3DHierarchy')?this.classifier(attacker):null;
+    const baseline=sampleVisibility(baseOrigins,t.points,(from,to)=>this.blocked(from,to,attacker,profile),{rules,exhaustive,preferred,classify:classifier,metrics,zScale:this.scale()});
+    let result=baseline,origins=baseOrigins,trials=1;
+    // No translated trial can improve a full view, or change a category which is
+    // uniform above the proven lower bound. Keep ordinary clear attacks cheap.
+    const settled=baseline.percentage===100 || !exhaustive && baseline.status==='calculated' && intervalCategory(baseline.visibilityMin,100,rules)===baseline.coverType;
+    if(margin && !settled){
+      origins=baseOrigins.map(point=>({...point,shift:{x:0,y:0}}));
+      const physical=(from,to)=>this.blocked(from,to,attacker,profile,'move');
+      for(const [sx,sy] of [[0,-1],[0,1],[-1,0],[1,0],[-1,-1],[1,-1],[-1,1],[1,1]]){
+        const length=Math.hypot(sx,sy),dx=sx*margin/length,dy=sy*margin/length;
+        const shifted={origins:a.origins.map(p=>marginPoint(p,af,dx,dy))};
+        const safe=this.safeOrigins(shifted,attacker).filter(p=>!physical(a.origins[0],p)&&!physical(p,a.origins[0])
+          &&!this.blocked(a.origins[0],p,attacker,profile)&&!this.blocked(p,a.origins[0],attacker,profile));
+        origins.push(...safe.map(p=>({...p,shift:{x:dx,y:dy}})));trials++;
+      }
+      const targetPoint=(origin,point)=>marginPoint(point,tf,origin.shift.x,origin.shift.y);
+      // Every origin owns one coherent translated target set. Weighted interval
+      // bounds span ALL trials, never union partial views or compare categories.
+      result=sampleVisibility(origins,t.points,(from,to)=>this.blocked(from,from.shift.x||from.shift.y?targetPoint(from,to):to,attacker,profile),{rules,exhaustive,preferred,
+        classify:classifier?(from,points)=>classifier(from,from.shift.x||from.shift.y?points.map(p=>targetPoint(from,p)):points):null,metrics,zScale:this.scale()});
+    }
     this.preferred.set(preferredKey, preferred); if (this.preferred.size > 1000) this.preferred.delete(this.preferred.keys().next().value);
     Object.assign(metrics, {rawPoints: t.rawCount, deduplicated: t.rawCount - t.points.length, columns: t.columns.length,
-      collisionCacheHits: this.stats.hits - before.hits, collisionCacheMisses: this.stats.rays - before.rays, wallQueries: this.stats.queries - before.queries});
+      marginTrials:trials,marginPixels:margin,collisionCacheHits: this.stats.hits - before.hits, collisionCacheMisses: this.stats.rays - before.rays, wallQueries: this.stats.queries - before.queries});
     if (profile) profile.points = [...origins, ...t.points]; finishProfile(profile, {...result, metrics});
-    return {...result, geometryMode: '3d', calculationMode: '3d-exact', metrics};
+    return {...result, geometryMode: '3d', calculationMode: '3d-margin',marginPixels:margin,baselineVisibilityMin:baseline.visibilityMin, metrics};
   }
   visible(observer, target) {
     if (!sameLevel(observer, target)) return false;

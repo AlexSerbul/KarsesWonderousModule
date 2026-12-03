@@ -1,3 +1,9 @@
+# Unreleased
+
+- Add a GM world setting for hearing-only Seek/Search location ripple duration: five seconds by default, 0–30 seconds, with 0 disabling it. Use a private native pulse for the detecting token's owners and GMs, without revealing tokens or terrain. Saved-roll reassessments do not replay the pulse.
+- Replace Strict/Relaxed cover controls with the existing adjustable margin, applied to both 2D and 3D attack cover. Preserve Strict/Relaxed Seek independently.
+- Validation: 468 Node tests pass; live Foundry multiplayer verification remains pending.
+
 # 1.5.2 — 2026-12-03
 
 - Prompt Roll/Cancel before Peek, Pick a Lock, Force Open and hazard disabling. Select hazard skill alternatives on the requesting client; keep DCs on the GM and validate the method/proficiency again before rolling.

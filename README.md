@@ -551,3 +551,6 @@ Reviewed on 2026-11-28. The Foundry v14 documentation footer identifies **14.370
 ## Automated validation
 
 Run `npm test` from this module folder with Node 22+. These tests use source/collection stubs, collision fixtures and attack-message fixtures; they verify orchestration, not Foundry rendering, fog persistence or PF2e rules behavior. No Foundry proprietary source is bundled.
+# Hearing location ripples
+
+Under **Seek & Search**, the GM can set **Hearing detection ripple duration (seconds)**. The default is five seconds; choose 0–30 seconds, with 0 disabling the ripple. Successful hearing-only discoveries send a native location pulse privately to the detecting token's owners and GMs. The pulse does not reveal the creature or explore terrain.

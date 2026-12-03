@@ -364,7 +364,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     generation: support.generation, backend: CONFIG.Canvas.polygonBackends.sight,
     levels: support.generation === 13 && game.modules?.get("levels")?.active ? (CONFIG.Levels?.API ?? {}) : null,
     level: attacker.vision?.level ?? canvas.level, rules: getCoverRules(game.settings),
-    mode: game.settings.get(ID, "coverMode"), gridSize: canvas.dimensions?.size,
+    gridSize: canvas.dimensions?.size,
     marginPercent: game.settings.get(ID, "coverMarginPercent")
   });
   const attackCover = (attacker, target) => threeDEnabled() ? geometry3D.cover(attacker, target) : calculateCover(attacker, target);

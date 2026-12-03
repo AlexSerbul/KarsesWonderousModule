@@ -12,9 +12,9 @@ export const COVER_TYPES = Object.freeze({
 export const DEFAULT_COVER_RULES = Object.freeze(["blocked", "greater", "standard", "lesser", "none", "none"]);
 export const SETTINGS_CATEGORIES = Object.freeze([
   {label: "Vision", keys: ["visionEnabled", "singleWindowCone", "geometryMode", "geometry3DHierarchy"]},
-  {label: "Cover", keys: ["coverEnabled", "coverMode", "coverMarginPercent", "applyCoverAC", "takeCoverEnabled", ...[100, 80, 60, 40, 20, 0].map(n => `coverPercent${n}`), ...[5, 4, 3, 2, 1, 0].map(n => `coverPoints${n}`), "coverPercentageMigration"]},
+  {label: "Cover", keys: ["coverEnabled", "coverMarginPercent", "applyCoverAC", "takeCoverEnabled", ...[100, 80, 60, 40, 20, 0].map(n => `coverPercent${n}`), ...[5, 4, 3, 2, 1, 0].map(n => `coverPoints${n}`), "coverPercentageMigration"]},
   {label: "Stealth & Detection", keys: ["stealthEnabled", "stealthUpdateOnMovement", "detectionDebugEnabled", "stealthApplyResults", "stealthCoverBonuses", "stealthBlockedCover", "stealthSenseReview", "stealthSensePrecautions", "stealthSenseEnvironment", "stealthOffGuard", "stealthNativeConditions", "stealthEffect"]},
-  {label: "Seek & Search", keys: ["seekEnabled", "seekMode", "seekBurstRadius", "searchEnabled", "searchRadius"]},
+  {label: "Seek & Search", keys: ["seekEnabled", "seekMode", "seekBurstRadius", "searchEnabled", "searchRadius", "hearingRippleDuration"]},
   {label: "Scent", keys: ["scentOnMovement", "scentDoorMode", "scentDoorPenalty", "scentIgnoreAdjacentDoors"]},
   {label: "Door interactions", keys: ["doorsEnabled", "doorClick"]},
   {label: "Spells & Flat Checks", keys: ["mirrorImageEnabled", "flatCheckEnabled"]}
@@ -91,6 +91,9 @@ export async function migrateCoverPercentages(settings) {
 export function registerWorldSettings(settings, isGM, onVisionChange, onStealthChange = () => {}) {
   const register = (key, data) => settings.register(MODULE_ID, key,
     {scope: "world", config: !!isGM, restricted: true, ...data});
+  register("hearingRippleDuration", {name: "Hearing detection ripple duration (seconds)",
+    hint: "How long a hearing-only Seek/Search location ripple stays visible. Does not reveal the creature or terrain. Changes apply to the next ripple. Set to 0 to disable ripples.",
+    type: Number, default: 5, range: {min: 0, max: 30, step: 1}});
   register("doorsEnabled", {name: "Extended door interactions", hint: "Modifier-click a nearby door to peek, pick, force, use a key, or disable a discovered trap. Seek/Search handles hearing and discoveries. An active GM on this scene resolves private checks.", type: Boolean, default: true});
   register("doorClick", {name: "Door interaction click", hint: "Edit in Configure Controls → Karses Wonderful Module.", type: String,
     choices: DOOR_CLICK_CHOICES, default: 'alt+left',config:false});
@@ -113,14 +116,9 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
     hint: "GM control for the entire world. Calculate cover only when a targeted PF2e attack is initiated, for all players.",
     type: Boolean, default: true
   });
-  register("coverMode", {
-    name: "Cover calculation mode",
-    hint: "Relaxed (default) allows a small sampling margin inside token footprints for rays grazing walls. Strict preserves the original point calculation. Applies to new attacks throughout the world.",
-    type: String, choices: {strict: "Strict cover", relaxed: "Relaxed cover"}, default: "relaxed"
-  });
   register("coverMarginPercent", {
-    name: "Relaxed cover margin (%)",
-    hint: "100% preserves the current automatic margin; 0% disables the extra allowance; 200% doubles it. Adjust immediately for new calculations, or press Update to reassess Stealth. Strict cover ignores this setting. Safety limits keep samples inside token footprints and cap the margin at one quarter of the smaller footprint.",
+    name: "Cover margin (%)",
+    hint: "Controls horizontal wall-edge tolerance in both 2D and 3D cover. 0% adds no allowance; 100% uses the automatic margin; 200% doubles it. Changes apply to the next calculation without a reload; use Update to reassess Stealth. Samples remain inside creature footprints, preserve elevation and cannot relocate an attacker through walls. The allowance is capped at one quarter of the smaller footprint.",
     type: Number, default: 100, range: {min: 0, max: 300, step: 10}
   });
   register("takeCoverEnabled", {

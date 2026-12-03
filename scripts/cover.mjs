@@ -49,7 +49,7 @@ export function targetRayEnd(origin, target) {
     elevation: origin.elevation + (target.elevation - origin.elevation) * fraction};
 }
 
-/** Keep relaxed samples inside the actual token footprint and at the same height. */
+/** Keep margin samples inside the actual token footprint and at the same height. */
 export function marginPoint(point, token, dx, dy) {
   const left = token.center.x - token.w / 2, top = token.center.y - token.h / 2;
   const edge = Math.min(1, token.w / 4, token.h / 4);
@@ -58,7 +58,7 @@ export function marginPoint(point, token, dx, dy) {
     y: Math.max(top + edge, Math.min(top + token.h - edge, point.y + dy))};
 }
 
-export function relaxedMargin(attacker, target, gridSize, percent = 100) {
+export function coverMargin(attacker, target, gridSize, percent = 100) {
   const size = Number.isFinite(gridSize) && gridSize > 0 ? gridSize
     : Math.min(attacker.w, attacker.h, target.w, target.h);
   const footprintLimit = Math.min(attacker.w, attacker.h, target.w, target.h) * 0.1;
@@ -93,7 +93,7 @@ export function coverCollision({attacker, target, generation, backend, levels, l
 }
 
 export function measureCover(attacker, target, {generation, backend, levels, level, rules = DEFAULT_COVER_RULES,
-  mode = "strict", gridSize, marginPercent = 100}) {
+  gridSize, marginPercent = 100}) {
   if (generation === 14 && attacker.document.level !== target.document.level) {
     return {status: "unavailable", reason: "Cross-level cover is not supported"};
   }
@@ -108,10 +108,9 @@ export function measureCover(attacker, target, {generation, backend, levels, lev
   const targetPoints = [t.center, ...t.corners];
   const trace = (origin, point) => {const end = targetRayEnd(origin, point); return profileRay(profile, origin, end, blocked(origin, end));};
   const baseline = evaluateCover(origins, targetPoints, trace, rules);
-  if (mode !== "relaxed") {finishProfile(profile, baseline); return {...baseline, calculationMode: "strict"};}
-  const margin = relaxedMargin(attacker, target, gridSize, marginPercent);
-  let best = {...baseline, calculationMode: "relaxed", marginPixels: margin,
-    strictVisible: baseline.visible ?? null, sampleOffset: {x: 0, y: 0}};
+  const margin = coverMargin(attacker, target, gridSize, marginPercent);
+  let best = {...baseline, calculationMode: "margin", marginPixels: margin,
+    baselineVisible: baseline.visible ?? null, sampleOffset: {x: 0, y: 0}};
   if (best.visible === 5 || !margin) {finishProfile(profile, best); return best;}
   // One consistent translation per trial, shared by all five target points.
   // Each trial still chooses ONE attacker corner; never union rays from different trials.
@@ -123,8 +122,8 @@ export function measureCover(attacker, target, {generation, backend, levels, lev
     const samples = targetPoints.map(point => marginPoint(point, target, dx, dy));
     const trial = evaluateCover(candidates, samples, trace, rules);
     if (trial.status === "calculated" && (best.status !== "calculated" || trial.visible > best.visible)) {
-      best = {...trial, calculationMode: "relaxed", marginPixels: margin,
-        strictVisible: baseline.visible ?? null, sampleOffset: {x: dx, y: dy}};
+      best = {...trial, calculationMode: "margin", marginPixels: margin,
+        baselineVisible: baseline.visible ?? null, sampleOffset: {x: dx, y: dy}};
       if (best.visible === 5) break;
     }
   }

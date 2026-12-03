@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {evaluateCover, tokenPoints, wallSafeCorner, coverCollision, measureCover, attackCoverHook,
-  targetRayEnd, adjustCoverDC, preRollCover, coverStatisticView, marginPoint, relaxedMargin} from "../scripts/cover.mjs";
+  targetRayEnd, adjustCoverDC, preRollCover, coverStatisticView, marginPoint, coverMargin} from "../scripts/cover.mjs";
 
 const origins = [0, 1, 2, 3].map(corner => ({x: corner, corner}));
 const targets = [0, 1, 2, 3, 4].map(x => ({x}));
@@ -233,11 +233,11 @@ for (const generation of [13, 14]) {
     }};
     for (const [attacker, target] of [[pc, giant], [giant, pc]]) {
       const options = {generation, backend, level: attacker.vision.level, gridSize: 100};
-      const strict = measureCover(attacker, target, {...options, mode: "strict"});
+      const strict = measureCover(attacker, target, {...options, marginPercent:0});
       const relaxed = measureCover(attacker, target, {...options, mode: "relaxed"});
-      assert.equal(strict.visible, 3); assert.equal(strict.calculationMode, "strict");
+      assert.equal(strict.visible, 3); assert.equal(strict.calculationMode, "margin");
       assert.equal(relaxed.visible, 5); assert.equal(relaxed.category, "No cover");
-      assert.equal(relaxed.marginPixels, 10); assert.equal(relaxed.strictVisible, 3);
+      assert.equal(relaxed.marginPixels, 10); assert.equal(relaxed.baselineVisible, 3);
     }
     assert.equal(JSON.stringify({pc, giant}), before);
   });
@@ -264,16 +264,16 @@ test("relaxed points stay inside footprints, preserve height, and use a bounded 
   const t = token(100);
   const point = marginPoint({x: 54, y: 146, elevation: 7, corner: 3}, t, -1000, 1000);
   assert.deepEqual(point, {x: 51, y: 149, elevation: 7, corner: 3});
-  assert.equal(relaxedMargin(t, t, 100), 10);
-  assert.equal(relaxedMargin(t, t, 1000), 10);
+  assert.equal(coverMargin(t, t, 100), 10);
+  assert.equal(coverMargin(t, t, 1000), 10);
   const large = {...t, w: 500, h: 500};
-  assert.equal(relaxedMargin(large, large, 1000), 20);
-  assert.equal(relaxedMargin(t, t, 1), 2);
+  assert.equal(coverMargin(large, large, 1000), 20);
+  assert.equal(coverMargin(t, t, 1), 2);
 });
 test("relaxed margin keeps five distinct target samples even on tiny footprints", () => {
   for (const size of [1, 10, 25, 100]) {
     const t = {...token(100), w: size, h: size};
-    const geometry = tokenPoints(t), margin = relaxedMargin(t, t, 100, 300);
+    const geometry = tokenPoints(t), margin = coverMargin(t, t, 100, 300);
     for (const [sx, sy] of [[1, 0], [0, -1], [-1, -1]]) {
       const length = Math.hypot(sx, sy);
       const samples = [geometry.center, ...geometry.corners].map(p => marginPoint(p, t, sx * margin / length, sy * margin / length));
@@ -293,13 +293,13 @@ test("relaxed mode does not merge points visible from different corners or offse
   const result = measureCover(attacker, target, {generation: 13, backend, mode: "relaxed", gridSize: 100});
   assert.equal(result.visible, 3); assert.equal(result.category, "Lesser cover");
 });
-test("strict and unknown mode preserve the previous calculation and bounded ray count", () => {
+test("obsolete mode inputs do not affect clear results or the bounded baseline ray count", () => {
   const attacker = token(100), target = token(500);
   for (const mode of [undefined, "strict", "unknown"]) {
     let count = 0;
     const result = measureCover(attacker, target, {generation: 13, mode,
       backend: {testCollision() { count++; return false; }}});
-    assert.equal(result.calculationMode, "strict"); assert.equal(result.visible, 5); assert.equal(count, 92);
+    assert.equal(result.calculationMode, "margin"); assert.equal(result.visible, 5); assert.equal(count, 92);
   }
 });
 
@@ -312,9 +312,9 @@ test('GM margin strength applies immediately, preserves the default, and zero ma
   const increased = measureCover(pc, giant, {...options, marginPercent: 200});
   assert.equal(increased.marginPixels, 20); assert.equal(increased.visible, 5);
   const zero = measureCover(pc, giant, {...options, marginPercent: 0});
-  assert.equal(zero.marginPixels, 0); assert.equal(zero.visible, measureCover(pc, giant, {...options, mode: 'strict'}).visible);
-  assert.equal(relaxedMargin(pc, giant, 100, 50), 5);
-  assert.equal(relaxedMargin(pc, giant, 100, 300), 25, 'footprint safety cap remains active');
-  assert.equal(relaxedMargin(pc, giant, 100, NaN), 10);
-  assert.equal(measureCover(pc, giant, {...options, mode: 'strict', marginPercent: 300}).visible, 3);
+  assert.equal(zero.marginPixels, 0); assert.equal(zero.visible, measureCover(pc, giant, {...options, marginPercent:0}).visible);
+  assert.equal(coverMargin(pc, giant, 100, 50), 5);
+  assert.equal(coverMargin(pc, giant, 100, 300), 25, 'footprint safety cap remains active');
+  assert.equal(coverMargin(pc, giant, 100, NaN), 10);
+  assert.equal(measureCover(pc, giant, {...options, mode: 'strict', marginPercent: 300}).visible, 5,'obsolete mode values cannot disable the margin');
 });

@@ -18,15 +18,14 @@ for (const isGM of [true, false]) {
     assert.ok(entries.some(e => e.key === "visionEnabled" && e.config.default === true));
     assert.ok(entries.some(e => e.key === "singleWindowCone" && e.config.default === true));
     assert.ok(entries.some(e => e.key === "coverEnabled" && e.config.default === true));
-    const mode = entries.find(e => e.key === "coverMode").config;
-    assert.equal(mode.default, "relaxed");
+    assert.equal(entries.some(e=>e.key==="coverMode"),false);
     assert.equal(entries.find(e => e.key === "coverMarginPercent").config.default, 100);
+    assert.equal(entries.find(e => e.key === "hearingRippleDuration").config.default, 5);
     assert.equal(entries.find(e => e.key === "seekMode").config.default, "relaxed");
     assert.equal(entries.find(e => e.key === "scentOnMovement").config.default, false);
     assert.equal(entries.find(e => e.key === "stealthUpdateOnMovement").config.default, false);
     assert.equal(entries.find(e => e.key === "detectionDebugEnabled").config.default, false);
     assert.equal(entries.find(e => e.key === "scentDoorMode").config.default, "block");
-    assert.deepEqual(mode.choices, {strict: "Strict cover", relaxed: "Relaxed cover"});
     for (let count = 0; count <= 5; count++) {
       const config = entries.find(e => e.key === `coverPercent${count * 20}`).config;
       assert.equal(config.default, DEFAULT_COVER_RULES[count]);
