@@ -1,4 +1,4 @@
-# Unreleased
+# 1.5.3 — 2026-12-03
 
 - Add a GM world setting for hearing-only Seek/Search location ripple duration: five seconds by default, 0–30 seconds, with 0 disabling it. Use a private native pulse for the detecting token's owners and GMs, without revealing tokens or terrain. Saved-roll reassessments do not replay the pulse.
 - Replace Strict/Relaxed cover controls with the existing adjustable margin, applied to both 2D and 3D attack cover. Preserve Strict/Relaxed Seek independently.
