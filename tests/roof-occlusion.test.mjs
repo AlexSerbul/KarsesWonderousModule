@@ -30,6 +30,17 @@ test("nested native polygon methods do not duplicate corner draws and restore af
   assert.throws(() => run.call({tokens: graphics}), /native failure/);
   assert.equal(calls.length, 5); assert.equal(graphics.drawShape, saved.drawShape); assert.equal(graphics.drawPolygon, saved.drawPolygon);
 });
+
+test('roof occlusion includes only the current private peek cone, even with corner vision disabled',()=>{
+  const {parent,shape}=fixture(), calls=[];
+  const peek={active:true,object:parent.object,_kwmPeekDoor:'door',los:{points:[20,0,30,0,20,10]}};
+  parent._kwmPeekSources=[peek,{...peek,active:false},{...peek,object:{}}];
+  const graphics={drawShape(value){calls.push(value);return this;}};
+  const run=cornerOcclusion(function(){this.tokens.drawShape(shape);},{enabled:()=>false,parents:()=>[parent]});
+  run.call({tokens:graphics});assert.deepEqual(calls,[shape,peek.los]);
+  calls.length=0;peek.los={points:[30,0,40,0,30,10]};run.call({tokens:graphics});assert.deepEqual(calls,[shape,peek.los]);
+  calls.length=0;parent._kwmPeekSources=[];run.call({tokens:graphics});assert.deepEqual(calls,[shape]);
+});
 test("None/Radial/Fade draws are unchanged; previews, inactive corners and disabled extension never add roof cutouts", () => {
   const {parent, shape} = fixture(), radial = {}, calls = [];
   const graphics = {drawShape(value) {calls.push(value); return this;}};

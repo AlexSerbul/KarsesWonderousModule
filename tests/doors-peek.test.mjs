@@ -35,6 +35,7 @@ for(const useLibWrapper of [false,true])test(`peeking adapter (${useLibWrapper?'
   const peek=installPeeking(),grant={wall:wall.uuid,token:token.uuid,stamp:doorStamp(wall)};
   await peek.start(grant);assert.equal(casts,1);assert.equal(wall.ds,0);assert.equal(token.x,0);
   const source=sources[0];assert.ok(source.x>100);assert.equal(source.data.elevation,4.5);assert.equal(source.data.angle,60);
+  assert.deepEqual(token.object.vision._kwmPeekSources,[source],'local roof mask includes the clipped doorway source');
   assert.equal(CONFIG.Canvas.detectionModes.scent.testVisibility(source),false);
   assert.equal(CONFIG.Canvas.detectionModes.scent.testVisibility({}),true);
   const visible={tests:[{point:{x:150,y:50}}]};
@@ -48,6 +49,7 @@ for(const useLibWrapper of [false,true])test(`peeking adapter (${useLibWrapper?'
   await new Promise(resolve=>setTimeout(resolve,65));
   assert.equal(casts,1,'mouse rotation must not rebuild wall LOS');assert.ok(paints<=3,'200 input events become a bounded number of updates');
   keys.get('keydown')({key:'Escape',preventDefault(){}});assert.equal(destroyed,1);assert.equal(stage.size,0);assert.equal(keys.size,0);
+  assert.deepEqual(token.object.vision._kwmPeekSources,[],'ending peeking removes its roof cutout');
   await peek.start(grant);hooks.get('updateToken')(token);assert.equal(destroyed,2);
   token.object.vision.isBlinded=true;await assert.rejects(peek.start(grant),/suppressed/);
   for(const key of ['CONFIG','canvas','window','Hooks','game','foundry','PIXI','fromUuid','ui','libWrapper'])delete globalThis[key];

@@ -79,7 +79,10 @@ export function installTrapMarkers() {
     if(!show){if(control._kwmTrapIcon)control._kwmTrapIcon.visible=false;return;}
     texture ??= foundry.canvas.loadTexture('icons/svg/hazard.svg');
     const asset=await texture;if(control.destroyed || !asset) return;
+    if(control._kwmTrapIcon?.destroyed)control._kwmTrapIcon=null;
     const sprite=control._kwmTrapIcon ??= control.addChild(new PIXI.Sprite(asset));
+    if((sprite.parent && sprite.parent!==control) || !control.children?.includes(sprite))control.addChild(sprite);
+    control.setChildIndex?.(sprite,control.children.length-1);
     const scale=canvas.dimensions.uiScale ?? 1;
     sprite.width=sprite.height=18*scale;
     sprite.x=(control.icon?.x ?? 0)+(control.icon?.width ?? 40*scale)-12*scale;
@@ -91,7 +94,14 @@ export function installTrapMarkers() {
   if(globalThis.libWrapper?.register)libWrapper.register(ID,'CONFIG.Canvas.doorControlClass.prototype.draw',wrapper,'WRAPPER');
   else {const draw=proto.draw;proto.draw=function(...args){return wrapper.call(this,draw.bind(this),...args);};}
   const safe=control=>refresh(control).catch(error=>console.warn(ID+' | Trap marker',error));
-  Hooks.on('updateWall',wall=>safe(wall.object?.doorControl));
+  Hooks.on('updateWall',wall=>{
+    // A document update need not redraw the native door icon. Resolve the current
+    // control even when another wall adapter has replaced the placeable reference.
+    const controls=new Set([wall.object?.doorControl,
+      canvas.walls?.placeables?.find(object=>object.document?.id===wall.id)?.doorControl,
+      ...(canvas.controls?.doors?.children ?? []).filter(control=>control.wall?.document?.uuid===wall.uuid)]);
+    return Promise.all([...controls].filter(Boolean).map(safe));
+  });
   Hooks.on('canvasReady',()=>{for(const wall of canvas.walls.placeables)safe(wall.doorControl);});
   Hooks.on('updateSetting',setting=>{if((setting.key??setting.id)===ID+'.doorsEnabled')for(const wall of canvas.walls.placeables)safe(wall.doorControl);});
 }

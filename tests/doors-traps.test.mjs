@@ -83,6 +83,11 @@ test('trap marker is a native door-control child, reuses its texture, and stays 
   wall.flags[ID].doorPublic.trapDiscovered=true;await control.draw();await control.draw();
   assert.equal(control.children.length,1);assert.equal(loads,1);assert.equal(control._kwmTrapIcon.eventMode,'none');
   assert.equal(control._kwmTrapIcon.x,28);assert.equal(control._kwmTrapIcon.y,-6);assert.equal(control._kwmTrapIcon.width,18);
+  control.children=[];control._kwmTrapIcon.destroyed=true;
+  wall.uuid='Scene.test.Wall.door';canvas.controls={doors:{children:[control]}};
+  await hooks.get('updateWall')(wall);
+  assert.equal(control.children.length,1,'discovery refresh finds the current native control without requiring a redraw or wall.object');
+  assert.equal(control._kwmTrapIcon.destroyed,undefined);
   canvas.dimensions.uiScale=2;await control.draw();assert.equal(control._kwmTrapIcon.x,56);assert.equal(control._kwmTrapIcon.y,-12);
   wall.flags[ID].doorPublic.trapDiscovered=false;await control.draw();assert.equal(control._kwmTrapIcon.visible,false);
   wall.flags[ID].doorPublic.trapDiscovered=true;wall.door=2;await control.draw();assert.equal(control._kwmTrapIcon.visible,false);

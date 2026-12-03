@@ -34,3 +34,14 @@ test("roof mask replaces separate center/corner draws with native union and pres
     assert.equal(graphics.drawShape, native);
   } finally {globalThis.foundry = previousFoundry; globalThis.ClipperLib = previousClipper;}
 });
+
+test('roof union tracks private peek rotation and removal without reusing a stale cutout',()=>{
+  const f=setup(),options={PolygonTree:f.PolygonTree,unionType:1,includeCorners:false};
+  const peek={active:true,object:f.parent.object,updateId:1,los:f.parent.los.clone?.() ?? {...f.parent.los}};
+  f.parent._kwmPeekSources=[peek];
+  const first=roofUnion(f.parent,'los',options);assert.equal(f.unions(),2);
+  assert.equal(roofUnion(f.parent,'los',options),first);assert.equal(f.unions(),2);
+  peek.updateId++;peek.los={...peek.los,points:[0,0,20,0,0,20]};
+  assert.notEqual(roofUnion(f.parent,'los',options),first);assert.equal(f.unions(),4);
+  f.parent._kwmPeekSources=[];roofUnion(f.parent,'los',options);assert.equal(f.unions(),5);
+});

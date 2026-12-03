@@ -45,9 +45,10 @@ export function installPeeking() {
   const stop = () => {
     if (!current) return;
     const old = current; current = null; old.throttle.stop();
+    old.parent._kwmPeekSources = (old.parent._kwmPeekSources ?? []).filter(source => source !== old.source);
     canvas.stage.off('pointermove', old.mouse); window.removeEventListener('keydown', old.key);
     old.source.remove(); old.source.destroy();
-    canvas.perception.update({refreshVision: true, refreshLighting: true});
+    canvas.perception.update({refreshVision: true, refreshLighting: true, refreshOcclusionMask: true});
   };
   const start = async grant => {
     stop();
@@ -81,12 +82,13 @@ export function installPeeking() {
       source.blinded = {...parent.blinded}; source.suppression = {...parent.suppression};
       source.initialize(data, {reset: true}); source.data.angle = 60; source.data.rotation = source._kwmBearing - 90;
       source.add();
-      canvas.perception.update({refreshVision: true, refreshLighting: true});
+      if (!(parent._kwmPeekSources ?? []).includes(source)) (parent._kwmPeekSources ??= []).push(source);
+      canvas.perception.update({refreshVision: true, refreshLighting: true, refreshOcclusionMask: true});
     };
     const throttle = latestThrottle(paint);
     const mouse = event => throttle.push(event.getLocalPosition(canvas.stage));
     const key = event => {if (event.key === 'Escape') {event.preventDefault(); stop();}};
-    current = {source, token: token.uuid, actor:token.actor.uuid, wall: wall.uuid, throttle, mouse, key};
+    current = {source, parent, token: token.uuid, actor:token.actor.uuid, wall: wall.uuid, throttle, mouse, key};
     canvas.stage.on('pointermove', mouse); window.addEventListener('keydown', key);
     paint({x: origin.x + origin.x - token.object.center.x, y: origin.y + origin.y - token.object.center.y});
     ui.notifications.info('Peeking — move the mouse to look; Escape ends peeking.');

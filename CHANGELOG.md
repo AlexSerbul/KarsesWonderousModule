@@ -1,3 +1,9 @@
+# 1.5.5 — 2026-12-03
+
+- Include the private, clipped Peek Inside cone in the native vision roof mask. Reuse the existing polygon union and elevation channel; update the mask on rotation and remove it on stop. Keep corner-vision settings independent and retain tile occlusion settings.
+- Refresh discovered trap markers through the current native door control even when the wall placeable reference is missing. Recreate destroyed sprites, reattach detached markers and keep the badge above the door icon.
+- Validation: 472 Node tests pass; live Foundry rendering and multiplayer acceptance remain pending.
+
 # 1.5.4 — 2026-12-03
 
 - Apply Sneak's endpoint protection requirement to Avoid Notice whenever scene geometry is available. Clear sight without cover, concealment or a valid exception makes the creature Observed even after a successful roll. Update Stealth checks the same requirement and invalidates exposed per-observer results so they cannot return when cover returns.

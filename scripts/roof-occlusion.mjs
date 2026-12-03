@@ -1,20 +1,21 @@
-import {roofUnion} from "./roof-union.mjs";
+import {roofUnion, roofSources} from "./roof-union.mjs";
 /** Extend only native vision-occlusion polygon draws, retaining its color, elevation and tile rules. */
 export function cornerOcclusion(original, {enabled, parents, stats = {matches: 0, additionalShapes: 0}}) {
   return function (...args) {
     const graphics = this.tokens;
-    if (!enabled() || !graphics) return original.apply(this, args);
+    if (!graphics) return original.apply(this, args);
+    const cornersEnabled = enabled();
     const shapes = new Map(), unions = new Map();
     for (const parent of parents()) {
       if (!parent?.active || parent.object?.vision !== parent || parent.object?.isPreview) continue;
       for (const key of ["los", "shape", "fov"]) {
         const shape = parent[key];
         if (!shape) continue;
-        const children = (parent._mpvChildren ?? []).filter(child => child.active && child.object === parent.object)
+        const children = roofSources(parent, cornersEnabled).slice(1)
           .map(child => child[key]).filter(Boolean);
         if (!children.length) continue;
         shapes.set(shape, children);
-        const union = roofUnion(parent, key);
+        const union = roofUnion(parent, key, {includeCorners: cornersEnabled});
         if (union) {unions.set(shape, union); if (shape.points) unions.set(shape.points, union);}
         if (shape.points) shapes.set(shape.points, children.map(child => child.points).filter(Boolean));
       }
