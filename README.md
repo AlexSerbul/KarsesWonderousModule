@@ -1,10 +1,16 @@
-# Karses Wonderful Module 1.5.0
+# Karses Wonderful Module 1.5.1
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.5.0](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.5.0)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.5.0/multi-point-token-vision-1.5.0.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.5.1](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.5.1)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.5.1/multi-point-token-vision-1.5.1.zip) · [Changelog](CHANGELOG.md)
 
-## Version 1.5.0 — compact doors and exploration fixes
+## Version 1.5.1 — no artificial version caps
+
+Removed Foundry's upper version cap and all PF2e version constraints. Runtime accepts Foundry v13 and newer, using the existing v13 or v14+ API family. It checks required native vision APIs before installing and preserves native vision with a specific missing-API warning if necessary. The old exact-PF2e-version warning is removed. Foundry v13 is the minimum API generation used by this module; the verified field remains the reviewed 14.371 target, not a claim of testing future releases.
+
+**453 automated tests pass**, including newer-build admission, missing-API checks and setup with a future PF2e version. Future compatibility depends on those APIs remaining available; live acceptance is separate.
+
+## Previous version 1.5.0 — compact doors and exploration fixes
 
 Door setup now has one **Door Stealth DC** input and three drop boxes: **Hazard**, **Keys** and **Lock**. Assignments appear as document links below each box. Generate Key remains available. Drops and removal apply immediately; Save applies only the edited Door Stealth DC. Bulk edits preserve unrelated values and removing one mixed assignment leaves other documents intact. Legacy unlinked traps/locks remain removable. [Door details](DOORS.md).
 
@@ -510,7 +516,7 @@ If a test fails, uncheck the setting and reload that client. Report the Foundry/
 - Fog is handled by core, not maintained privately by this module. Explored fog can persist after opting out. Scene shared fog and PF2e party vision may share exploration/vision according to their own rules; this checkbox does not override those policies or undo what another user explored.
 - Nonrectangular/hex footprints use their bounding rectangle corners, which may lie outside the occupied shape. Intended use is ordinary rectangular PF2e tokens on square grids. No promise of correct multi-level, unusual terrain-wall or third-party wall behavior without testing.
 - Conservative reverse checks and center/endpoint margins can reject corners at one-way walls or narrow openings even when ordinary sight might allow them. The module honors the native sight collision model, not movement restrictions: transparent/window walls may correctly allow vision.
-- Reload required after changing the checkbox. Runtime supports core 13.351 and stable 14.359–14.371; unsupported generations/testing builds are skipped. PF2e versions other than 7.12.2 on v13 or 8.7.1 on v14 produce a warning. Other modules replacing the configured source class or token method after setup may conflict.
+- Reload required after changing the checkbox. Runtime admits Foundry v13 and newer without build caps and has no PF2e version restriction. Required native APIs are checked; unavailable attack integration retains its existing feature-specific fallback. Other modules replacing the configured source class or token method after setup may conflict.
 - Public GitHub release assets provide installation and updates; no libWrapper dependency is required.
 
 ## API/source review

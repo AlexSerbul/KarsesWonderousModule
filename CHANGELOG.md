@@ -1,3 +1,10 @@
+# 1.5.1 — 2026-12-03
+
+- Remove the Foundry maximum and PF2e minimum/maximum version constraints from the manifest. Keep only Foundry v13 as the minimum API generation.
+- Remove exact-build admission and exact-PF2e-version warnings. Select the existing v13 or v14+ API adapter without an upper generation cap.
+- Check required native vision APIs before installation and report missing capabilities while preserving native vision. Retain existing feature-specific checks for native PF2e integrations.
+- 453 automated tests pass, including future Foundry/PF2e admission and missing-API fallback. This does not claim live verification of future APIs or releases.
+
 # 1.5.0 — 2026-12-03
 
 - Replace the parameter-heavy door panel with Door Stealth DC plus typed Hazard, Keys and Lock drop boxes and clickable document links. Keep Generate Key, dirty-only DC saving, private bulk assignments, legacy unlinked removal and a GM Mark repaired button for broken doors.

@@ -61,12 +61,20 @@ export function levelsCornerLOS(original, isCorner) {
 
 export function supportFor(release) {
   const generation = Number(release?.generation);
-  const build = Number(release?.build);
   return {
-    generation,
-    supported: Number.isInteger(build) && ((generation === 13 && build === 351) || (generation === 14 && build >= 359 && build <= 371)),
-    systemVersion: generation === 13 ? "7.12.2" : "8.7.1"
+    // Select the existing API family, not an exact core/system release.
+    generation: generation >= 14 ? 14 : generation,
+    supported: Number.isInteger(generation) && generation >= 13
   };
+}
+
+export function missingVisionAPIs(config) {
+  return [
+    ['vision source', typeof config?.Canvas?.visionSourceClass === 'function'],
+    ['token vision initialization', typeof config?.Token?.objectClass?.prototype?.initializeVisionSource === 'function'],
+    ['sight collision', typeof config?.Canvas?.polygonBackends?.sight?.testCollision === 'function'],
+    ['canvas visibility', typeof config?.Canvas?.groups?.visibility?.groupClass?.prototype?.testVisibility === 'function']
+  ].filter(([,available]) => !available).map(([name]) => name);
 }
 
 /** Token-only cached sensory fallback: native filters, never a terrain/fog visibility source. */
@@ -341,8 +349,9 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   installSettingsCategories();
   const key = "visionEnabled", coverKey = "coverEnabled";
   const support = supportFor(game.release);
-  if (!support.supported || game.system.id !== "pf2e") {
-    Hooks.once("ready", () => ui.notifications.warn(`${ID}: supports Foundry 13.351 / PF2e 7.12.2 or stable Foundry 14.359–14.371 / PF2e 8.7.1; corner vision was not installed.`));
+  const missing = missingVisionAPIs(globalThis.CONFIG);
+  if (!support.supported || game.system.id !== "pf2e" || missing.length) {
+    Hooks.once("ready", () => ui.notifications.warn(`${ID}: requires PF2e, Foundry v13 or newer, and native vision APIs${missing.length ? '; missing: '+missing.join(', ') : ''}. Native vision remains unchanged.`));
     return;
   }
   let reported = false;
@@ -474,8 +483,5 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     for (const source of Array.from(canvas.effects.visionSources.values())) {
       if (source instanceof MultiPoint) source.syncCorners();
     }
-  });
-  Hooks.once("ready", () => {
-    if (game.system.version !== support.systemVersion) ui.notifications.warn(`Karses Wonderful Module targets PF2e ${support.systemVersion} on Foundry v${support.generation}. This system version has not been checked.`);
   });
 });

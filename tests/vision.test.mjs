@@ -1,7 +1,7 @@
 import {geometry3D} from "../scripts/vision-3d.mjs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {corners, safeOrigin, install, supportFor, sightFirst, levelsCornerLOS, inLevelsContext, targetVisionTests, footprintVisibilityConfig} from "../scripts/main.mjs";
+import {corners, safeOrigin, install, supportFor, missingVisionAPIs, sightFirst, levelsCornerLOS, inLevelsContext, targetVisionTests, footprintVisibilityConfig} from "../scripts/main.mjs";
 
 const level = {id: "ground"};
 const open = {testCollision: () => false};
@@ -131,14 +131,20 @@ test("v13 corners remain wall-checked and follow movement, senses, and cleanup",
   f.source.destroy(); assert.equal(collection.size, 0);
   assert.equal(f.errors.length, 0);
 });
-test("supported stable Foundry builds select their corresponding PF2e API target", () => {
+test("new Foundry builds are not artificially capped and select the existing native API family", () => {
   assert.equal(supportFor({generation: 13, build: 351}).supported, true);
-  assert.equal(supportFor({generation: 13, build: 351}).systemVersion, "7.12.2");
-  assert.equal(supportFor({generation: 14, build: 370}).systemVersion, "8.7.1");
+  assert.equal(supportFor({generation: 13, build: 999}).generation, 13);
+  for(const generation of [14,15,16]){assert.equal(supportFor({generation,build:999}).supported,true);assert.equal(supportFor({generation,build:999}).generation,14);}
   for(let build=359;build<=371;build++)assert.equal(supportFor({generation:14,build}).supported,true);
-  for (const [generation, build] of [[12, 351], [13, 350], [14, 358], [14,372], [15, 370], [14,'bad']]) {
+  assert.equal(supportFor({generation:13,build:350}).supported,true);
+  for (const [generation, build] of [[12, 351], [0, 0], ['bad',351]]) {
     assert.equal(supportFor({generation, build}).supported, false);
   }
+});
+test('missing native APIs fail safely by capability rather than release number',()=>{
+  assert.deepEqual(missingVisionAPIs({}),['vision source','token vision initialization','sight collision','canvas visibility']);
+  class Token{initializeVisionSource(){}}class Visibility{testVisibility(){}}
+  assert.deepEqual(missingVisionAPIs({Token:{objectClass:Token},Canvas:{visionSourceClass:class{},polygonBackends:{sight:{testCollision(){}}},groups:{visibility:{groupClass:Visibility}}}}),[]);
 });
 for (const generation of [13, 14]) {
 test("setup registers shared GM world controls and handles direct core attachment", async () => {
@@ -147,7 +153,7 @@ test("setup registers shared GM world controls and handles direct core attachmen
   let setup;
   globalThis.Hooks = {once(name, fn) { if (name === "setup") setup = fn; }, on() {}};
   globalThis.game = {user: {id: "player-A", isGM: true}, release: {generation, build: generation === 13 ? 351 : 370},
-    system: {id: "pf2e", version: generation === 13 ? "7.12.2" : "8.7.1"}, settings: {
+    system: {id: "pf2e", version: "99.0.0"}, settings: {
       register(namespace, key, config) { registrations.push({namespace, key, config}); }, get() { return true; }
     }};
   class Token {
