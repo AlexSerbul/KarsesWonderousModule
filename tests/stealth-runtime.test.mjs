@@ -336,7 +336,7 @@ test("Avoid Notice defaults both roll-dialog APIs to Blind GM and keeps its crea
   const wrapped = wrapStealthRoll((_check, context) => {calls.push(context);});
   await wrapped({}, {type: "skill-check", options: ["action:avoid-notice"], rollMode: "publicroll", messageMode: "public"});
   assert.equal(calls[0].rollMode, "blindroll"); assert.equal(calls[0].messageMode, "blind");
-  installStealth({calculateCover() {throw Error("No cover");}});
+  installStealth({calculateCover() {return {status: "calculated", coverType: "standard"};}});
   const message = f.rollMessage("avoid-notice", 25);
   message.updateSource = change => Object.assign(message, change);
   f.hooks.get("preCreateChatMessage")[0](message);
@@ -345,7 +345,7 @@ test("Avoid Notice defaults both roll-dialog APIs to Blind GM and keeps its crea
 
 test("encounter entry replaces Avoid Notice in place with the saved Unnoticed state, without dice or cover", async () => {
   const f = fixture();
-  installStealth({calculateCover() {throw Error("No cover");}});
+  installStealth({calculateCover() {return {status: "calculated", coverType: "standard"};}});
   await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 35));
   await game.modules.get(ID).api.setDetection(f.subject, f.first, "unnoticed");
   await game.modules.get(ID).api.setDetection(f.subject, f.second, "unnoticed");
@@ -369,7 +369,7 @@ test("encounter entry replaces Avoid Notice in place with the saved Unnoticed st
 });
 
 test("mixed Avoid Notice outcomes stay per creature when combat activates", async () => {
-  const f = fixture(); installStealth({calculateCover() {throw Error("No cover");}});
+  const f = fixture(); installStealth({calculateCover() {return {status: "calculated", coverType: "standard"};}});
   await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 25));
   const combat = {id: "encounter", active: false, combatants: []};
   const combatant = {token: f.subject, parent: combat}; combat.combatants.push(combatant); game.combats.set(combat.id, combat);
@@ -386,7 +386,7 @@ test("mixed Avoid Notice outcomes stay per creature when combat activates", asyn
 test("Avoid Notice rolled in an existing encounter immediately uses the combat effect", async () => {
   const f = fixture();
   game.combats.set("encounter", {id: "encounter", active: true, combatants: [{token: f.subject}]});
-  installStealth({calculateCover() {throw Error("No cover");}});
+  installStealth({calculateCover() {return {status: "calculated", coverType: "standard"};}});
   await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 35));
   assert.equal(f.subject.actor.itemTypes.effect[0].name, "Stealth");
   assert.equal(effectDisplayName(f.subject.actor.itemTypes.effect[0]), "Undetected (Stealth)");
@@ -394,7 +394,7 @@ test("Avoid Notice rolled in an existing encounter immediately uses the combat e
 });
 
 test("opening the scene reconciles an Avoid Notice session with an existing encounter", async () => {
-  const f = fixture(); installStealth({calculateCover() {throw Error("No cover");}});
+  const f = fixture(); installStealth({calculateCover() {return {status: "calculated", coverType: "standard"};}});
   await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 35));
   game.combats.set("encounter", {id: "encounter", active: true, combatants: [{token: f.subject}]});
   canvas.tokens = {placeables: f.scene.tokens.map(token => token.object)};
@@ -406,7 +406,7 @@ test("opening the scene reconciles an Avoid Notice session with an existing enco
 });
 
 test("a new untracked observer prevents falsely labeling the entire combat state Hidden", async () => {
-  const f = fixture(); installStealth({calculateCover() {throw Error("No cover");}});
+  const f = fixture(); installStealth({calculateCover() {return {status: "calculated", coverType: "standard"};}});
   await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 35));
   f.scene.tokens.push({id: "new-guard", actor: f.first.actor, parent: f.scene});
   const combat = {id: "encounter", active: true};
@@ -436,7 +436,7 @@ test("every failed Hide, Sneak, and Avoid Notice check keeps a marker without gr
 });
 
 test("failed Avoid Notice enters combat with a neutral public marker and GM-only Observed label", async () => {
-  const f = fixture(); installStealth({calculateCover() {throw Error("No cover");}});
+  const f = fixture(); installStealth({calculateCover() {return {status: "calculated", coverType: "standard"};}});
   await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 5));
   assert.equal(f.subject.actor.itemTypes.effect[0].name, "Avoid Notice");
   await f.hooks.get("createCombatant")[0]({token: f.subject, parent: {id: "encounter", active: true}});
@@ -573,9 +573,9 @@ test("report-only Update preserves live detection until GM review instead of res
   assert.equal(currentDetectionRows(f.subject)[0].review, true);
 });
 
-test("Avoid Notice Update carries the roll and one marker to a linked PC on the current scene without cover", async () => {
+test("Avoid Notice Update carries the roll and one marker to a linked PC and reassesses available endpoint geometry", async () => {
   const f = fixture(); f.subject.actorLink = true; f.subject.actorId = f.subject.actor.id;
-  installStealth({calculateCover() {throw Error("Avoid Notice never checks cover");}});
+  installStealth({calculateCover() {return {status: "calculated", coverType: "standard"};}});
   const message = f.rollMessage("avoid-notice", 25);
   await f.hooks.get("createChatMessage")[0](message);
   const originalFlavor = message.flavor, rolls = message.rolls;
@@ -1270,6 +1270,19 @@ test('Hide with unmet cover requirements retains its numeric degree but never gr
   assert.ok(report.rows.every(row=>Number.isInteger(row.degree)&&row.eligible===false));
   assert.equal(detectionState(f.subject,f.first),'observed');
   assert.match(f.created[0].flavor,/Critical Success/);assert.match(f.created[0].flavor,/ineligible/);
+});
+
+test('Avoid Notice Update removes stale Hidden in open sight and cannot restore it when cover returns',async()=>{
+  const f=fixture();let cover='standard';
+  installStealth({calculateCover:()=>({status:'calculated',coverType:cover})});
+  await f.hooks.get('createChatMessage')[0](f.rollMessage('avoid-notice',25));
+  assert.equal(detectionState(f.subject,f.second),'hidden');
+  cover='none';await game.modules.get(ID).api.updateDetection(f.subject);
+  assert.equal(detectionState(f.subject,f.first),'observed');
+  assert.equal(detectionState(f.subject,f.second),'observed');
+  cover='standard';await game.modules.get(ID).api.updateDetection(f.subject);
+  assert.equal(detectionState(f.subject,f.first),'observed');
+  assert.equal(detectionState(f.subject,f.second),'observed');
 });
 
 test('Hide redraw never restores a superseded success on an unresolved kept reroll',async()=>{

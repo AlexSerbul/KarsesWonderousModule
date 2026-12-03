@@ -28,7 +28,7 @@ test('interaction menu renders only validated actions, escapes actor names and c
   assert.ok(!html.includes('data-door-action="open"'));assert.ok(!html.includes('DC'));
 });
 test('Avoid Notice outcomes preserve per-observer awareness and special-sense ceilings',()=>{
-  const base={action:'avoid-notice',total:25,dc:20,natural:10};
+  const base={action:'avoid-notice',total:25,dc:20,natural:10,cover:'standard'};
   for(const previous of ['observed','concealed','hidden','undetected'])assert.equal(resolveStealth({...base,previous}).state,'undetected');
   assert.equal(resolveStealth({...base,previous:'unnoticed'}).state,'unnoticed');
   assert.equal(resolveStealth({...base,total:15}).state,'hidden');assert.equal(resolveStealth({...base,total:5}).state,'observed');

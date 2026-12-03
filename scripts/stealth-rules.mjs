@@ -65,7 +65,7 @@ export function resolveStealth({action, previous = "observed", total, dc, natura
   if (action === "sneak" && !isUnseen(previous)) {
     return {state: "observed", status: "resolved", degree, eligible:false, reason: "Sneak requires being hidden or undetected at its start"};
   }
-  if (action !== "avoid-notice" && !legendarySneak && !concealed && !invisible && !["standard", "greater", "blocked"].includes(cover)) {
+  if (!legendarySneak && !concealed && !invisible && cover !== null && !["standard", "greater", "blocked"].includes(cover)) {
     return {state: "observed", status: "resolved", degree, eligible:false, reason: "No standard/greater cover or concealment"};
   }
   if (action === "hide") {

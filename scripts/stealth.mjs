@@ -397,7 +397,9 @@ async function processStealth(message, calculateCover, {subject: selected, reche
   const current = stateData(subject);
   const previousAssessment = recheck ? savedAssessment(subject, message) : null;
   const originalBase = context.kwmStealthBase;
-  const checksCover = action !== "avoid-notice";
+  // Exploration can be rolled off-scene, but an available endpoint must obey
+  // Sneak's exposure rule. Never infer protection merely from a successful roll.
+  const checksCover = action !== "avoid-notice" || !!(subject.object && canvas.scene?.id === scene.id);
   const rows = [];
   for (const observer of scene.tokens) {
     if (observer.id === subject.id || !creature(observer.actor)) continue;
@@ -410,7 +412,7 @@ async function processStealth(message, calculateCover, {subject: selected, reche
       : baseDetectionState(subject, observer);
     const previous = effectiveState(baseline, subject, observer);
     const issues = [], notes = [];
-    let cover = checksCover ? "none" : null, dc;
+    let cover = action === "avoid-notice" ? null : "none", dc;
     try {
       dc = perceptionDC(observer, subject);
       if (!Number.isFinite(dc)) issues.push("Perception DC unavailable");

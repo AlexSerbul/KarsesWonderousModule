@@ -12,7 +12,7 @@ test("only explicit Hide/Sneak/Avoid Notice skill actions trigger; generic Steal
 });
 
 test("Avoid Notice uses Sneak-style outcomes without requiring a previous Hide or adjusting cover", () => {
-  const base = {action: "avoid-notice", total: 25, natural: 12, cover: "none", dc: 20};
+  const base = {action: "avoid-notice", total: 25, natural: 12, cover: "standard", dc: 20};
   assert.equal(resolveStealth(base).state, "undetected");
   assert.equal(resolveStealth({...base, dc: 30}).state, "hidden");
   assert.equal(resolveStealth({...base, dc:40}).state,"observed");
@@ -20,6 +20,19 @@ test("Avoid Notice uses Sneak-style outcomes without requiring a previous Hide o
   assert.deepEqual(observerStealthTotal(25, [{type: "circumstance", modifier: 4, label: "Cover"}], "greater", "avoid-notice"),
     {total: 25, coverBonus: 0});
 });
+test("exposed Avoid Notice endpoints stay Observed at every degree unless protection or an exception applies", () => {
+  const base={action:'avoid-notice',cover:'none',dc:48,natural:10};
+  for(const total of [25,44,50,65]) {
+    const result=resolveStealth({...base,total});
+    assert.equal(result.state,'observed');assert.equal(result.eligible,false);
+  }
+  assert.equal(resolveStealth({...base,total:44,cover:'standard'}).state,'hidden');
+  assert.equal(resolveStealth({...base,total:44,concealed:true}).state,'hidden');
+  assert.equal(resolveStealth({...base,total:44,invisible:true}).state,'hidden');
+  assert.equal(resolveStealth({...base,total:44,legendarySneak:true}).state,'hidden');
+  assert.equal(resolveStealth({...base,total:44,issues:['Special sense review']}).proposedState,'observed');
+});
+
 test("PF2e thresholds and natural 1/20 adjust degree once", () => {
   assert.deepEqual([9, 10, 19, 20, 29, 30].map(n => degreeOfSuccess(n, 20, 10)), [0, 0, 1, 2, 2, 3]);
   assert.equal(degreeOfSuccess(19, 20, 20), 2);
