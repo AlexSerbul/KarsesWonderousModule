@@ -8,7 +8,9 @@ import {assignKey, createKey} from './keys.mjs';
 import {connectSecretDoorStore, discoverSecretDoors, gmDoorMessage, doorSummary} from './detection.mjs';
 import {escapeHTML as escape} from '../stealth-ui.mjs';
 import {installDoorTraps, installTrapMarkers} from './traps.mjs';
-const LABELS = {open:'Open', close:'Close', peek:'Peek Inside', pick:'Pick a Lock', force:'Force Open', lock:'Lock', unlock:'Unlock',disable:'Disable a Device'};
+import {hazardPreset} from './traps.mjs';
+import {lockPreset, DEFAULTS} from './rules.mjs';
+import {doorActionsHTML,doorMenuHTML} from './presentation.mjs';
 export function installDoors() {
   if (!CONFIG.Canvas.doorControlClass?.prototype) return;
   const store = new DoorStore(); connectSecretDoorStore(store);
@@ -25,13 +27,25 @@ export function installDoors() {
       if (!game.settings.get(ID,'doorsEnabled')) throw Error('Extended doors are disabled');
       if (['menu','execute'].includes(request?.op)) return service.execute(request, user);
       if (!user?.isGM) throw Error('Door configuration is GM-only');
-      if (!['config','save','assign-key','generate-key','remove-key'].includes(request?.op) || !Array.isArray(request.walls) || request.walls.length > 200) throw Error('Invalid door configuration request');
-      const walls = await Promise.all([...new Set(request.walls)].map(uuid => fromUuid(uuid)));
+      if (!['config','save','assign-key','generate-key','remove-key','assign-lock','assign-hazard','clear-lock','clear-hazard'].includes(request?.op) || !Array.isArray(request.walls) || request.walls.length > 200) throw Error('Invalid door configuration request');
+      let walls = await Promise.all([...new Set(request.walls)].map(uuid => fromUuid(uuid)));
       if (!walls.length || walls.some(w => w?.documentName !== 'Wall' || !w.door)) throw Error('Choose valid doors');
       if (request.op === 'config') return {configs: await Promise.all(walls.map(w => store.get(w)))};
       if (request.op === 'assign-key') return assignKey(await fromUuid(request.item), walls, store);
       if (request.op === 'generate-key') return createKey(request.input, walls, store);
       if (request.op === 'remove-key') {await store.patch(walls, {keys: request.keys}, {removeKeys:true});return {ok:true};}
+      if(request.op==='assign-lock'){
+        const item=await fromUuid(request.item);if(item?.documentName!=='Item')throw Error('Drop a PF2e lock item');
+        request={...request,patch:{...lockPreset(item),lockUuid:item.uuid,progress:0,forceDC:null}};
+      } else if(request.op==='assign-hazard'){
+        const actor=await fromUuid(request.item);request={...request,patch:hazardPreset(actor).patch};
+      } else if(request.op==='clear-lock' || request.op==='clear-hazard'){
+        const kind=request.op==='clear-lock'?'lock':'hazard',configs=await Promise.all(walls.map(w=>store.get(w)));
+        walls=walls.filter((_wall,index)=>configs[index][kind+'Uuid']===request.item);
+        if(!walls.length)return {ok:true};
+        request={...request,patch:kind==='lock'?{lockUuid:'',lockDC:DEFAULTS.lockDC,complexity:DEFAULTS.complexity,progress:0,forceDC:null}
+          :{hazardUuid:'',trapDC:null,disableDC:null,disableComplexity:1,disableProgress:0,trapDisabled:false}};
+      }
       const records = await store.patch(walls, request.patch);
       for (let i = 0; i < walls.length; i++) {
         const updates = {};
@@ -54,7 +68,8 @@ export function installDoors() {
       if(menu!==current) return;
       current.stamp=result.stamp;
       const section=current.dialog.element.querySelector('[data-door-actions]');
-      section.innerHTML=result.actions.map(action=>`<button type="button" data-door-action="${action}">${LABELS[action]}</button>`).join('');
+      section.innerHTML=doorActionsHTML(result.actions);
+      current.dialog.element.querySelector('[data-door-state]').textContent=current.wall.ds===1?'Open':current.wall.ds===2?'Locked':'Closed';
       for(const button of section.querySelectorAll('[data-door-action]')) button.addEventListener('click',async()=>{
         if(current.busy) return;
         current.busy=true;
@@ -74,7 +89,7 @@ export function installDoors() {
     if(controlled.length!==1) return ui.notifications.warn('Control exactly one adjacent creature');
     const token=controlled[0].document;
     const result=await request({op:'menu',wall:wall.uuid,token:token.uuid});
-    const dialog=new foundry.applications.api.DialogV2({window:{title:'Door interactions'},content:'<section data-door-actions></section>',
+    const dialog=new foundry.applications.api.DialogV2({window:{title:'Door interactions'},position:{width:340},content:doorMenuHTML(wall,token),
       buttons:[{action:'close',label:'Close menu'}],close:()=>{if(menu?.dialog===dialog)menu=null;}});
     menu={wall,token,dialog,stamp:result.stamp};
     dialog.addEventListener('close',()=>{if(menu?.dialog===dialog)menu=null;},{once:true});

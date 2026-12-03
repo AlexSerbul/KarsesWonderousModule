@@ -325,8 +325,8 @@ test("Avoid Notice resolves all observers without touching cover, even without c
   assert.equal(report.flags[ID].stealthReport.action, "avoid-notice");
   assert.deepEqual(report.flags[ID].stealthReport.rows.map(row => [row.total, row.cover, row.coverBonus, row.status]),
     [[25, null, 0, "resolved"], [25, null, 0, "resolved"]]);
-  assert.equal(detectionState(f.subject, f.first), "hidden");
-  assert.equal(detectionState(f.subject, f.second), "observed");
+  assert.equal(detectionState(f.subject, f.first), "undetected");
+  assert.equal(detectionState(f.subject, f.second), "hidden");
   assert.equal(f.subject.actor.itemTypes.effect[0].name, "Avoid Notice");
   assert.ok(report.flavor.includes("Avoid Notice"));
 });
@@ -379,7 +379,7 @@ test("mixed Avoid Notice outcomes stay per creature when combat activates", asyn
   await f.hooks.get("updateCombat")[0](combat, {active: true});
   assert.equal(f.subject.actor.itemTypes.effect[0].name, "Stealth");
   assert.equal(effectDisplayName(f.subject.actor.itemTypes.effect[0]), "Stealth (mixed detection)");
-  assert.equal(detectionState(f.subject, f.first), "hidden"); assert.equal(detectionState(f.subject, f.second), "observed");
+  assert.equal(detectionState(f.subject, f.first), "undetected"); assert.equal(detectionState(f.subject, f.second), "hidden");
   assert.equal(f.subject.actor.itemTypes.condition.length, 0);
 });
 
@@ -389,7 +389,7 @@ test("Avoid Notice rolled in an existing encounter immediately uses the combat e
   installStealth({calculateCover() {throw Error("No cover");}});
   await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 35));
   assert.equal(f.subject.actor.itemTypes.effect[0].name, "Stealth");
-  assert.equal(effectDisplayName(f.subject.actor.itemTypes.effect[0]), "Hidden (Stealth)");
+  assert.equal(effectDisplayName(f.subject.actor.itemTypes.effect[0]), "Undetected (Stealth)");
   assert.equal(f.subject.getFlag(ID, "stealth").phase, "combat");
 });
 
@@ -400,7 +400,7 @@ test("opening the scene reconciles an Avoid Notice session with an existing enco
   canvas.tokens = {placeables: f.scene.tokens.map(token => token.object)};
   await f.hooks.get("canvasReady")[0]();
   assert.equal(f.subject.actor.itemTypes.effect[0].name, "Stealth");
-  assert.equal(effectDisplayName(f.subject.actor.itemTypes.effect[0]), "Hidden (Stealth)");
+  assert.equal(effectDisplayName(f.subject.actor.itemTypes.effect[0]), "Undetected (Stealth)");
   assert.equal(f.subject.getFlag(ID, "stealth").phase, "combat");
   assert.equal(f.created.length, 1);
 });
@@ -590,7 +590,7 @@ test("Avoid Notice Update carries the roll and one marker to a linked PC on the 
   const selected = await game.modules.get(ID).api.updateDetection(f.subject);
   assert.equal(selected, copy);
   assert.equal(copy.getFlag(ID, "stealth").report, message.id);
-  assert.equal(copy.getFlag(ID, "stealth").observers["new-guard"].state, "observed");
+  assert.equal(copy.getFlag(ID, "stealth").observers["new-guard"].state, "hidden");
   assert.equal(f.subject.getFlag(ID, "stealth").active, false);
   assert.equal(f.subject.actor.itemTypes.effect.length, 1);
   assert.equal(f.subject.actor.itemTypes.effect[0].getFlag(ID, "stealthToken"), copy.uuid);

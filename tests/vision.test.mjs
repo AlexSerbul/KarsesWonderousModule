@@ -131,11 +131,12 @@ test("v13 corners remain wall-checked and follow movement, senses, and cleanup",
   f.source.destroy(); assert.equal(collection.size, 0);
   assert.equal(f.errors.length, 0);
 });
-test("only the two intended Foundry builds select their corresponding PF2e target", () => {
+test("supported stable Foundry builds select their corresponding PF2e API target", () => {
   assert.equal(supportFor({generation: 13, build: 351}).supported, true);
   assert.equal(supportFor({generation: 13, build: 351}).systemVersion, "7.12.2");
   assert.equal(supportFor({generation: 14, build: 370}).systemVersion, "8.7.1");
-  for (const [generation, build] of [[12, 351], [13, 350], [14, 369], [15, 370]]) {
+  for(let build=359;build<=371;build++)assert.equal(supportFor({generation:14,build}).supported,true);
+  for (const [generation, build] of [[12, 351], [13, 350], [14, 358], [14,372], [15, 370], [14,'bad']]) {
     assert.equal(supportFor({generation, build}).supported, false);
   }
 });

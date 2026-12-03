@@ -53,7 +53,7 @@ export async function nativeDoorRoll(action, token, wall, config, user) {
   const native = game.pf2e.actions.get(slug);
   if (!native?.use) throw Error(`Native PF2e ${slug} action unavailable`);
   if (scopes.has(token.actor.uuid)) throw Error('A door check is already running for this creature');
-  const dc = action === 'pick' ? config.lockDC : action === 'force' ? config.forceDC ?? config.lockDC : action === 'disable' ? config.disableDC : null;
+  const dc = ['pick','force'].includes(action) ? config.lockDC : action === 'disable' ? config.disableDC : null;
   const modifiers = action === 'force' && config.jammed ? [new game.pf2e.Modifier({slug: 'door-jammed', label: 'Jammed door', modifier: -2, type: 'circumstance'})] : [];
   scopes.set(token.actor.uuid, {action, wall: wall.uuid, token: token.uuid, requester: user.id});
   try {

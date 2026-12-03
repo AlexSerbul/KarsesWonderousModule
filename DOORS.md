@@ -4,32 +4,34 @@ Control one owned creature adjacent to a door, then **Alt + left-click** its nat
 
 The menu offers only currently applicable actions: Open/Close, Peek Inside, Pick a Lock, Force Open, Lock/Unlock with an assigned key, and Disable a Device for a discovered active trap. It refreshes when the door or inventory changes and validates ownership, adjacency and the door again before applying a rolled result. Movement closes the menu.
 
-There are no separate Listen or Inspect buttons. Existing Seek/Search handles hearing and configured door/trap discovery. No extra discovery die is rolled.
+There are no separate Listen or Inspect buttons. Existing Seek/Search handles hearing and configured door/trap discovery. No extra discovery die is rolled. The blind Seek/Search report lists eligible secret doors and traps like creatures: target name, Stealth DC, colored degree and margin, including failures. Linked hazards open from their report names.
 
 ## Configure one or several doors
 
-Select the door walls and open wall configuration. The **Door interactions** section supports bulk editing: only changed fields are saved, preserving individual DCs, keys and unrelated native wall settings.
+Select door walls and open wall configuration. **Door setup** contains:
 
-- **Peekable** allows the peeking action. **Soundproof** prevents existing Seek hearing propagation through the closed door, including when ordinary door penalties would allow it. Opening the door allows hearing again. Soundproof does not block scent.
-- **Lock DC** and **Required successes** control picking. Successful picking adds one success; a critical success adds two. Failure does not erase progress and never unlocks the door. Relocking resets progress. A usable native thieves' toolkit must be in inventory; renamed native copies work, replacement picks alone do not. Reaching the requirement on a successful check unlocks the door.
-- **Force Open DC** follows the current Lock DC when blank. Native success opens and marks the door broken, with a distinct icon. Broken doors cannot close or lock through either native controls or this menu until the GM clears **Broken door** after repair; critical success can avoid damage. Critical failure jams it, applying the native −2 circumstance penalty to subsequent Force Open attempts.
-- **Secret door Stealth DC** enables discovery by Seek/Search. Blank disables automatic secret-door discovery. Success or critical success converts the secret door to a regular door while preserving its lock state, keys and remaining settings.
-- **Trap Stealth DC**: blank means untrapped. A number makes the trap eligible for the same Seek/Search roll. A successful discovery adds a small trap warning overlapping the native door icon’s upper-right corner for the whole party. It inherits the door control's native visibility; it does not reveal doors through fog or expose an undiscovered secret door control.
-- **Disable a Device DC**, **Disabling successes required**, **Disabling progress** and **Trap disabled** control disarming. Success adds one success; critical success adds two. Reaching the requirement disables the trap and removes its active warning. Critical failure pauses and alerts the GM to resolve the trap. Blank DC or success count leaves completion to GM adjudication.
+- **Door Stealth DC**: used for secret-door discovery. Blank ignores the secret door. Edit it and press Save, or submit the native wall form. Mixed values stay unchanged until edited.
+- **Hazard drop box**: drop a PF2e hazard Actor. Its Stealth DC and supported disabling details configure the trap. Removing the assignment removes that trap setup.
+- **Keys drop box**: drop existing Items or use Generate Key. Multiple keys are supported.
+- **Lock drop box**: drop a PF2e lock Item. Structured native lock DC/complexity or validated standard PF2e lock tiers determine picking requirements. Unrelated items are rejected. Removing a lock resets its picking values to the existing default (DC 20, three successes); the native locked/closed state remains under GM control.
 
-Choose Manual, PF2e level-based DC/difficulty, or a compendium lock preset. Presets populate editable fields. Supported PF2e builds do not expose their DC helper publicly, so level presets use the native DC table, difficulty adjustments and active Proficiency Without Level variant. Unstructured compendium locks use validated standard lock tiers; unrelated items are rejected rather than guessed.
+Dropped documents appear as clickable links below their boxes. Assignments/removals save immediately for the selected doors; Save changes only the edited Stealth DC. Removing one assignment from a mixed selection preserves different documents on the other doors. Existing unlinked trap/lock setups remain listed and removable. Opening this panel never rewrites unrelated settings or old peeking/soundproof choices.
+
+Lock success adds one picking success and critical success two; failure preserves progress but never unlocks. Relocking resets progress. A usable native thieves' toolkit is required in inventory. **Force Open always uses Lock DC**, ignoring old Force Open overrides. Success opens and breaks the door; critical success can avoid breaking it. Broken doors have a distinct icon and cannot close or lock. The GM can press **Mark repaired** in Door setup after resolving repairs. Critical failure jams the door, applying the native −2 circumstance penalty on later attempts.
+
+The interaction menu displays only applicable actions, with icons, short descriptions and live door state. No private DC is included in player menu responses.
 
 ## Hazard drag-and-drop
 
-Drop a PF2e hazard Actor from the Actors directory or a compendium into the door configuration. It links the hazard and fills its native Stealth DC. A single unambiguous native Thievery check in its disabling description supplies the Disable a Device DC. Review the fields before saving; all selected doors receive the preset, with separate progress per door.
+Drop a PF2e hazard Actor from the Actors directory or a compendium into the door configuration. It links the hazard and fills its native Stealth DC. A single unambiguous native Thievery check in its disabling description supplies the Disable a Device DC. The drop saves immediately for all selected doors, with separate progress per door. Click the linked hazard to review its requirements.
 
-Complex hazards leave the required successes blank. Multiple or unstructured disabling DCs leave that DC blank. Review the linked hazard for prerequisites, proficiency requirements, alternative skills, special sequences, reset behavior and reactions; those prose rules are not inferred automatically. The door action uses native PF2e Disable a Device, targeting the linked hazard Actor so native target-dependent rules can apply. Alternative hazard-specific actions remain available through its sheet.
+Complex hazards leave the automated success requirement unset. Multiple or unstructured disabling DCs leave the automated DC unset; those cases remain GM-adjudicated. Review the linked hazard for prerequisites, proficiency requirements, alternative skills, special sequences, reset behavior and reactions; those prose rules are not inferred automatically. The door action uses native PF2e Disable a Device, targeting the linked hazard Actor so native target-dependent rules can apply. Alternative hazard-specific actions remain available through its sheet.
 
 If someone opens an **active trapped door**, including by an ordinary native click or Force Open, the active GM pauses the world and receives one short private message with a clickable linked hazard. Trap attacks, damage, reactions and other effects remain GM-resolved. Discovering a trap does not disarm it: opening a discovered active trap also pauses and alerts the GM. Disable it first to suppress the trigger. A Disable a Device critical failure uses the same alert and pause handler.
 
 ## Keys
 
-Choose an existing Item or drop it into the editor to assign it to all selected doors. **Generate Key** opens an editable name, description and image picker, creates native equipment in the **Keys** Items folder, and assigns it to the selected doors. Key names/descriptions come from internal pools and can be changed before creation.
+Drop an existing Item into the Keys box to assign it to all selected doors. **Generate Key** opens an editable name, description and image picker, creates native equipment in the **Keys** Items folder, and assigns it to the selected doors. Key names/descriptions come from internal pools and can be changed before creation.
 
 One key can operate multiple doors, and a door can accept several keys. Persistent item flags and native source identifiers recognize inventory copies and renamed keys. Locking/unlocking checks possession again and never consumes the item. The editor lists human-readable key names and supports removal from selected doors without clearing their other keys.
 
@@ -45,7 +47,7 @@ Pick a Lock, Force Open, Hide and Disable a Device use native PF2e actions and r
 
 ## Private data and architecture
 
-DCs, hazard references, keys and progress live in a private, NONE-permission JournalEntry text page, not player-readable wall flags or world settings. Keep that module journal private and include it in world backups. The store rejects player access grants. Public wall flags contain only the nonsecret peeking/soundproof options and the already discovered trap marker.
+DCs, hazard/lock references, keys and progress live in a private, NONE-permission JournalEntry text page, not player-readable wall flags or world settings. Keep that module journal private and include it in world backups. The store rejects player access grants. Public wall flags contain only the nonsecret peeking/soundproof options and the already discovered trap marker.
 
 Player requests use server-authored ChatMessage creation events for identity validation; replies contain applicable actions and public state only. Checks execute on the active GM, revalidate pending results, and serialize writes. Concurrent first-time requests create one vault.
 
@@ -53,8 +55,8 @@ The feature is isolated under `scripts/doors/`, with injected document/roll/stor
 
 ## Verification
 
-445 Node regression tests pass across the module. Door fixtures exercise action eligibility, ownership/adjacency/stale-result checks, native action dispatch, key copies, bulk patches, private vault initialization and concurrent writes, secret doors, traps, pauses, hazard links, disabling progress, native-control marker lifetime, and peeking cleanup. A 200-mouse-event fixture performs one doorway LOS build and coalesces rotation updates.
+452 Node regression tests pass across the module. Door fixtures exercise action eligibility, ownership/adjacency/stale-result checks, native action dispatch, key copies, bulk patches, private vault initialization and concurrent writes, secret doors, traps, pauses, hazard links, disabling progress, native-control marker lifetime, and peeking cleanup. A 200-mouse-event fixture performs one doorway LOS build and coalesces rotation updates.
 
-Browser DOM checks cover actual configuration inputs, dirty-only bulk edits, hazard drops and key assignment/name display. The 1.4.1 check additionally verifies visible native-form attachment and Configure Controls placement/persistence, including preserving old click preferences and GM-only editing. It used test document adapters. Native Foundry v13/v14 APIs were inspected, but these checks do not constitute a live Foundry multiplayer/GPU test; live acceptance of peeking, Wall Height, third-party modules and real player/GM clients remains pending.
+Twelve current browser DOM checks cover the one-field/three-box editor, dirty-only bulk edits, typed hazard/key/lock drops, document links, Generate Key and Search in the HUD. The 1.4.1 check additionally verifies visible native-form attachment and Configure Controls placement/persistence, including preserving old click preferences and GM-only editing. It used test document adapters. Native Foundry v13/v14 APIs were inspected, but these checks do not constitute a live Foundry multiplayer/GPU test; live acceptance of peeking, Wall Height, third-party modules and real player/GM clients remains pending.
 
 Rules: [Pick a Lock](https://2e.aonprd.com/Actions.aspx?ID=2412), [Force Open](https://2e.aonprd.com/Actions.aspx?ID=2375), [Seek](https://2e.aonprd.com/Actions.aspx?ID=2301), and [Disable a Device](https://2e.aonprd.com/Actions.aspx?ID=2411). Peeking and configurable door acoustics are module/table options, not additional core PF2e actions.

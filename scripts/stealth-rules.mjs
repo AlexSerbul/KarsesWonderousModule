@@ -68,7 +68,7 @@ export function resolveStealth({action, previous = "observed", total, dc, natura
     return {state: "observed", status: "resolved", reason: "No standard/greater cover or concealment"};
   }
   const degree = degreeOfSuccess(total, dc, natural);
-  if (action === "hide" || action === "avoid-notice") {
+  if (action === "hide") {
     // Hide cannot improve hidden into undetected, or erase existing lack of awareness.
     return {state: limit(degree >= 2 ? (isUnseen(previous) ? previous : "hidden") : previous),
       status: "resolved", degree};

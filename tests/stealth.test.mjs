@@ -11,10 +11,11 @@ test("only explicit Hide/Sneak/Avoid Notice skill actions trigger; generic Steal
     {type: "skill-check", action: "sneak", isReroll: true}]) assert.equal(stealthAction(context), null);
 });
 
-test("Avoid Notice uses Hide-style outcomes without requiring or adjusting cover", () => {
+test("Avoid Notice uses Sneak-style outcomes without requiring a previous Hide or adjusting cover", () => {
   const base = {action: "avoid-notice", total: 25, natural: 12, cover: "none", dc: 20};
-  assert.equal(resolveStealth(base).state, "hidden");
-  assert.equal(resolveStealth({...base, dc: 30}).state, "observed");
+  assert.equal(resolveStealth(base).state, "undetected");
+  assert.equal(resolveStealth({...base, dc: 30}).state, "hidden");
+  assert.equal(resolveStealth({...base, dc:40}).state,"observed");
   assert.equal(resolveStealth({...base, previous: "unnoticed"}).state, "unnoticed");
   assert.deepEqual(observerStealthTotal(25, [{type: "circumstance", modifier: 4, label: "Cover"}], "greater", "avoid-notice"),
     {total: 25, coverBonus: 0});

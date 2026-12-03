@@ -41,3 +41,27 @@
 .kwm-review-popup, .kwm-debug { max-height: 65vh; overflow: auto; }
 .kwm-review-popup fieldset { margin: 6px 0; padding: 8px; }
 .kwm-debug pre, .kwm-review-popup pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .75rem; }
+
+/* Door controls inherit the active Foundry theme. */
+.kwm-doors-config {max-height:60vh;overflow:auto;min-width:0;padding:12px;}
+.kwm-door-drops {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0;}
+.kwm-door-slot {min-width:0;}
+.kwm-door-drop {display:flex;flex-direction:column;align-items:center;gap:6px;padding:15px 6px;border:1px dashed var(--color-border-light-primary,#888);border-radius:8px;text-align:center;background:var(--color-bg-option,rgba(128,128,128,.06));}
+.kwm-door-drop>i {font-size:20px;color:var(--color-text-hyperlink,#a67a42);}
+.kwm-door-drop span,.kwm-door-empty {font-size:11px;opacity:.7;}
+.kwm-door-drop.is-dragover {border-style:solid;outline:2px solid var(--color-text-hyperlink,#a67a42);}
+.kwm-door-links {display:grid;gap:4px;margin-top:7px;}
+.kwm-door-linked {display:flex;align-items:center;gap:3px;min-width:0;}
+.kwm-door-linked .content-link {overflow-wrap:anywhere;white-space:normal;flex:1;font-size:12px;}
+.kwm-door-linked .kwm-door-remove {flex:0 0 22px;width:22px;min-height:22px;padding:0;border:0;box-shadow:none;background:none;}
+.kwm-door-config-footer {display:flex;gap:8px;justify-content:space-between;}
+.kwm-door-config-footer button {width:auto;}
+.kwm-door-menu>header {display:flex;align-items:center;gap:12px;padding:4px 2px 14px;margin-bottom:8px;border-bottom:1px solid var(--color-border-light-primary,#888);}
+.kwm-door-menu>header>i {font-size:26px;color:var(--color-text-hyperlink,#a67a42);}
+.kwm-door-menu small {display:block;font-size:11px;font-weight:normal;opacity:.75;line-height:1.5;}
+.kwm-door-menu [data-door-actions] {display:grid;gap:6px;}
+.kwm-door-menu .kwm-door-action {display:flex;align-items:center;gap:12px;text-align:left;padding:10px 12px;height:auto;border-radius:7px;line-height:1.4;}
+.kwm-door-action>i:first-child {width:22px;text-align:center;font-size:17px;}
+.kwm-door-action>span {flex:1;}
+.kwm-door-action>i:last-child {font-size:10px;opacity:.45;}
+.kwm-door-result {margin:10px 0;}

@@ -1,3 +1,14 @@
+# 1.5.0 — 2026-12-03
+
+- Replace the parameter-heavy door panel with Door Stealth DC plus typed Hazard, Keys and Lock drop boxes and clickable document links. Keep Generate Key, dirty-only DC saving, private bulk assignments, legacy unlinked removal and a GM Mark repaired button for broken doors.
+- Validate dropped locks/hazards on the active GM. Populate native/validated lock DC and complexity; preserve individual progress/settings on unrelated doors and remove only the chosen mixed assignment. Existing hidden parameters remain stored rather than being overwritten by opening the editor.
+- Refresh the interaction menu with themed icons, action descriptions and a live open/closed/locked label. Force Open always uses Lock DC, ignoring obsolete Force Open overrides.
+- Show all eligible door/hazard Seek/Search outcomes with colored degrees and margins, including failures and a linked hazard name, in the existing blind report.
+- Add Search to PF2e HUD Perception through a thin render adapter. Reuse native Perception, Search processing, saved-roll updates and existing per-observer detection; no parallel activity or roll engine.
+- Correct Avoid Notice using Hide outcomes. Apply Sneak-style success Undetected, failure Hidden and critical failure Observed, respecting senses, Foil Senses, invisible exceptions, independent overrides and existing Unnoticed awareness.
+- Admit stable Foundry 14.359–14.371 alongside 13.351 instead of rejecting all but two exact builds. Keep generation-specific adapters and PF2e API target warnings; unreviewed generations remain unsupported.
+- 452 Node checks and 12 browser DOM checks pass. Live Foundry/GPU/multiplayer acceptance and testing every admitted core build remain pending.
+
 # 1.4.3 — 2026-12-02
 
 - Include temporary peek sources in the existing native Hidden-location rendering path. Preserve observer-specific Hidden mechanics, cone clipping, GM-hidden exclusion and Undetected/Unnoticed suppression. Ending peeking removes its contribution.

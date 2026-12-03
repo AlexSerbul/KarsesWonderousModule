@@ -1,10 +1,22 @@
-# Karses Wonderful Module 1.4.3
+# Karses Wonderful Module 1.5.0
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.4.3](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.4.3)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.4.3/multi-point-token-vision-1.4.3.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.5.0](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.5.0)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.5.0/multi-point-token-vision-1.5.0.zip) · [Changelog](CHANGELOG.md)
 
-## Hotfix 1.4.3 — peeking at Hidden creatures and armed traps
+## Version 1.5.0 — compact doors and exploration fixes
+
+Door setup now has one **Door Stealth DC** input and three drop boxes: **Hazard**, **Keys** and **Lock**. Assignments appear as document links below each box. Generate Key remains available. Drops and removal apply immediately; Save applies only the edited Door Stealth DC. Bulk edits preserve unrelated values and removing one mixed assignment leaves other documents intact. Legacy unlinked traps/locks remain removable. [Door details](DOORS.md).
+
+The interaction menu has themed icon rows and short action descriptions. Force Open always uses Lock DC, including doors with a saved legacy Force Open DC. Seek/Search reports list eligible secret doors and door hazards with colored degree, margin and success/failure, using the same roll and private GM report.
+
+**Search** appears under **Perception** in PF2e HUD's Skills sidebar and calls the existing secret Search check. Avoid Notice now uses Sneak-style outcomes: success gives Undetected (preserving Unnoticed where applicable), failure Hidden, critical failure Observed, with sensory limits and independent GM overrides retained. Search updates reuse saved dice; changing another exploration activity does not reroll Search or Avoid Notice.
+
+Supports **Foundry 13.351** and stable **14.359–14.371**, retaining the generation-specific native APIs. The manifest's verified field identifies the 14.371 API target; live acceptance on every build is not claimed. [14.371 release notes](https://foundryvtt.com/releases/14.371).
+
+**452 automated tests and 12 browser DOM checks pass.** Live Foundry multiplayer/GPU testing remains pending. Reload all clients.
+
+## Previous hotfix 1.4.3 — peeking at Hidden creatures and armed traps
 
 The existing native Hidden-location outline now also checks the temporary peeking source. Known Hidden creatures appear inside its current visible cone and disappear when it turns away or ends; Undetected/Unnoticed creatures remain unrevealed. No extra senses or terrain vision are granted.
 
@@ -275,7 +287,7 @@ Flat-check integration source: [PF2e Automations 1.3.11 native Flat hooks](https
 
 Use the PF2e **Hide**, **Sneak**, or **Avoid Notice** action with the character's scene token selected. A generic Stealth skill roll is not interpreted as one of these actions. All three default to Blind GM in the native roll dialog and keep their created rolls and reports blind. **Move first, then roll Sneak. No movement is tracked:** the endpoint is checked, and legal movement, the starting detection state remaining applicable, and maintained cover are assumed. The GM adjudicates the path, Speed, terrain, and movement feats.
 
-**Avoid Notice** uses the same per-creature outcomes and GM controls as Hide, with **no cover calculation, cover requirement, or automatic cover-bonus adjustment**. The native rolled total, including any manually supplied modifiers, is used as-is against each creature's Perception DC. Special-sense and other applicable GM-review checks remain. Its report omits the cover category and its tracking effect is named **Avoid Notice** while exploring. A successful check uses the requested Hide-style outcome (hidden from a previously observing creature); it does not automatically turn known characters into unnoticed ones. Existing unnoticed/undetected states and GM overrides are preserved as with Hide.
+**Avoid Notice** uses Sneak-style per-observer degrees with **no cover calculation, cover requirement, or automatic cover-bonus adjustment** during the exploration assessment. Success gives Undetected (preserving existing Unnoticed), failure gives Hidden and critical failure gives Observed, including applicable invisible exceptions. Confirmed special senses can still limit the outcome unless precautions or Foil Senses apply. It uses the native roll total against each Perception DC and preserves independent GM overrides. Appropriate travel precautions and endpoint exposure remain subject to the existing scene updates and GM adjudication.
 
 When the token is added to an active encounter, or an encounter containing it becomes active/starts, its Avoid Notice tracking effect changes **in place** to combat Stealth. The **GM-only display** identifies Hidden, Undetected, Unnoticed, Observed, or mixed detection, while the stored/player-facing name stays simply **Stealth**. It reuses the last saved results and GM overrides, preserving the report/result reference. **No new dice, cover checks, or DC comparisons occur on encounter entry.** Updating in place prevents an unintended Reveal. Native condition projection and per-attack condition data retain the existing per-observer rules. Removing the replacement effect still ends stealth. New/untracked observers need GM adjudication. This does not select the native exploration activity for you or roll/change initiative; use the explicit Avoid Notice check. Rolling it while already in an active encounter immediately uses the combat effect.
 
@@ -498,7 +510,7 @@ If a test fails, uncheck the setting and reload that client. Report the Foundry/
 - Fog is handled by core, not maintained privately by this module. Explored fog can persist after opting out. Scene shared fog and PF2e party vision may share exploration/vision according to their own rules; this checkbox does not override those policies or undo what another user explored.
 - Nonrectangular/hex footprints use their bounding rectangle corners, which may lie outside the occupied shape. Intended use is ordinary rectangular PF2e tokens on square grids. No promise of correct multi-level, unusual terrain-wall or third-party wall behavior without testing.
 - Conservative reverse checks and center/endpoint margins can reject corners at one-way walls or narrow openings even when ordinary sight might allow them. The module honors the native sight collision model, not movement restrictions: transparent/window walls may correctly allow vision.
-- Reload required after changing the checkbox. Runtime supports core builds 13.351 and 14.370; other builds are intentionally skipped even though the manifest must express their encompassing range. PF2e versions other than 7.12.2 on v13 or 8.7.1 on v14 produce a warning. Other modules replacing the configured source class or token method after setup may conflict.
+- Reload required after changing the checkbox. Runtime supports core 13.351 and stable 14.359–14.371; unsupported generations/testing builds are skipped. PF2e versions other than 7.12.2 on v13 or 8.7.1 on v14 produce a warning. Other modules replacing the configured source class or token method after setup may conflict.
 - Public GitHub release assets provide installation and updates; no libWrapper dependency is required.
 
 ## API/source review

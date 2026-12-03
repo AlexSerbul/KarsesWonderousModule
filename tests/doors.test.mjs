@@ -261,7 +261,7 @@ test('door checks call native PF2e actions with private DCs and isolate the roll
   globalThis.game={pf2e:{Modifier:class {constructor(data){Object.assign(this,data);}},actions:{get:key=>{slug=key;return{use:async opts=>{
     options=opts;wrapped({}, {actor:token.actor,options:new Set(['action:'+key])});return[{roll:{total:25},outcome:'criticalSuccess'}];
   }};}}}};
-  const result=await nativeDoorRoll('force',token,wall,doorConfig({lockDC:27,jammed:true}),{id:'player'});
+  const result=await nativeDoorRoll('force',token,wall,doorConfig({lockDC:27,forceDC:45,jammed:true}),{id:'player'});
   assert.equal(slug,'force-open');assert.equal(result.degree,3);assert.deepEqual(options.difficultyClass,{value:27,visible:false});
   assert.equal(options.modifiers[0].modifier,-2);assert.equal(context.rollMode,'blindroll');assert.equal(context.skipDialog,true);
   assert.equal(context.kwmDoorInteraction.requester,'player');

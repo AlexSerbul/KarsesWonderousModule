@@ -1,9 +1,7 @@
 import {MODULE_ID as ID} from '../settings.mjs';
-import {nativeLevelDC, lockPreset, LOCK_IDS, itemIdentities} from './rules.mjs';
+import {itemIdentities} from './rules.mjs';
 import {generatedKey} from './keys.mjs';
 import {escapeHTML as escape} from '../stealth-ui.mjs';
-import {hazardPreset} from './traps.mjs';
-const field = (key, label, value, nullable = false) => `<div class="form-group"><label>${label}</label><input data-door-field="${key}" type="number" min="${['complexity','disableComplexity'].includes(key) ? 1 : 0}" max="${['complexity','progress','disableComplexity','disableProgress'].includes(key) ? 1000 : 100}" placeholder="${nullable ? 'Blank: use default / ignore' : 'Mixed — unchanged'}" value="${value ?? ''}"></div>`;
 const common = (configs, key) => configs.every(c => JSON.stringify(c[key]) === JSON.stringify(configs[0][key])) ? configs[0][key] : null;
 export async function keyDialog() {
   const seed = generatedKey();
@@ -15,99 +13,85 @@ export async function keyDialog() {
       new Picker({type: 'image', current: seed.img, callback: path => {dialog.element.querySelector('[name="keyImage"]').value = path;}}).browse();
     }), close: () => null});
 }
+export function doorConfigHTML(configs, count) {
+  const dc=common(configs,'secretDC');
+  return `<legend>Door setup${count>1?` · ${count} doors`:''}</legend>
+    <div class="form-group"><label>Door Stealth DC</label><input data-door-field="secretDC" type="number" min="0" max="100" value="${dc??''}" placeholder="${configs.some(c=>c.secretDC!==configs[0].secretDC)?'Mixed — unchanged':'Blank: no secret-door check'}"></div>
+    <div class="kwm-door-drops">${[['hazard','Hazard','fa-exclamation-triangle','Drop a hazard Actor'],['key','Keys','fa-key','Drop key Items'],['lock','Lock','fa-lock','Drop a PF2e lock Item']].map(([kind,label,icon,hint])=>`<section class="kwm-door-slot"><div class="kwm-door-drop" data-door-drop="${kind}" tabindex="0"><i class="fas ${icon}" inert></i><strong>${label}</strong><span>${hint}</span></div><div data-door-links="${kind}" class="kwm-door-links"></div></section>`).join('')}</div>
+    <div class="kwm-door-config-footer"><button type="button" data-generate-key><i class="fas fa-key" inert></i> Generate Key</button>${configs.some(c=>c.broken)?'<button type="button" data-repair-door>Mark repaired</button>':''}<button type="button" data-save-doors>Save</button></div><p data-door-status role="status"></p>`;
+}
 export function installDoorConfiguration(request) {
-  const render = async (app, html, _context, options = {}) => {
-    if (!game.user.isGM || !game.settings.get(ID, 'doorsEnabled')) return;
-    const root = html?.nodeType===1?html:html?.[0], primary = app.document;
-    if (!root || !primary?.door || root.querySelector('.kwm-doors-config')) return;
-    const supplied = options.walls ?? app.options?.walls;
-    const selected = (supplied ?? canvas.walls.controlled?.map(w => w.document) ?? []).filter(w => w.door && w.parent.id === primary.parent.id);
-    const walls = selected.some(w => w.id === primary.id) ? [...new Map([primary, ...selected].map(w => [w.id, w])).values()] : [primary];
-    const result = await request({op: 'config', walls: walls.map(w => w.uuid)});
-    if (!root.isConnected || root.querySelector('.kwm-doors-config')) return;
-    const configs = result.configs, box = document.createElement('fieldset'); box.className = 'kwm-doors-config';
-    box.style.cssText='max-height:60vh;overflow-y:auto;';
-    const boolean = (key, label) => {const value = common(configs, key); return `<div class="form-group"><label>${label}</label><select data-door-field="${key}"><option value="" ${value == null ? 'selected' : ''}>Mixed — unchanged</option><option value="true" ${value === true ? 'selected' : ''}>Yes</option><option value="false" ${value === false ? 'selected' : ''}>No</option></select></div>`;};
-    box.innerHTML = `<legend>Door interactions — ${walls.length} door(s)</legend><p>GM-only. Only fields you change are saved. Changes apply to the selected doors.</p>
-      <div class="form-group"><label>DC configuration</label><select data-dc-mode><option value="manual">Manual</option><option value="level">PF2e level-based</option><option value="lock">Compendium lock</option></select></div>
-      <div class="form-group" data-level-preset hidden><label>Level / difficulty</label><input data-level type="number" value="1" min="-1" max="25"><select data-adjustment>${['incredibly-easy','very-easy','easy','normal','hard','very-hard','incredibly-hard'].map(v => `<option ${v === 'normal' ? 'selected' : ''}>${v}</option>`).join('')}</select><button type="button" data-apply-level>Apply to Lock DC</button></div>
-      <div class="form-group" data-lock-preset hidden><label>PF2e lock</label><select data-lock-item><option value="">Choose a lock</option></select><button type="button" data-apply-lock>Apply preset</button></div>
-      ${boolean('peekable', 'Peekable')}${boolean('soundproof', 'Soundproof')}${field('lockDC','Lock DC',common(configs,'lockDC'))}${field('complexity','Required successes',common(configs,'complexity'))}${field('forceDC','Force Open DC',common(configs,'forceDC'),true)}${field('secretDC','Secret door Stealth DC',common(configs,'secretDC'),true)}${field('progress','Picking progress',common(configs,'progress'))}${boolean('jammed','Jammed (−2 to Force Open)')}${boolean('broken','Broken door')}
-      <p>Blank Force Open DC follows the current Lock DC. Blank secret-door DC disables automatic discovery.</p>
-      <div data-hazard-drop><strong>Door trap</strong><p>Drop a PF2e hazard here to fill its trap settings. Values stay editable.</p>
-      <input type="hidden" data-door-field="hazardUuid" value="${escape(common(configs,'hazardUuid')??'')}">
-      ${field('trapDC','Trap Stealth DC — blank means untrapped',common(configs,'trapDC'),true)}${field('disableDC','Disable a Device DC',common(configs,'disableDC'),true)}${field('disableComplexity','Disabling successes required',common(configs,'disableComplexity'),true)}${field('disableProgress','Disabling progress',common(configs,'disableProgress'))}${boolean('trapDisabled','Trap disabled')}
-      <p>Complex hazards and unusual disabling methods require GM configuration. Blank disabling DC or complexity keeps the roll GM-adjudicated.</p><p data-hazard-name></p></div>
-      <div><strong>Assigned keys</strong><div data-assigned-keys></div></div>
-      <div class="form-group"><label>Assign existing item</label><select data-existing-key><option value="">Choose an item, or drop an Item here</option>${Array.from(game.items).map(i => `<option value="${escape(i.uuid)}">${escape(i.name)}</option>`).join('')}</select><button type="button" data-assign-key>Assign to all ${walls.length}</button></div>
-      <button type="button" data-generate-key>Generate Key</button><button type="button" data-save-doors>Save door interactions</button><p data-door-status></p>`;
-    (root.querySelector('form') ?? root).append(box);
-    const dirty = new Set(), status = text => {box.querySelector('[data-door-status]').textContent = text;};
-    box.querySelectorAll('[data-door-field]').forEach(input => input.addEventListener('change', () => dirty.add(input.dataset.doorField)));
-    const set = (key, value) => {box.querySelector(`[data-door-field="${key}"]`).value = value; dirty.add(key);};
-    const save = async () => {
-      if (!dirty.size) return;
-      const patch = {};
-      for (const key of dirty) {const value = box.querySelector(`[data-door-field="${key}"]`).value;
-        if (['peekable','soundproof','jammed','broken','trapDisabled'].includes(key)) {if (value !== '') patch[key] = value === 'true';}
-        else patch[key] = key === 'keys' ? value.split(/\s+/).filter(Boolean) : value;}
-      await request({op: 'save', walls: walls.map(w => w.uuid), patch}); dirty.clear(); status('Saved. Unchanged values on other doors were preserved.');
+  const render=async(app,html,_context,options={})=>{
+    if(!game.user.isGM || !game.settings.get(ID,'doorsEnabled'))return;
+    const root=html?.nodeType===1?html:html?.[0],primary=app.document;
+    if(!root || !primary?.door || root.querySelector('.kwm-doors-config'))return;
+    const supplied=options.walls??app.options?.walls;
+    const selected=(supplied??canvas.walls.controlled?.map(w=>w.document)??[]).filter(w=>w.door&&w.parent.id===primary.parent.id);
+    const walls=selected.some(w=>w.id===primary.id)?[...new Map([primary,...selected].map(w=>[w.id,w])).values()]:[primary];
+    const ids=walls.map(w=>w.uuid),result=await request({op:'config',walls:ids});
+    if(!root.isConnected || root.querySelector('.kwm-doors-config'))return;
+    const box=document.createElement('fieldset');box.className='kwm-doors-config';box.innerHTML=doorConfigHTML(result.configs,walls.length);
+    (root.querySelector('form')??root).append(box);
+    const status=text=>{box.querySelector('[data-door-status]').textContent=text;};
+    const safe=fn=>async event=>{event?.preventDefault();event?.stopPropagation();try{await fn(event);}catch(error){ui.notifications.error(error.message);}};
+    let dirty=false, saving=null;
+    const input=box.querySelector('[data-door-field]');input.addEventListener('input',()=>{dirty=true;});input.addEventListener('change',()=>{dirty=true;});
+    const save=async()=>{
+      if(saving)return saving;if(!dirty)return;
+      const value=input.value;
+      saving=request({op:'save',walls:ids,patch:{secretDC:value}}).then(()=>{if(input.value===value)dirty=false;status('Door Stealth DC saved.');}).finally(()=>{saving=null;});
+      return saving;
     };
-    const safe = fn => async event => {event?.preventDefault(); try {await fn(event);} catch (error) {ui.notifications.error(error.message);}};
-    box.querySelector('[data-save-doors]').addEventListener('click', safe(save));
-    let resubmitting = false;
-    const form = root.matches?.('form') ? root : root.querySelector('form');
-    form?.addEventListener('submit', async event => {if (resubmitting || !dirty.size) return;
-      event.preventDefault(); event.stopImmediatePropagation();
-      try {await save(); resubmitting = true; form.requestSubmit(event.submitter ?? undefined);} catch (error) {ui.notifications.error(error.message);}
-    }, true);
-    box.querySelector('[data-dc-mode]').addEventListener('change', async event => {
-      const mode = event.target.value; box.querySelector('[data-level-preset]').hidden = mode !== 'level'; box.querySelector('[data-lock-preset]').hidden = mode !== 'lock';
-      if (mode === 'lock') {const pack = game.packs.get('pf2e.equipment-srd'); if (!pack) return;
-        const index = await pack.getIndex({fields: ['system.slug']}); const select = box.querySelector('[data-lock-item]'); select.innerHTML = '<option value="">Choose a lock</option>';
-        for (const entry of index) if (LOCK_IDS[entry._id] || /^lock-(poor|simple|average|good|superior)$/.test(entry.system?.slug ?? String(entry.name).toLowerCase().replace(/[^a-z]+/g,'-').replace(/^-|-$/g,''))) {
-          const option = document.createElement('option'); option.value = `Compendium.${pack.collection}.Item.${entry._id}`; option.textContent = entry.name; select.append(option);}}
-    });
-    box.querySelector('[data-apply-level]').addEventListener('click', safe(() => set('lockDC', nativeLevelDC(Number(box.querySelector('[data-level]').value), box.querySelector('[data-adjustment]').value,
-      {...game.pf2e.dc, pwol: !!game.pf2e.settings?.variants?.pwol?.enabled}))));
-    box.querySelector('[data-apply-lock]').addEventListener('click', safe(async () => {const item = await fromUuid(box.querySelector('[data-lock-item]').value); for (const [key, value] of Object.entries(lockPreset(item))) set(key, value);}));
-    const refreshKeys = async () => {
-      const fresh = await request({op:'config', walls: walls.map(w => w.uuid)});
-      const keys = new Set(fresh.configs.flatMap(c => c.keys)), groups = [];
-      for (const item of game.items) {
-        const identities = [...itemIdentities(item)].filter(id => keys.has(id));
-        if (!identities.length) continue;
-        groups.push({name:item.name, ids:identities}); identities.forEach(id => keys.delete(id));
+    box.querySelector('[data-save-doors]').addEventListener('click',safe(save));
+    const form=root.matches?.('form')?root:root.querySelector('form');let resubmitting=false;
+    form?.addEventListener('submit',async event=>{if(resubmitting||!dirty)return;event.preventDefault();event.stopImmediatePropagation();
+      try{await save();resubmitting=true;form.requestSubmit(event.submitter??undefined);}catch(error){ui.notifications.error(error.message);}},true);
+    let generation=0;
+    const refresh=async()=>{
+      const revision=++generation,fresh=await request({op:'config',walls:ids});
+      const groups={hazard:[],key:[],lock:[]};
+      for(const kind of ['hazard','lock']){
+        for(const uuid of new Set(fresh.configs.map(c=>c[kind+'Uuid']).filter(Boolean))){
+          let doc;try{doc=await fromUuid(uuid);}catch{}
+          groups[kind].push({uuid,name:doc?.name??`${kind==='lock'?'Lock':'Hazard'} (unavailable)`,ids:[uuid]});
+        }
+        if(fresh.configs.some(c=>!c[kind+'Uuid'] && (kind==='hazard'?c.trapDC!=null:c.lockDC!==20)))groups[kind].push({uuid:'',name:kind==='hazard'?'Existing trap (unlinked)':'Existing lock (unlinked)',ids:[]});
       }
-      for (const id of keys) {
-        let item; try {if (id.startsWith('Compendium.') || id.startsWith('Item.')) item = await fromUuid(id);} catch {}
-        groups.push({name:item?.name ?? 'Assigned key (original item unavailable)', ids:[id]});
+      const remaining=new Set(fresh.configs.flatMap(c=>c.keys));
+      for(const item of game.items){const matches=[...itemIdentities(item)].filter(id=>remaining.has(id));if(!matches.length)continue;
+        groups.key.push({uuid:item.uuid,name:item.name,ids:matches});matches.forEach(id=>remaining.delete(id));}
+      for(const id of remaining){let doc;try{if(/^(Item\.|Actor\.|Compendium\.)/.test(id))doc=await fromUuid(id);}catch{}
+        if(doc){const matches=[...itemIdentities(doc)].filter(key=>remaining.has(key));matches.forEach(key=>remaining.delete(key));groups.key.push({uuid:doc.uuid,name:doc.name,ids:matches});}
+        else {remaining.delete(id);groups.key.push({uuid:null,name:'Key (original unavailable)',ids:[id]});}}
+      if(revision!==generation||!box.isConnected)return;
+      for(const kind of ['hazard','key','lock']){
+        const list=box.querySelector(`[data-door-links="${kind}"]`);list.replaceChildren();
+        for(const group of groups[kind]){
+          const row=document.createElement('div');row.className='kwm-door-linked';
+          const link=document.createElement(group.uuid?'a':'span');link.textContent=group.name;
+          if(group.uuid){link.className='content-link';link.dataset.link='';link.dataset.uuid=group.uuid;link.dataset.type=kind==='hazard'?'Actor':'Item';link.draggable=true;
+            link.addEventListener('dragstart',event=>event.dataTransfer.setData('text/plain',JSON.stringify({type:link.dataset.type,uuid:group.uuid})));
+            link.addEventListener('click',safe(async()=>{const doc=await fromUuid(group.uuid);doc?.sheet?.render(true);}));}
+          const remove=document.createElement('button');remove.type='button';remove.className='kwm-door-remove';remove.title=`Remove ${kind} from selected doors`;remove.setAttribute('aria-label',remove.title);remove.innerHTML='<i class="fas fa-times" inert></i>';
+          remove.addEventListener('click',safe(async()=>{await request({op:kind==='key'?'remove-key':'clear-'+kind,walls:ids,keys:group.ids,item:group.uuid});await refresh();status('Assignment removed from selected doors.');}));
+          row.append(link,remove);list.append(row);
+        }
+        if(!groups[kind].length){const empty=document.createElement('span');empty.className='kwm-door-empty';empty.textContent='None assigned';list.append(empty);}
       }
-      const list = box.querySelector('[data-assigned-keys]'); list.replaceChildren();
-      if (!groups.length) list.textContent = 'No assigned keys.';
-      for (const group of groups) {
-        const row = document.createElement('div'), label = document.createElement('span'), remove = document.createElement('button');
-        row.className = 'form-group'; label.textContent = group.name; remove.type = 'button'; remove.textContent = 'Remove from selected doors';
-        remove.addEventListener('click',safe(async () => {
-          await request({op:'remove-key',walls:walls.map(w=>w.uuid),keys:group.ids}); await refreshKeys();
-        })); row.append(label,remove); list.append(row);
-      }
+      if(fresh.configs.some(c=>c.trapDC!=null&&!c.hazardUuid || c.lockDC!==20&&!c.lockUuid))status('Existing unlinked trap/lock settings are preserved. Drop a document to replace them.');
     };
-    await refreshKeys();
-    const assign = async uuid => {await request({op:'assign-key', walls: walls.map(w => w.uuid), item: uuid}); status('Key assigned to all selected doors.'); await refreshKeys();};
-    box.querySelector('[data-assign-key]').addEventListener('click', safe(() => assign(box.querySelector('[data-existing-key]').value)));
-    box.addEventListener('dragover', event => event.preventDefault());
-    box.addEventListener('drop', safe(async event => {
-      const data = JSON.parse(event.dataTransfer.getData('text/plain'));
-      if(data.type==='Actor' && data.uuid){
-        const preset=hazardPreset(await fromUuid(data.uuid));
-        for(const [key,value] of Object.entries(preset.patch))set(key,value==null?'':typeof value==='boolean'?String(value):value);
-        box.querySelector('[data-hazard-name]').textContent=preset.name;
-        status(preset.review?'Hazard loaded. Review the disabling method and required successes, then save.':'Hazard loaded. Review the settings, then save.');
-      } else {if (data.type !== 'Item' || !data.uuid) throw Error('Drop an Item key or a PF2e hazard Actor'); await assign(data.uuid);}
-    }));
-    box.querySelector('[data-generate-key]').addEventListener('click', safe(async () => {const input = await keyDialog(); if (!input || input === 'cancel') return;
-      const key = await request({op:'generate-key', walls: walls.map(w => w.uuid), input}); status(`${key.name} created in Keys and assigned to all selected doors.`); await refreshKeys();}));
+    for(const zone of box.querySelectorAll('[data-door-drop]')){
+      zone.addEventListener('dragover',event=>{event.preventDefault();event.stopPropagation();zone.classList.add('is-dragover');});
+      zone.addEventListener('dragleave',()=>zone.classList.remove('is-dragover'));
+      zone.addEventListener('drop',safe(async event=>{zone.classList.remove('is-dragover');const data=JSON.parse(event.dataTransfer.getData('text/plain')),kind=zone.dataset.doorDrop;
+        if(!data.uuid || data.type!==(kind==='hazard'?'Actor':'Item'))throw Error(kind==='hazard'?'Drop a PF2e hazard Actor':'Drop an Item into this box');
+        await request({op:'assign-'+kind,walls:ids,item:data.uuid});await refresh();status(`${kind==='key'?'Key':kind==='lock'?'Lock':'Hazard'} assigned to selected doors.`);
+      }));
+    }
+    box.querySelector('[data-generate-key]').addEventListener('click',safe(async()=>{const data=await keyDialog();if(!data||data==='cancel')return;
+      const key=await request({op:'generate-key',walls:ids,input:data});await refresh();status(`${key.name} created and assigned.`);}));
+    box.querySelector('[data-repair-door]')?.addEventListener('click',safe(async event=>{const button=event.currentTarget;await request({op:'save',walls:ids,patch:{broken:false}});button.remove();status('Selected doors marked repaired.');}));
+    await refresh();
   };
-  Hooks.on('renderWallConfig', (app, html, context, options) => render(app, html, context, options).catch(error => ui.notifications.error(error.message)));
+  Hooks.on('renderWallConfig',(app,html,context,options)=>render(app,html,context,options).catch(error=>ui.notifications.error(error.message)));
 }

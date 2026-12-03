@@ -2,7 +2,7 @@
 export const DOOR = Object.freeze({REGULAR: 1, SECRET: 2, CLOSED: 0, OPEN: 1, LOCKED: 2});
 export const DEFAULTS = Object.freeze({peekable: false, soundproof: false, lockDC: 20, complexity: 3,
   forceDC: null, secretDC: null, trapDC: null, disableDC: null, disableComplexity: 1, disableProgress: 0,
-  trapDisabled: false, hazardUuid: '', keys: [], progress: 0, jammed: false, broken: false});
+  trapDisabled: false, hazardUuid: '', lockUuid: '', keys: [], progress: 0, jammed: false, broken: false});
 export const LOCKS = Object.freeze({poor: {lockDC: 15, complexity: 2}, simple: {lockDC: 20, complexity: 3},
   average: {lockDC: 25, complexity: 4}, good: {lockDC: 30, complexity: 5}, superior: {lockDC: 40, complexity: 6}});
 export const LOCK_IDS = Object.freeze({PBlxTrEyr3qXFBqq: 'poor', JZXCTwoIWoGKjMX6: 'simple', q2TYVAMaK6UfenbV: 'average', byKAxLyN7AXySmw7: 'good', '8xWA0demi2yQsl3C': 'superior'});
@@ -11,8 +11,8 @@ export function configPatch(input) {
   const result = {};
   for (const [key, value] of Object.entries(input ?? {})) {
     if (!FIELDS.has(key)) throw Error(`Unknown door setting: ${key}`);
-    if (key === 'hazardUuid') {
-      if (typeof value !== 'string' || value.length > 300 || value && !/^(Actor\.|Compendium\.)/.test(value)) throw Error('Invalid hazard reference');
+    if (key === 'hazardUuid' || key === 'lockUuid') {
+      if (typeof value !== 'string' || value.length > 300 || value && !(key==='hazardUuid'? /^(Actor\.|Compendium\.)/ : /^(Item\.|Actor\.|Compendium\.)/).test(value)) throw Error('Invalid door document reference');
       result[key] = value;
     } else if (['peekable', 'soundproof', 'jammed', 'broken', 'trapDisabled'].includes(key)) {
       if (typeof value !== 'boolean') throw Error(`Invalid ${key}`); result[key] = value;

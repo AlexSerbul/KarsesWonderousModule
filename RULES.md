@@ -2,13 +2,14 @@
 
 Before changing detection outcomes, read the current action/condition text and relevant Paizo errata. Preserve explicit user-selected table options separately. Geometry algorithms do not rewrite action degrees of success.
 
-## Rules checked on 2026-12-01
+## Rules checked on 2026-12-01; exploration outcomes rechecked 2026-12-03
 
 | Area | Rules baseline | Primary reference |
 | --- | --- | --- |
 | Seek | One secret Perception check against relevant Stealth DCs. Success improves Undetected to Hidden, or Hidden to Observed. Critical Success can improve either to Observed. Imprecise senses and effects that prevent observation still limit the outcome. Vision alone does not promote ordinary Success to Critical Success. | [Seek, Player Core p.417](https://2e.aonprd.com/Actions.aspx?ID=2301) |
 | Hide | Standard/greater cover or concealment is required unless a specific exception applies. Success makes an observed creature Hidden, preserving an existing Hidden/Undetected state when applicable. Standard and greater cover supply +2/+4 circumstance Stealth bonuses. Losing the required protection can expose the creature. | [Hide, Player Core p.244](https://2e.aonprd.com/Actions.aspx?ID=2404) |
 | Sneak | Starts against observers from whom the creature was Hidden/Undetected. Evaluate the endpoint and prerequisites. Success gives Undetected, failure Hidden, critical failure Observed, with the stated invisible exception. A normal successful Seek that finds a Sneaking creature Hidden requires a new Sneak to become Undetected again. | [Sneak, Player Core p.245](https://2e.aonprd.com/Actions.aspx?ID=2405) |
+| Avoid Notice | Use Stealth against Perception DCs, as normal for Sneak: success Undetected, failure Hidden, critical failure Observed, subject to special-sense and invisible exceptions. Existing Unnoticed awareness is retained on success. Native initiative is not automatically rerolled. | [Avoid Notice, Player Core p.438](https://2e.aonprd.com/Actions.aspx?ID=2622) |
 | Senses | Prefer the most precise applicable sense. Precise senses can permit observation; imprecise senses can locate a creature as Hidden but cannot observe it; vague senses cannot pinpoint its space. Stealth and environmental interference matter. A sense must actually apply and be within range. | [Senses, Player Core p.432](https://2e.aonprd.com/Rules.aspx?ID=2405) |
 | Special senses | Scent requires an emitted aroma and its listed range; the GM can adjust for wind/aroma. Tremorsense requires the appropriate shared surface and movement. Do not assume unknown physical applicability. | [Special Senses, Player Core p.433](https://2e.aonprd.com/Rules.aspx?ID=2409) |
 | Precautions | Stealth normally addresses sight/hearing; avoiding other senses can require appropriate described precautions and GM adjudication. Foil Senses supplies those precautions for Hide, Sneak and Avoid Notice. It is not an automatic success, permanent immunity or an acuity upgrade. | [Using Stealth With Other Senses](https://2e.aonprd.com/Rules.aspx?ID=2405), [Foil Senses, Player Core p.256](https://2e.aonprd.com/Feats.aspx?ID=5151) |
