@@ -5,7 +5,7 @@ import {DoorService, doorStamp} from '../scripts/doors/service.mjs';
 import {DoorStore, privateOwnership} from '../scripts/doors/store.mjs';
 import {latestThrottle, conePoints} from '../scripts/doors/peek.mjs';
 import {generatedKey, createKey, assignKey} from '../scripts/doors/keys.mjs';
-import {installDoorTransport, nativeDoorRoll, wrapDoorRoll, installDoorClicks, installDoorState} from '../scripts/doors/platform.mjs';
+import {installDoorTransport, nativeDoorRoll, wrapDoorRoll, installDoorClicks, installDoorState,activeAvoidNotice} from '../scripts/doors/platform.mjs';
 const ID='multi-point-token-vision';
 
 test('libWrapper contract: repeated modifier-clicks remain installed while ordinary door clicks chain exactly once',async()=>{
@@ -137,6 +137,18 @@ test('GM door authority rechecks ownership, adjacency, secret visibility, keys a
   f.wall.door=2;await assert.rejects(f.service.execute(f.request('pick'),f.user),/unavailable/);f.wall.door=1;
   const old=f.request('pick');await f.wall.update({ds:0});await assert.rejects(f.service.execute(old,f.user),/changed/);
   const noKey=serviceFixture({key:false});await assert.rejects(noKey.service.execute(noKey.request('unlock'),noKey.user),/changed/);
+});
+
+test('Peek reuses active Avoid Notice without rolling or replacing per-observer records',async()=>{
+  const f=serviceFixture({state:0});let rolls=0;
+  const session={active:true,activity:'avoid-notice',report:'saved',observers:{guard:{state:'observed',stealth:{valid:false}},other:{state:'undetected'}}};
+  f.token.getFlag=()=>session;globalThis.game={messages:new Map([['saved',{rolls:[{total:31}]}]])};
+  f.service.reusePeek=activeAvoidNotice;f.service.roll=async()=>{rolls++;return{degree:2};};
+  const before=structuredClone(session);
+  const menu=await f.service.execute({...f.request('peek'),op:'menu'},f.user);assert.equal(menu.reusePeek,true);
+  assert.ok((await f.service.execute(f.request('peek'),f.user)).peek);assert.equal(rolls,0);assert.deepEqual(session,before);
+  session.active=false;await f.service.execute(f.request('peek'),f.user);assert.equal(rolls,1);
+  delete globalThis.game;
 });
 test('shared lock progress unlocks once, force DC follows the current lock DC, and changed doors reject pending rolls',async()=>{
   const f=serviceFixture();

@@ -1,7 +1,7 @@
 import {MODULE_ID as ID} from '../settings.mjs';
 import {DoorStore} from './store.mjs';
 import {DoorService, doorStamp} from './service.mjs';
-import {nativeDoorRoll, doorApproach, installDoorTransport, installDoorClicks, installDoorState} from './platform.mjs';
+import {nativeDoorRoll, activeAvoidNotice, doorApproach, installDoorTransport, installDoorClicks, installDoorState} from './platform.mjs';
 import {installPeeking} from './peek.mjs';
 import {installDoorConfiguration} from './config-ui.mjs';
 import {assignKey, createKey} from './keys.mjs';
@@ -19,7 +19,7 @@ export function installDoors() {
   installDoorCheckMessages();
   const service = new DoorService({document: uuid => fromUuid(uuid), scene: () => canvas.scene,
     scale: () => canvas.dimensions.distancePixels, paused: () => game.paused, store, approach: doorApproach,
-    roll: nativeDoorRoll, trigger:traps.trigger,
+    roll: nativeDoorRoll, reusePeek:activeAvoidNotice, trigger:traps.trigger,
     methods:async config=>config.hazardUuid?hazardDisableMethods(await fromUuid(config.hazardUuid)):[],
     review: (text, _wall, token) => gmDoorMessage(`<p>${escape(text)}</p>`, token)});
   let serverQueue = Promise.resolve();
@@ -78,7 +78,7 @@ export function installDoors() {
         section.querySelectorAll('button').forEach(b=>{b.disabled=true;});
         try {
           const action=button.dataset.doorAction;
-          const prompt=['peek','pick','force','disable'].includes(action)?await promptDoorRoll(action,current.token,result.disableMethods):{};
+          const prompt=['peek','pick','force','disable'].includes(action)&&!(action==='peek'&&result.reusePeek)?await promptDoorRoll(action,current.token,result.disableMethods):{};
           if(!prompt || menu!==current){current.busy=false;if(menu===current)await refresh();return;}
           const response=await request({op:'execute',wall:current.wall.uuid,token:current.token.uuid,action,method:prompt.method,stamp:current.stamp});
           current.busy=false;

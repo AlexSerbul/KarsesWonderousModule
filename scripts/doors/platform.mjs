@@ -5,6 +5,12 @@ import {recordDoorCheck} from './presentation.mjs';
 const scopes = new Map();
 const outcomes = ['criticalFailure', 'failure', 'success', 'criticalSuccess'];
 const doorRollMode = action => action === 'peek' ? {rollMode:'blindroll',messageMode:'blind'} : {rollMode:'publicroll',messageMode:'public'};
+export function activeAvoidNotice(token) {
+  const session=token.getFlag?.(ID,'stealth');
+  if(!session?.active || session.activity!=='avoid-notice')return false;
+  const message=game.messages?.get(session.report);
+  return Number.isFinite(message?.rolls?.[0]?.total) && !message.flags?.pf2e?.context?.isReroll;
+}
 export function installDoorClicks(open) {
   const proto=CONFIG.Canvas.doorControlClass.prototype;
   for(const name of ['_onMouseDown','_onRightDown']) {

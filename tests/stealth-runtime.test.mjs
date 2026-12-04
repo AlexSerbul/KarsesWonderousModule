@@ -1131,6 +1131,28 @@ test("movement scene updates wait for both animations, combine overlapping movem
   assert.equal(checks, 2, "one global assessment, two observers, no duplicate pass");
   assert.equal(message.rolls[0].total, 35); assert.equal(f.newMessages.length, 0);
 });
+test('undo-disposed movement objects cannot retry errors forever and later movement still works',async()=>{
+  const f=detectionFixture();let checks=0;installStealth({calculateCover:()=>{checks++;return{status:'calculated',coverType:'standard'};}});
+  await f.hooks.get('createChatMessage')[0](f.rollMessage('hide',35));checks=0;f.settings.stealthUpdateOnMovement=true;
+  const original=console.error,errors=[];console.error=(...args)=>errors.push(args);
+  try {
+    Object.defineProperty(f.first.object,'movementAnimationPromise',{configurable:true,get(){throw Error('Undo disposed movement object');}});
+    await Promise.all(f.hooks.get('updateToken').map(hook=>hook(f.first,{x:100})));
+    await new Promise(resolve=>setTimeout(resolve,60));assert.equal(errors.length,1);assert.equal(checks,0);
+    delete f.first.object.movementAnimationPromise;
+    await Promise.all(f.hooks.get('updateToken').map(hook=>hook(f.first,{x:0})));
+    assert.equal(checks,2);assert.equal(errors.length,1);
+  } finally {console.error=original;}
+});
+
+test('movement batching ignores document instances replaced by undo before a queued pass',async()=>{
+  const f=detectionFixture();let checks=0;installStealth({calculateCover:()=>{checks++;return{status:'calculated',coverType:'standard'};}});
+  await f.hooks.get('createChatMessage')[0](f.rollMessage('hide',35));checks=0;f.settings.stealthUpdateOnMovement=true;
+  const pending=f.hooks.get('updateToken').map(hook=>hook(f.first,{x:100}));
+  const index=f.scene.tokens.indexOf(f.first);f.scene.tokens[index]={...f.first};
+  await Promise.all(pending);assert.equal(checks,0);
+});
+
 test("movement updates are opt-in, active-GM-only, creature-only and ignore previews/nonmovement changes", async () => {
   const f = detectionFixture(); let checks = 0;
   installStealth({calculateCover: () => {checks++; return {status: "calculated", coverType: "standard"};}});
@@ -1283,6 +1305,16 @@ test('Avoid Notice Update removes stale Hidden in open sight and cannot restore 
   cover='standard';await game.modules.get(ID).api.updateDetection(f.subject);
   assert.equal(detectionState(f.subject,f.first),'observed');
   assert.equal(detectionState(f.subject,f.second),'observed');
+});
+
+test('one successful Peek Hide applies the shared Stealth marker and observer states exactly once',async()=>{
+  const f=fixture();installStealth({calculateCover:()=>({status:'calculated',coverType:'standard'})});
+  const message=f.rollMessage('hide',35);message.flags.pf2e.context.kwmDoorInteraction={action:'peek',token:f.subject.uuid,wall:'Wall.door'};
+  await game.modules.get(ID).api.assessStealth(message,f.subject);
+  assert.equal(detectionState(f.subject,f.first),'hidden');assert.equal(detectionState(f.subject,f.second),'hidden');
+  assert.equal(f.subject.actor.itemTypes.effect.length,1);
+  await game.modules.get(ID).api.assessStealth(message,f.subject);
+  assert.equal(f.subject.actor.itemTypes.effect.length,1);assert.equal(f.created.length,1);
 });
 
 test('Hide redraw never restores a superseded success on an unresolved kept reroll',async()=>{

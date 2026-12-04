@@ -24,7 +24,7 @@ export class DoorService {
   async execute(request, user) {
     if (!['menu', 'execute'].includes(request.op)) throw Error('Invalid door operation');
     const before = await this.resolve(request, user), {wall, token, config, actions} = before;
-    if (request.op === 'menu') return {actions, stamp: doorStamp(wall), disableMethods: actions.includes('disable') && this.methods
+    if (request.op === 'menu') return {actions, stamp: doorStamp(wall), reusePeek:actions.includes('peek') && !!await this.reusePeek?.(token), disableMethods: actions.includes('disable') && this.methods
       ? (await this.methods(config)).map(({id,skill,minRank})=>({id,skill,minRank})) : []};
     if(request.action==='pick' && !thievesToolkit(token.actor))throw Error("A usable thieves' toolkit is required in inventory");
     if (!actions.includes(request.action) || request.stamp !== doorStamp(wall)) throw Error('Door changed; reopen the interaction menu');
@@ -35,7 +35,8 @@ export class DoorService {
       if (request.action === 'lock' || request.action === 'unlock') await this.store.patch([wall], {progress: 0});
       return {ok: true};
     }
-    const result = await this.roll(request.action, token, wall, config, user, request.method);
+    const result = request.action==='peek' && await this.reusePeek?.(token) ? {reusedStealth:true}
+      : await this.roll(request.action, token, wall, config, user, request.method);
     if (!result) return {cancelled: true};
     // Rolling can leave a dialog open. Revalidate ownership, adjacency, key and state.
     const after = await this.resolve(request, user);

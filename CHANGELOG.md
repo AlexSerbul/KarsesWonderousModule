@@ -1,3 +1,10 @@
+# 1.5.7 — 2026-12-04
+
+- Let successful hearing Seek produce a Hidden-location ripple when another locating sense is also available. Snapshot its configured duration, retain private delivery briefly for slower clients and deduplicate create events.
+- Peek Inside reuses an active saved Avoid Notice session without a new check or rewriting observer records, including invalidated/discovered states. Otherwise one native Hide check applies the existing shared Stealth marker and per-observer outcomes.
+- Batch movement/undo bursts, ignore stale token document instances and avoid holding the detection queue while animations finish. Stop retrying a failed movement pass indefinitely; later movement can schedule a fresh pass.
+- Validation: 480 Node tests pass. Live Foundry multiplayer and rendering acceptance remains pending.
+
 # 1.5.6 — 2026-12-03
 
 - Always open the native PF2e check dialog for rolling door actions; remove forced quick rolls and prevent legacy modifier-click events from overriding the explicit dialog choice. Cancellation does not apply door results.

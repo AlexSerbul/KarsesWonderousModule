@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {rippleMilliseconds, installHearingRipples} from '../scripts/hearing-ripple.mjs';
+import {rippleMilliseconds, installHearingRipples, hearingRippleEligible,sendHearingRipple} from '../scripts/hearing-ripple.mjs';
 
 test('ripple duration defaults to five seconds, can be disabled and is bounded', () => {
   assert.equal(rippleMilliseconds(undefined),5000);
@@ -8,6 +8,27 @@ test('ripple duration defaults to five seconds, can be disabled and is bounded',
   assert.equal(rippleMilliseconds(0),0);
   assert.equal(rippleMilliseconds(-1),0);
   assert.equal(rippleMilliseconds(300),30000);
+});
+
+test('successful hearing location gets a ripple even when another locating sense exists',()=>{
+  const base={apply:true,degree:2,computed:'hidden',state:'hidden',hearing:true,visualLOS:false,senses:[{type:'scent',acuity:'imprecise',inRange:true}]};
+  assert.equal(hearingRippleEligible(base),true);
+  for(const change of [{apply:false},{degree:1},{state:'undetected'},{computed:'observed'},{hearing:false},{visualLOS:true},{override:'hidden'},{recheck:true}])
+    assert.equal(hearingRippleEligible({...base,...change}),false);
+});
+
+test('private ripple transport snapshots the duration and waits to clean up for slower clients',async()=>{
+  let packet,deleted=0,timer,delay;
+  const oldTimer=globalThis.setTimeout;
+  const users=[{id:'gm',isGM:true},{id:'owner'},{id:'other'}];users.activeGM=users[0];
+  globalThis.game={user:users[0],users,settings:{get:()=>5}};
+  globalThis.ChatMessage={create:async data=>{packet=data;return{delete:async()=>{deleted++;}};}};
+  globalThis.setTimeout=(fn,ms)=>{timer=fn;delay=ms;};
+  try {
+    await sendHearingRipple({parent:{id:'scene'},actor:{testUserPermission:user=>user.id==='owner'}},{object:{center:{x:50,y:60}}});
+    assert.deepEqual(packet.whisper,['gm','owner']);assert.equal(packet.flags['multi-point-token-vision'].hearingRipple.duration,5000);
+    assert.equal(deleted,0);assert.equal(delay,6000);await timer();assert.equal(deleted,1);
+  } finally {globalThis.setTimeout=oldTimer;delete globalThis.game;delete globalThis.ChatMessage;}
 });
 test('only a GM-authorized private delivery draws a local native ripple using the current setting', async () => {
   const hooks={},calls=[];

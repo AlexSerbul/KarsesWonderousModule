@@ -38,7 +38,7 @@ One key can operate multiple doors, and a door can accept several keys. Persiste
 
 ## Peeking and native systems
 
-Peeking rolls native Hide once and resolves it through the existing Stealth system, including its applied effect, blind chat report, cover/feats/senses and per-observer records. Assessment completes before the view starts. Failure does not prevent peeking. Existing GM detection overrides remain independent and can mask a new calculated Hidden result until cleared.
+When an active saved Avoid Notice session exists, peeking reuses its current observer records without another roll or reactivating invalidated Stealth. Otherwise, peeking rolls native Hide once and resolves it through the existing Stealth system, including its applied effect, blind chat report, cover/feats/senses and per-observer records. Assessment completes before the view starts. Failure does not prevent peeking. Existing GM detection overrides remain independent and can mask a new calculated Hidden result until cleared.
 
 Only the requesting client receives an additional native vision source at the doorway. The closed door and token stay stationary. A 60-degree cone follows the mouse, retaining native lighting, vision mode, elevation, surrounding wall geometry and fog behavior. Nonvisual detection modes do not receive extra reach from this source.
 

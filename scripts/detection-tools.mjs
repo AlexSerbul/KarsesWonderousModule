@@ -6,7 +6,7 @@ import {chatReportHTML, renderChatResult, nativeStealthDetails, bindObserverHove
 import {blindedPenaltyRelief} from "./stealth-senses.mjs";
 import {prepareScentObserver} from "./scent.mjs";
 import {ensureSearchEffect} from './exploration-compatibility.mjs';
-import {installHearingRipples, sendHearingRipple} from './hearing-ripple.mjs';
+import {installHearingRipples, sendHearingRipple, hearingRippleEligible} from './hearing-ripple.mjs';
 const get = key => game.settings.get(ID, key);
 const authority = () => game.user.isGM && game.users.activeGM?.id === game.user.id;
 let queue = Promise.resolve();
@@ -75,9 +75,8 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
             ({type: sense.acuity === "precise" ? "special-sense" : "sensory-limitation", sense: sense.type, acuity: sense.acuity, range: sense.range, distance: sense.distance}))
         ]});
       pair ??= target.getFlag?.(ID, "stealth")?.observers?.[seeker.id];
-      if (!recheck && apply && result.degree >= 2 && computed === 'hidden' && stateOf(target, seeker) === 'hidden'
-        && reach.hearing && !reach.visualLOS && !overrideState(pair)
-        && !(reach.senses ?? []).some(sense => sense.inRange === true && sense.applicable !== false && !sense.uncertain && ['precise','imprecise'].includes(sense.acuity)))
+      if (hearingRippleEligible({recheck,apply,degree:result.degree,computed,state:stateOf(target,seeker),
+        hearing:reach.hearing,visualLOS:reach.visualLOS,override:overrideState(pair)}))
         await sendHearingRipple(seeker, target);
       rows.push({...result, gmOverride: !!overrideState(pair), status: pair?.review === false ? "resolved" : result.status, state: stateOf(target, seeker), calculatedState: pair ? calculatedState(pair) : computed, pairRevision: pair?.revision ?? 0, applied: apply, review: (pair ? pair.review : result.status === "review") || !apply && !preserveManual, observer: target.id, uuid: target.uuid, name: target.name,
         previous, dc, dcLabel: "Stealth DC", total, senses: reach.senses, reasons: [...(result.reasons ?? []), ...reach.reasons]});
@@ -147,23 +146,31 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     movementTask = (async () => {
       let revision;
       do {
-        await enqueue(async () => {
-        // Yield beyond the document update so native movement animation/drag completion can initialize.
-        await new Promise(resolve => setTimeout(resolve, 0));
+        // A failed queued task is caught by enqueue. Advance the revision before
+        // entering it so an undo-invalidated object cannot cause an error loop.
+        revision = movementRevision;
+        // Coalesce rapid commits/undo bursts before waiting for native animation.
+        // Do not hold the detection queue while movement is still in progress.
+        await new Promise(resolve => setTimeout(resolve, 25));
         if (!currentScene()) return;
+        let relevantMovement=false;
         while (moved.size) for (const document of [...moved]) {
+          if (document.parent?.tokens?.get?.(document.id)!==document || document.object?.destroyed) {moved.delete(document);continue;}
+          relevantMovement=true;
           const object = document.object;
           let animation;
           do {animation = object?.movementAnimationPromise; try {await animation;} catch { /* A replaced animation is checked below. */ }}
-          while (object?.movementAnimationPromise && animation !== object.movementAnimationPromise);
+          while (!object?.destroyed && object?.movementAnimationPromise && animation !== object.movementAnimationPromise);
           if (!currentScene()) return;
-          while (object?.isDragged && !object.destroyed && currentScene() && get("stealthUpdateOnMovement")) await new Promise(resolve => setTimeout(resolve, 16));
+          while (object?.isDragged && !object.destroyed && document.object===object && currentScene() && get("stealthUpdateOnMovement")) await new Promise(resolve => setTimeout(resolve, 16));
           moved.delete(document);
         }
         if (!currentScene()) return;
         revision = movementRevision;
-        if (authority() && canvas.ready && get("stealthEnabled") && get("stealthUpdateOnMovement"))
-          await updateScene({notify: false});
+        if(!relevantMovement)continue;
+        await enqueue(async () => {
+          if (currentScene() && authority() && get("stealthEnabled") && get("stealthUpdateOnMovement"))
+            await updateScene({notify: false});
         });
       } while (currentScene() && revision !== movementRevision && get("stealthUpdateOnMovement"));
     })().catch(error => console.error(ID + " | Movement stealth update", error)).finally(() => {if (epoch === movementEpoch) {movementTask = null; moved.clear();}});
