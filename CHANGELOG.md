@@ -1,3 +1,12 @@
+# 1.7.0 — 2026-12-04
+
+- Add GM-importable Dragon Patron Form, three ranked native BattleForm effects and linked breath action. Restrict the picker/table to nine occult forms; add benchmarked homebrew rank-10 values and 100/120/140-foot flight scaling. Preserve native Dragon Form and existing imported-item edits.
+- Enable self:effect:dragon-form on all ranked effects, preserving compatibility with existing TokenImage feats without editing actors or copying personal token artwork.
+- Add feat-gated PF2e HUD Disturbing Knowledge and Scare to Death actions, with native prompted public checks, hidden DCs, range/ownership/proficiency validation, conditions, temporary immunity and incapacitation context. Support legendary common-roll targeting and GM correction for target-specific modifiers.
+- Prompt native Fortitude saves after Scare critical successes; preserve cancelled pending saves for resumption, use the original Intimidation DC and apply death only on critical failure. Native timed effects expire through normal PF2e settings; frightened values do not stack upward.
+- Extract existing authenticated door request transport for reuse by feat actions, preserving door packet formats and permission validation.
+- Validation: 509 Node tests and syntax checks pass. Live Foundry multiplayer/HUD acceptance and homebrew balance playtesting are not claimed.
+
 # 1.6.0 — 2026-12-04
 
 - Replace same-elevation scent and active Seek/Search hearing restrictions with bounded 3D reach. Respect Wall Height, native wall level intervals, creature height, vertical range and existing door policies.

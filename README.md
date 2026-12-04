@@ -1,10 +1,18 @@
-# Karses Wonderful Module 1.6.0
+# Karses Wonderful Module 1.7.0
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.6.0](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.6.0)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.6.0/multi-point-token-vision-1.6.0.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.7.0](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.7.0)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.7.0/multi-point-token-vision-1.7.0.zip) · [Changelog](CHANGELOG.md)
 
-## Version 1.6.0 — 3D scent, Seek and Search
+## Version 1.7.0 — Dragon Patron Form and fear feats
+
+Import **Dragon Patron Form** from **Configure Settings → Karses Wonderful Module → Custom spell content**. This separate homebrew spell has nine occult dragon choices and ranked form effects at 6, 8 and 10, with **100/120/140-foot flight**. Its effects expose the native Dragon Form marker, so existing token-changing feats using that marker continue to apply. The original spell remains unchanged. [Spell statistics and import details](content/DRAGON-PATRON-FORM.md).
+
+**Disturbing Knowledge** and **Scare to Death** appear in PF2e HUD under Occultism and Intimidation when the PC owns their feats. Native prompted checks apply conditions, temporary immunity and Scare to Death's Fortitude follow-up. [Usage and limits](FEAT-ACTIONS.md).
+
+509 automated tests pass. Live Foundry multiplayer/HUD rendering and homebrew balance playtesting remain pending. Reload all clients after updating.
+
+## Previous version 1.6.0 — 3D scent, Seek and Search
 
 Scent and active Seek/Search hearing now work across elevations and native levels. Scent respects sight-blocking roofs, tiles and surfaces; hearing respects sound restrictions and existing door rules. Seek/Search areas include vertical distance, and explicit visual detection uses 3D body geometry independently of canvas rendering mode. The existing 2D canvas vision default remains available. Inactive encounter history no longer prevents Real Time from starting.
 

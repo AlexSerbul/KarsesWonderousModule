@@ -1,4 +1,6 @@
 import {installRealTime} from "./real-time.mjs";
+import {installCustomContent} from './custom-content.mjs';
+import {installFearActions} from './fear-hud.mjs';
 import {installDoors} from "./doors/index.mjs";
 import {installSearchHUD} from "./search-hud.mjs";
 import {wrapDoorRoll} from "./doors/platform.mjs";
@@ -405,6 +407,8 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   installReviewTools();
   installDoors();
   installSearchHUD();
+  installCustomContent();
+  installFearActions();
   installExplorationCompatibility();
   installTakeCover();
   installMirrorImage();
