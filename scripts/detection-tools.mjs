@@ -24,7 +24,7 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     const roll = message.rolls?.[0];
     if (!seeker?.actor || !Number.isFinite(roll?.total) || seeker.parent.id !== canvas.scene?.id) return;
     let area = context.kwmSeekArea;
-    if (action === "search" && (recheck || !area)) area = {scene: seeker.parent.id, ...seeker.object.center, radius: Number(get("searchRadius")) || 30};
+    if (action === "search" && (recheck || !area)) area = {scene: seeker.parent.id, ...seeker.object.center,elevation:seeker.elevation??0, radius: Number(get("searchRadius")) || 30};
     if (action === "seek" && get("seekMode") !== "relaxed" && !area) {ui.notifications.warn("Strict Seek requires its placed area before rolling."); return;}
     const previousReport = message.getFlag(ID, "seekAssessments")?.[keyOf(seeker)] ?? message.getFlag(ID, "seekReport");
     const rows = [];

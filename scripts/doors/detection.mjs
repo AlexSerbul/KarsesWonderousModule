@@ -39,8 +39,8 @@ export async function discoverSecretDoors({seeker, roll, area}) {
     if(config.trapDC!=null && !config.trapDisabled) checks.push({kind:'trap',dc:config.trapDC});
     if(!checks.length) continue;
     const visible=doorFaces(wall,seeker).some(center=>{
-      const sample={parent:wall.parent,level:seeker.level,object:{center,w:2,h:2}};
-      return inSeekArea(sample,area)===true && visualSeekReach(seeker,sample);
+      const sample={parent:wall.parent,level:seeker.level,elevation:seeker.elevation??0,object:{center,w:2,h:2}};
+      return inSeekArea(sample,area)===true && visualSeekReach(seeker,sample,{body3D:true});
     });
     if(!visible)continue;
     const updates={};

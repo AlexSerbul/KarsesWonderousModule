@@ -239,10 +239,10 @@ test('batched wall candidates preserve finite-height visibility through an anima
   assert.equal(engine.native.size, 0, 'deleted targets do not leave stale native entries');
 });
 
-test('native scene levels remain separated and reversed wall bounds fail closed', () => {
+test('3D action sight spans open native levels; rendering/cover remain separate and reversed wall bounds fail closed', () => {
   const {engine} = system(), observer = token('a'), target = token('b', 250, 50);
   observer.document.level = 'ground'; target.document.level = 'upper';
-  assert.equal(engine.visible(observer, target), false);
+  assert.equal(engine.visible(observer, target), true);
   assert.equal(engine.cover(observer, target).status, 'unavailable');
   engine.prepareNative(observer, [target]);
   assert.equal(engine.native.size, 0);

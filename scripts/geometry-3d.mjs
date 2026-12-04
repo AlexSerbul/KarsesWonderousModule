@@ -99,6 +99,7 @@ export function sampleVisibility(origins, targets, blocked, {rules = DEFAULT_COV
 }
 /** Segment/vertical-wall intersection, including sealed endpoint contacts and collinear overlaps. */
 export function wallIntersection3D(a, b, wall) {
+  if(wall.ranges){const {ranges,...base}=wall;const hits=ranges.map(range=>wallIntersection3D(a,b,{...base,...range})).filter(t=>t!==null);return hits.length?Math.min(...hits):null;}
   const [x1, y1, x2, y2] = wall.c, dx = b.x - a.x, dy = b.y - a.y, wx = x2 - x1, wy = y2 - y1;
   const cross = (x, y, u, v) => x * v - y * u, denominator = cross(dx, dy, wx, wy), eps = 1e-9;
   let start, end;

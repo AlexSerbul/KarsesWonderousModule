@@ -394,11 +394,9 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   installInvisibleAppearance();
   installScent({
     visualLOS: (observer, target) => {
-      if (threeDEnabled()) return geometry3D.visible(observer.object, target.object);
-      const result = calculateCover(observer.object, target.object);
-      return result.status === "calculated" && result.visible > 0;
+      return geometry3D.visible(observer.object, target.object);
     },
-    nativeSight: (observer, target) => seekReach(observer, target).nativeVisualState
+    nativeSight: (observer, target) => seekReach(observer, target,{body3D:true}).nativeVisualState
   });
   installDebugger();
   installGeometry3D();

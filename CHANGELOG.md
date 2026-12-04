@@ -1,3 +1,12 @@
+# 1.6.0 — 2026-12-04
+
+- Replace same-elevation scent and active Seek/Search hearing restrictions with bounded 3D reach. Respect Wall Height, native wall level intervals, creature height, vertical range and existing door policies.
+- Make sight-blocking floor/roof tiles and native sight surfaces block scent; hearing uses sound restrictions. Reuse shared alpha-tested/rotated surface geometry for explicit visual detection and 3D cover. Preserve native canvas rendering and fog.
+- Use direct clear-path checks and cached 3D connections/components. Reuse completed observer regions across blocked targets, invalidate on tile/surface/level changes, retain unknown outcomes at safety bounds and expose 3D sense profiling.
+- Give Seek/Search areas an elevation and vertical body-distance test. Explicit visual Seek/Search uses five eye-height origins and existing body geometry regardless of canvas vision mode; ordinary 2D rendering remains unchanged.
+- Fix Real Time being blocked by inactive encounter history. Require an active started encounter, and distinguish pause from encounter warnings.
+- Validation: 493 Node tests pass. Synthetic 20-target benchmark: open about 1 ms; sealed partition about 130 ms cold, under 1 ms warm, no new warm collision queries. These are fixture timings, not live Foundry/GPU certification.
+
 # 1.5.7 — 2026-12-04
 
 - Let successful hearing Seek produce a Hidden-location ripple when another locating sense is also available. Snapshot its configured duration, retain private delivery briefly for slower clients and deduplicate create events.

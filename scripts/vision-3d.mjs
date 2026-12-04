@@ -2,6 +2,7 @@ import {MODULE_ID as ID, getCoverRules} from './settings.mjs';
 import {dimensions3D, sampleCreature3D, pointKey3D, wallIntersection3D, sampleVisibility,intervalCategory} from './geometry-3d.mjs';
 import {coverMargin,marginPoint} from './cover.mjs';
 import {beginProfile, finishProfile, profileRay, cacheSample} from './detection-debug.mjs';
+import {surfaceCollision} from './surface-collision.mjs';
 const doc = t => t?.document ?? t;
 export const threeDEnabled = () => globalThis.game?.settings?.get(ID, 'geometryMode') === '3d';
 const key = t => doc(t)?.uuid ?? doc(t)?.id;
@@ -9,6 +10,8 @@ const finite = (v, fallback) => v === null || v === undefined || v === '' ? fall
 export function wallVolume(wall) {
   const d = doc(wall), flags = d.flags?.['wall-height'] ?? d.flags?.wallHeight ?? {};
   const volume = {c: d.c, bottom: finite(flags.bottom ?? flags.wallHeightBottom, -Infinity), top: finite(flags.top ?? flags.wallHeightTop, Infinity), document: d, object: d.object ?? wall};
+  const levels=[...(d.levels??[])].map(id=>d.parent?.levels?.get?.(id)?.elevation).filter(Boolean);
+  if(levels.length)volume.ranges=levels.map(level=>({bottom:Math.max(volume.bottom,level.bottom??-Infinity),top:Math.min(volume.top,level.top??Infinity)})).filter(range=>range.bottom<=range.top);
   if (!Array.isArray(d.c) || d.c.length !== 4 || !d.c.every(Number.isFinite) || volume.bottom > volume.top) throw Error('Invalid wall volume');
   return volume;
 }
@@ -52,7 +55,7 @@ export class Geometry3DSystem {
   }
   applies(wall, a, observer, type = 'sight') {
     const d = wall.document, level = doc(observer)?.level?.id ?? doc(observer)?.level;
-    if (d.levels?.size && level && !d.levels.has(level)) return false;
+    if (d.levels?.size && level && !d.levels.has(level) && !wall.ranges) return false;
     if (d.isOpen || d.door && d.ds === (globalThis.CONST?.WALL_DOOR_STATES?.OPEN ?? 1)) return false;
     if ((d[type] ?? 20) === 0) return false;
     // An isolated native inclusion probe preserves one-way/proximity/window rules. Wall Height's
@@ -62,7 +65,8 @@ export class Geometry3DSystem {
       const inclusionKey = [d.uuid ?? d.id ?? d.c.join(','), level, type, externalRadius(observer), pointKey3D(a)].join('|');
       if (this.inclusions.has(inclusionKey)) {cacheSample('3d-native-inclusion', true); return this.inclusions.get(inclusionKey);}
       cacheSample('3d-native-inclusion', false);
-      const probe = new Backend(); probe.initialize(a, {type, source: null, level: observer?.vision?.level ?? doc(observer)?.object?.vision?.level ?? c.level,
+      const probeLevel=d.levels?.size && level && !d.levels.has(level) ? [...d.levels][0] : observer?.vision?.level ?? doc(observer)?.object?.vision?.level ?? c.level;
+      const probe = new Backend(); probe.initialize(a, {type, source: null, level:probeLevel,
         useThreshold: true, boundaryShapes: [], externalRadius: externalRadius(observer)});
       // v13 stores this table on config; v14 stores it on the polygon instance.
       // Passing undefined here makes the native evaluator throw at edgeTypes.wall.
@@ -81,8 +85,8 @@ export class Geometry3DSystem {
     const d = doc(observer), cacheKey = [d.parent?.id, d.level?.id ?? d.level, this.wallEpoch, type, externalRadius(observer), pointKey3D(a), pointKey3D(b)].join('|');
     if (this.rays.has(cacheKey)) {this.stats.hits++; cacheSample('3d-rays', true); return profileRay(profile, a, b, this.rays.get(cacheKey), '3d');}
     cacheSample('3d-rays', false); this.stats.rays++;
-    const c = this.canvasOf(), nativeLevel = sourceOf(observer)?.level ?? d.level ?? c.level;
-    let blocked = typeof c.scene?.testSurfaceCollision === 'function' && !!c.scene.testSurfaceCollision(a, b, {type, mode: 'any', level: nativeLevel});
+    const c = this.canvasOf();
+    let blocked = surfaceCollision(c,a,b,type);
     const limited = new Set();
     for (const wall of blocked ? [] : candidates ?? this.query(a, [b])) {
       const t = wallIntersection3D(a, b, wall); if (t === null || !this.applies(wall, a, observer, type)) continue;
@@ -118,8 +122,8 @@ export class Geometry3DSystem {
   classifier(observer) {
     return (origin, points) => {
       const walls = this.query(origin, points);
-      const c = this.canvasOf(), level = sourceOf(observer)?.level ?? doc(observer)?.level ?? c.level;
-      const surfaces = typeof c.scene?.testSurfaceCollision === 'function' && (typeof c.scene?.getSurfaces !== 'function' || c.scene.getSurfaces({type: 'sight', level}).length > 0);
+      const c = this.canvasOf();
+      const surfaces = (c.tiles?.placeables?.length ?? c.scene?.tiles?.size ?? 0)>0 || typeof c.scene?.testSurfaceCollision === 'function' && (typeof c.scene?.getSurfaces !== 'function' || c.scene.getSurfaces({type: 'sight'}).length > 0);
       if (!walls.length && !surfaces) return true;
       const xs = points.map(p => p.x), ys = points.map(p => p.y), zs = points.map(p => p.elevation);
       const corners = []; for (const x of [Math.min(...xs), Math.max(...xs)]) for (const y of [Math.min(...ys), Math.max(...ys)]) for (const elevation of [Math.min(...zs), Math.max(...zs)]) corners.push({x, y, elevation});
@@ -167,7 +171,6 @@ export class Geometry3DSystem {
     return {...result, geometryMode: '3d', calculationMode: '3d-margin',marginPixels:margin,baselineVisibilityMin:baseline.visibilityMin, metrics};
   }
   visible(observer, target) {
-    if (!sameLevel(observer, target)) return false;
     const a = this.prepareGeometry(observer), t = this.prepareGeometry(target), profile = beginProfile('3d-vision');
     const result = sampleVisibility(this.safeOrigins(a, observer), t.points, (a, b) => !inVisionAngle(a, b, observer) || this.blocked(a, b, observer, profile), {any: true, zScale: this.scale()});
     if (profile) profile.points = [...a.origins, ...t.points]; finishProfile(profile, result);
@@ -218,8 +221,8 @@ export function installGeometry3D() {
   const invalidate = () => geometry3D.clear();
   Hooks.on('canvasTearDown', invalidate);
   Hooks.on('canvasReady', invalidate);
-  for (const name of ['createWall', 'updateWall', 'deleteWall', 'updateScene', 'updateAmbientLight', 'createAmbientLight', 'deleteAmbientLight', 'createRegion', 'updateRegion', 'deleteRegion', 'updateLevel'])
-    Hooks.on(name, () => {if (threeDEnabled()) geometry3D.invalidate({walls: true});});
+  for (const name of ['createWall', 'updateWall', 'deleteWall', 'createTile','updateTile','deleteTile','updateScene', 'updateAmbientLight', 'createAmbientLight', 'deleteAmbientLight', 'createRegion', 'updateRegion', 'deleteRegion','createRegionBehavior','updateRegionBehavior','deleteRegionBehavior', 'updateLevel'])
+    Hooks.on(name, () => geometry3D.invalidate({walls: true}));
   Hooks.on('deleteToken', token => {geometry3D.geometry.delete(key(token));});
   const dimensionsChanged = change => !!change.flags?.[ID]?.dimensions3D
     || Object.keys(change).some(name => name.startsWith(`flags.${ID}.dimensions3D`));

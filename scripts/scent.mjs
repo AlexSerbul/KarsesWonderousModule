@@ -1,16 +1,19 @@
-import {cacheSample} from "./detection-debug.mjs";
+import {cacheSample,beginProfile,finishProfile} from "./detection-debug.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
-import {ScentGraph, buildScentArea, scentAtPoints, traverseScent, roundScentDistance} from "./scent-path.mjs";
+import {traverseScent, roundScentDistance} from "./scent-path.mjs";
+import {ScentGraph3D,scentReach3D} from './scent-3d.mjs';
+import {surfaceCollision} from './surface-collision.mjs';
+import {dimensions3D} from './geometry-3d.mjs';
 const doc = token => token?.document ?? token;
 const get = key => globalThis.game?.settings?.get(ID, key);
 const levelOf = token => token?.level?.id ?? token?.level ?? null;
-const position = token => [token.x, token.y, token.width, token.height, token.elevation ?? 0, levelOf(token)].join(":");
+const position = token => [token.x, token.y, token.width, token.height, token.elevation ?? 0, levelOf(token),JSON.stringify(token.getFlag?.(ID,'dimensions3D'))].join(":");
 const silent = actor => (actor?.itemTypes?.effect ?? []).some(item => !item.isExpired && !item.system?.expired && /^(spell-effect-|effect-)?silence$/.test(item.slug ?? item.system?.slug ?? ''));
 /** Soundproof overrides hearing only; keep scent and native wall data untouched. */
 export function hearingWall(wall) {
   const d = doc(wall);
   if (!d.door || d.ds === 1 || !d.flags?.[ID]?.doorPublic?.soundproof) return wall;
-  return {document:{id:d.id,c:d.c,door:d.door,ds:d.ds,move:d.move,levels:d.levels,
+  return {document:{id:d.id,parent:d.parent,c:d.c,door:d.door,ds:d.ds,move:d.move,levels:d.levels,
     flags:{...d.flags,[ID]:{...d.flags[ID],scentBlock:'block'}}}};
 }
 function scentOf(actor) {
@@ -31,8 +34,12 @@ export function scentRules(actor) {
   const effects = (actor?.itemTypes?.effect ?? []).filter(item => !item.isExpired && !item.system?.expired)
     .map(item => [item.slug ?? item.system?.slug, !!item.getFlag?.(ID, "disappearanceSpell")]);
   return JSON.stringify([Array.from(actor?.perception?.senses?.values?.() ?? actor?.system?.perception?.senses ?? []).map(s => [s.type, s.acuity, s.range]),
-    actor?.emitsSound, actor?.perception?.hasHearing, silent(actor), actor?.hasCondition?.("deafened"), actor?.hasCondition?.("blinded"), actor?.hasCondition?.("invisible"), actor?.hasCondition?.("concealed"), actor?.perception?.hasVision,
+    actor?.emitsSound,actor?.system?.traits?.size?.value,actor?.getFlag?.(ID,'dimensions3D'), actor?.perception?.hasHearing, silent(actor), actor?.hasCondition?.("deafened"), actor?.hasCondition?.("blinded"), actor?.hasCondition?.("invisible"), actor?.hasCondition?.("concealed"), actor?.perception?.hasVision,
     actor?.traits?.has?.("incorporeal") ?? actor?.system?.traits?.value?.includes("incorporeal"), effects.filter(([s, d]) => d || /negate-aroma|disappearance|see-the-unseen/.test(s ?? ""))]);
+}
+export function elevatedScentPoints(token,canvas=globalThis.canvas) {
+  const d=dimensions3D(token,canvas.dimensions.distancePixels??canvas.grid.size/canvas.grid.distance,canvas.grid.size);
+  return scentPoints(token).map(point=>({...point,elevation:d.bottom+d.height/2}));
 }
 function disappearance(actor) {
   return (actor?.itemTypes?.effect ?? []).some(item => !item.isExpired && !item.system?.expired &&
@@ -69,28 +76,20 @@ export class ScentSystem {
   }
   forget(token) {this.observers.delete(doc(token)?.id); for (const record of this.observers.values()) record.targets.delete(doc(token)?.id);}
   settingsKey() {return [this.settings("scentDoorMode") ?? "block", Number(this.settings("scentDoorPenalty") ?? 10), !!this.settings("scentIgnoreAdjacentDoors")].join(":");}
-  signature(observer, sense) {return [position(observer), sense?.range, sense?.acuity, this.settingsKey(), this.epoch].join("|");}
+  signature(observer, sense) {return [position(observer),JSON.stringify([observer.actor?.system?.traits?.size?.value,observer.actor?.getFlag?.(ID,'dimensions3D')]), sense?.range, sense?.acuity, this.settingsKey(), this.epoch].join("|");}
   graph(observer) {
     const canvas = this.canvasOf(), grid = canvas?.grid, rect = canvas?.dimensions?.sceneRect;
     if (!canvas?.ready || !(grid?.isSquare || grid?.isGridless) || !rect || !canvas.walls?.quadtree?.getObjects) throw Error("Scent requires a square/gridless scene and native wall index");
     const size = grid.isSquare ? grid.size : canvas.dimensions.distancePixels * 5, feet = grid.isSquare ? grid.distance : 5;
     if (!(size > 0 && feet > 0)) throw Error("Scent grid scale unavailable");
-    if (this.ignoreMask && this.soundproofEpoch !== this.epoch) {
-      this.hasSoundproof = Array.from(canvas.scene.walls ?? []).some(w => w.door && w.ds !== 1 && w.flags?.[ID]?.doorPublic?.soundproof);
-      this.soundproofEpoch = this.epoch;
-    }
-    const id = [this.ignoreMask && this.hasSoundproof ? 'soundproof-hearing' : 'physical', canvas.scene.id, size, feet, observer.elevation ?? 0, levelOf(observer), this.epoch].join(":");
-    if (!this.graphs.has(id)) this.graphs.set(id, new ScentGraph({size, feet, bounds: rect,
+    const z=elevatedScentPoints(observer,canvas)[0]?.elevation;
+    const id = [this.ignoreMask ? '3d-hearing' : '3d-scent', canvas.scene.id, size, feet,z,this.epoch].join(":");
+    if (!this.graphs.has(id)) this.graphs.set(id, new ScentGraph3D({size, feet,z,bounds: rect,
+      surface:(a,b)=>surfaceCollision(canvas,a,b,this.ignoreMask?'sound':'sight'),
       ...(grid.isSquare ? {cellOf: point => grid.getOffset(point), centerOf: (i, j) => grid.getCenterPoint({i, j})} : {}),
       queryWalls: r => {
         const walls = canvas.walls.quadtree.getObjects(new PIXI.Rectangle(r.x, r.y, r.width, r.height));
         return this.ignoreMask ? Array.from(walls, hearingWall) : walls;
-      },
-      wallApplies: wall => {
-        const d = doc(wall), level = levelOf(observer);
-        if (d.levels && level && !d.levels.has(level)) return false;
-        const flags = d.flags?.["wall-height"] ?? {}, z = observer.elevation ?? 0;
-        return z >= (flags.bottom ?? -Infinity) && z < (flags.top ?? Infinity);
       }}));
     return this.graphs.get(id);
   }
@@ -102,7 +101,7 @@ export class ScentSystem {
       const graph = this.graph(observer), unlimited = sense.range === Infinity || sense.range === null;
       const range = unlimited ? Math.ceil(graph.bounds.width / graph.size) * Math.ceil(graph.bounds.height / graph.size) * graph.feet * 2 : sense.range;
       if (!(Number.isFinite(range) && range >= 0) || !["precise", "imprecise", "vague"].includes(sense.acuity)) throw Error("Scent range/acuity unavailable");
-      const points = scentPoints(observer); if (!points.length) throw Error("Scent observer position unavailable");
+      const points = elevatedScentPoints(observer,canvas); if (!points.length) throw Error("Scent observer position unavailable");
       const adjacent = new Map(), object = observer.object;
       const mode = this.settings("scentDoorMode"), penalty = Number(this.settings("scentDoorPenalty") ?? 10);
       const policy = {mode: ["block", "penalty", "half"].includes(mode) ? mode : "block", penalty: Number.isFinite(penalty) ? Math.max(0, penalty) : 10,
@@ -121,7 +120,7 @@ export class ScentSystem {
       // Only physically checked token-corner seeds; never seed across a solid wall/door.
       const origins = points.map(p => ({...p, freeSeed: true,
         cost: p === points[0] ? 0 : traverseScent(graph.segment(points[0], p), 0, 0, range, policy)})).filter(p => Number.isFinite(p.cost));
-      const area = buildScentArea(graph, origins, range, policy);
+      const area = {graph,origins,range,policy};
       const radius = (range + 5) / graph.feet * graph.size + graph.size * 2;
       const xs = points.map(p => p.x), ys = points.map(p => p.y);
       const influence = {x: Math.min(...xs) - radius, y: Math.min(...ys) - radius,
@@ -138,9 +137,13 @@ export class ScentSystem {
     if (!target?.actor || target.id === record.observer.id) return;
     const sig = targetSignature(target), old = record.targets.get(target.id);
     if (old?.signature === sig) return;
-    const sameLayer = levelOf(target) === levelOf(record.observer) && (target.elevation ?? 0) === (record.observer.elevation ?? 0);
     this.actorRules.set(target.actor.uuid ?? target.actor.id, scentRules(target.actor));
-    const result = sameLayer && (!this.ignoreMask || target.actor.emitsSound !== false && !silent(target.actor)) && (this.ignoreMask || !scentMask(target.actor)) ? scentAtPoints(record.area, scentPoints(target)) : {reachable: false, cost: null};
+    const points=elevatedScentPoints(target,this.canvasOf()),profile=beginProfile(this.ignoreMask?'3d-hearing':'3d-scent',{observer:record.observer.id,target:target.id});
+    const range=record.sense.range===Infinity || record.sense.range===null
+      ? record.area.range+Math.abs(points[0].elevation-record.area.origins[0].elevation) : record.area.range;
+    const result = (!this.ignoreMask || target.actor.emitsSound !== false && !silent(target.actor)) && (this.ignoreMask || !scentMask(target.actor))
+      ? scentReach3D(record.area.graph,record.area.origins,points,range,record.area.policy,{profile,cache:record.area.reachCache??= {}}) : {reachable: false, cost: null};
+    if(profile)profile.points=[...record.area.origins,...points];finishProfile(profile,result);
     let visualLOS = false, nativeSight = false;
     if (result.reachable) {
       try {visualLOS = this.visualLOS(record.observer, target);} catch { /* Missing native visual context cannot grant Observed. */ }
@@ -196,7 +199,7 @@ export function scentTokenVisibility(subject, observers, stateOf) {
 export function installScent(options) {
   system = new ScentSystem(options);
   hearingSystem = new ScentSystem({...options, ignoreMask: true, senseOf: actor => actor?.hasCondition?.("deafened") || actor?.statuses?.has?.("deafened") || actor?.perception?.hasHearing === false || silent(actor) ? null : {type: "hearing", acuity: "imprecise", range: 30}});
-  hearingSystem.graphs = system.graphs; // One cache pool, keyed by propagation type because soundproof doors affect hearing only.
+  hearingSystem.graphs = system.graphs; // One pool; channel keys preserve distinct sight/sound surface and soundproof-door rules.
   let queue = Promise.resolve();
   const schedule = task => {queue = queue.then(task).catch(error => console.error(ID + " | Scent update", error));};
   const refresh = () => {if (canvas.ready) canvas.perception.update({refreshVision: true});};
@@ -250,6 +253,8 @@ export function installScent(options) {
     const xs = c.filter((_v, i) => i % 2 === 0), ys = c.filter((_v, i) => i % 2 === 1);
     rebuild({x: Math.min(...xs) - 1, y: Math.min(...ys) - 1, width: Math.max(...xs) - Math.min(...xs) + 2, height: Math.max(...ys) - Math.min(...ys) + 2});
   });
+  for(const hook of ['createTile','updateTile','deleteTile','createRegion','updateRegion','deleteRegion','createRegionBehavior','updateRegionBehavior','deleteRegionBehavior','createLevel','updateLevel','deleteLevel'])
+    Hooks.on(hook,value=>{const scene=value.parent?.documentName==='Region'?value.parent.parent:value.parent;if(scene?.id===canvas.scene?.id)rebuild();});
   for (const hook of ["updateActor", "createItem", "updateItem", "deleteItem"]) Hooks.on(hook, value => {
     const actor = value.actor ?? value.parent?.actor ?? (value.documentName === "Actor" ? value : null);
     if (!actor) return;

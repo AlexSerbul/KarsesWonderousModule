@@ -1,8 +1,14 @@
-# Karses Wonderful Module 1.5.7
+# Karses Wonderful Module 1.6.0
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.5.7](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.5.7)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.5.7/multi-point-token-vision-1.5.7.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.6.0](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.6.0)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.6.0/multi-point-token-vision-1.6.0.zip) · [Changelog](CHANGELOG.md)
+
+## Version 1.6.0 — 3D scent, Seek and Search
+
+Scent and active Seek/Search hearing now work across elevations and native levels. Scent respects sight-blocking roofs, tiles and surfaces; hearing respects sound restrictions and existing door rules. Seek/Search areas include vertical distance, and explicit visual detection uses 3D body geometry independently of canvas rendering mode. The existing 2D canvas vision default remains available. Inactive encounter history no longer prevents Real Time from starting.
+
+493 Node tests pass. Live Foundry multiplayer/rendering verification remains pending.
 
 ## Version 1.5.2 — hazard methods, activity effects and chat results
 

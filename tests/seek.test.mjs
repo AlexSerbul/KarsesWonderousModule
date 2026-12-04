@@ -52,6 +52,17 @@ test("native visual reach ignores the target's hidden state only for the locatio
   assert.equal(seekReach(seeker, target).ceiling, "concealed");
   target.actor.statuses.clear(); assert.equal(seekReach(seeker, target).ceiling, "observed");
 });
+
+test('elevated Seek and Search areas test vertical body distance across open scene levels',()=>{
+  const {target}=setup();target.elevation=40;target.level='upper';
+  Object.assign(canvas,{dimensions:{distancePixels:20},grid:{size:100,distance:5}});
+  target.object.center={x:0,y:0};
+  const area={scene:'scene',x:0,y:0,elevation:0,radius:30,level:'ground'};
+  assert.equal(inSeekArea(target,area),false);
+  target.elevation=25;assert.equal(inSeekArea(target,area),true);
+  area.elevation=50;target.elevation=10;assert.equal(inSeekArea(target,area),false);
+  target.elevation=45;assert.equal(inSeekArea(target,area),true);
+});
 test("precise scent observes ordinary invisibility; Disappearance blocks it but allows indirect Seek to Hidden", () => {
   const {seeker, target} = setup(); seeker.actor.statuses.add("blinded"); target.actor.statuses.add("invisible");
   seeker.actor.system.perception.senses = [{type: "scent", acuity: "precise", range: 30}];

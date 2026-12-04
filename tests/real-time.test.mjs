@@ -69,6 +69,11 @@ test("player control requests approval; active GM starts and pause/combat stop t
   game.paused = false; await tool.onChange?.({}, true); await tool.onClick?.(true);
   assert.equal(sent.at(-1).running, true);
   hooks.get("combatStart")[0](); assert.equal(sent.at(-1).running, false);
+  game.combats=[{active:false,started:true,round:8}];
+  await tool.onChange({},true);assert.equal(sent.at(-1).running,true,'inactive encounter history must not block Real Time');
+  hooks.get('updateCombat')[0](game.combats[0]);assert.equal(sent.at(-1).running,true,'editing an inactive encounter must not stop Real Time');
+  await tool.onChange({},true);assert.equal(sent.at(-1).running,false);
+  game.combats[0].active=true;await tool.onChange({},true);assert.equal(sent.at(-1).running,false,'a genuinely active started encounter still blocks Real Time');
   const legacy = {tokens: {tools: []}};
   hooks.get("getSceneControlButtons")[0](legacy); hooks.get("getSceneControlButtons")[0](legacy);
   assert.equal(legacy.tokens.tools.length, 1, 'repeated control preparation does not add duplicate buttons');

@@ -6,6 +6,7 @@ import {prepareSeekRoll, seekReach, resolveSeek} from "../scripts/seek.mjs";
 import {detectionState} from "../scripts/stealth.mjs";
 import {scentVisibility} from "../scripts/main.mjs";
 import {resolveStealth} from "../scripts/stealth-rules.mjs";
+import {geometry3D} from '../scripts/vision-3d.mjs';
 const ID = "multi-point-token-vision";
 
 for (const acuity of ["precise", "imprecise"]) for (const protection of ["disappearance", "foil-senses", "precautions", "negate-aroma"]) {
@@ -53,6 +54,7 @@ test("See the Unseen upgrades stale invisible sensory records only with visual r
   assert.equal(detectionState(f.target, f.observer), "undetected", "valid Sneak remains intact");
 });
 function fixture({acuity = "imprecise", range = 30, visualLOS = false, nativeSight = null, movement = false, walls = []} = {}) {
+  geometry3D.clear();
   const hooks = new Map(), settings = {scentOnMovement: movement, scentDoorMode: "block", scentDoorPenalty: 10,
     scentIgnoreAdjacentDoors: false, stealthEnabled: true, stealthSenseReview: true, stealthSenseEnvironment: "review"};
   const scene = {id: "scene", grid: {size: 100}, tokens: [], walls};
@@ -215,11 +217,39 @@ test("movement animation is awaited; dragging/preview calls cannot build an area
   f.system.invalidate(); f.observer.object.isPreview = true;
   await prepareScentObserver(f.observer, [f.target]); assert.equal(f.system.stats.builds, 1);
 });
-test("scent cannot cross elevation planes or scene levels and never mutates fog/vision-source collections", async () => {
+test("3D scent crosses open elevations and scene levels without mutating fog/vision-source collections", async () => {
   const f = fixture(); const fog = {explored: "unchanged"}, sources = new Map(); canvas.fog = fog; canvas.effects = {visionSources: sources};
-  f.target.elevation = 5; await prepareScentObserver(f.observer, [f.target]); assert.equal(lookupScent(f.observer, f.target).reachable, false);
-  f.target.elevation = 0; f.target.level = "upper"; await prepareScentObserver(f.observer, [f.target]); assert.equal(lookupScent(f.observer, f.target).reachable, false);
+  f.target.elevation = 5; await prepareScentObserver(f.observer, [f.target]); assert.equal(lookupScent(f.observer, f.target).reachable, true);
+  f.target.elevation = 0; f.target.level = "upper"; await prepareScentObserver(f.observer, [f.target]); assert.equal(lookupScent(f.observer, f.target).reachable, true);
   assert.deepEqual(fog, {explored: "unchanged"}); assert.equal(sources.size, 0);
+});
+
+test('scent and Seek hearing reach across elevation; roof changes refresh only the relevant restriction types',async()=>{
+  const f=fixture();f.target.x=f.observer.x;f.target.y=f.observer.y;f.target.elevation=15;f.target.level='upper';
+  canvas.tiles={placeables:[{document:{x:0,y:0,width:1200,height:1200,elevation:10,restrictions:{light:true}},mesh:{containsCanvasPoint:()=>true}}]};
+  await prepareScentObserver(f.observer,[f.target],{includeHearing:true});
+  assert.equal(lookupScent(f.observer,f.target).reachable,false);
+  assert.equal(lookupHearing(f.observer,f.target).reachable,true);
+  const tile=canvas.tiles.placeables[0];tile.document.restrictions.light=false;tile.document.parent=f.scene;
+  await f.dispatch('updateTile',tile.document,{restrictions:{light:false}});
+  await prepareScentObserver(f.observer,[f.target],{includeHearing:true});
+  assert.equal(lookupScent(f.observer,f.target).reachable,true);
+});
+
+test('infinite scent range is not limited to the horizontal scene size when elevation changes',async()=>{
+  const f=fixture({range:Infinity});f.target.x=f.observer.x;f.target.elevation=1000;
+  await prepareScentObserver(f.observer,[f.target]);assert.equal(lookupScent(f.observer,f.target).reachable,true);
+});
+
+for(const action of ['seek','search'])test(`${action} uses 3D visual/sensory reach even with 2D canvas vision selected`,async()=>{
+  const f=fixture();f.settings.seekMode='relaxed';f.settings.geometryMode='2d';
+  f.target.x=f.observer.x;f.target.y=f.observer.y;f.target.elevation=15;f.target.level='upper';
+  f.observer.object.vision.los={contains:()=>true};
+  canvas.tiles={placeables:[{document:{x:0,y:0,width:1200,height:1200,elevation:10,restrictions:{light:true}},mesh:{containsCanvasPoint:()=>true}}]};
+  const prepared=await prepareSeekRoll({type:'perception-check',options:['action:'+action],token:f.observer});
+  const reach=prepared.kwmSeekReach[f.target.id];
+  assert.equal(reach.visualLOS,false);assert.equal(reach.hearing,true);assert.equal(reach.ceiling,'hidden');
+  if(action==='search')assert.equal(prepared.kwmSeekArea.elevation,0);
 });
 test("render fallback uses only a native token filter; terrain, GM-hidden tokens and rendering do no path work", async () => {
   const f = fixture({movement: true}); await prepareScentObserver(f.observer, [f.target]);
@@ -296,7 +326,7 @@ test("Seek prepares no hearing/scent area when every target is visually Observed
   f.observer.object.vision.los = {contains: () => true};
   const prepared = await prepareSeekRoll({type: "perception-check", options: ["action:seek"], token: f.observer});
   assert.equal(prepared.kwmSeekReach[f.target.id].ceiling, "observed");
-  assert.equal(f.system.stats.builds, 0); assert.equal(f.queries(), 0);
+  assert.equal(f.system.stats.builds, 0);
   assert.equal(game.modules.get(ID).api.scentStats().hearing.builds, 0);
 });
 

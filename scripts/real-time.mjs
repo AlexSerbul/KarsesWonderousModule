@@ -33,7 +33,8 @@ export class RealTimeClock {
 export function installRealTime() {
   const channel = `module.${ID}`;
   const authority = () => game.user.isGM && game.users.activeGM?.id === game.user.id;
-  const prohibited = () => game.paused || Array.from(game.combats ?? []).some(combat => combat.started && !combat.ended);
+  // Ended/deactivated encounters can retain their round and therefore started=true.
+  const prohibited = () => game.paused ? 'paused' : Array.from(game.combats ?? []).some(combat => combat.active && combat.started && !combat.ended) ? 'combat' : null;
   const clock = new RealTimeClock({advance: seconds => authority() ? game.time.advance(seconds) : Promise.resolve()});
   let running = false, requesting = false;
   const show = active => {running = active; ui.controls?.render();};
@@ -41,7 +42,8 @@ export function installRealTime() {
   const stop = async () => {const pending = clock.stop(); broadcast(); await pending;};
   const toggle = async () => {
     if (clock.running) return stop();
-    if (prohibited()) return ui.notifications.warn("Real Time cannot start while paused or during an encounter.");
+    const blocked=prohibited();
+    if (blocked) return ui.notifications.warn(blocked==='paused' ? "Unpause the world before starting Real Time." : "End the active encounter before starting Real Time.");
     clock.start(); broadcast();
   };
   const request = () => {
@@ -71,7 +73,7 @@ export function installRealTime() {
   const halt = () => {if (clock.running) stop().catch(console.error);};
   Hooks.on("pauseGame", paused => {if (paused) halt();});
   Hooks.on("combatStart", halt);
-  Hooks.on("updateCombat", combat => {if (combat.started) halt();});
+  Hooks.on("updateCombat", () => {if (prohibited()) halt();});
   Hooks.on("updateUser", () => {if (!authority()) halt();});
   Hooks.on("getSceneControlButtons", controls => {
     const token = Array.isArray(controls) ? controls.find(group => ["token", "tokens"].includes(group.name)) : controls.tokens ?? controls.token;

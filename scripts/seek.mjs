@@ -1,9 +1,11 @@
 import {beginProfile, finishProfile, cacheSample} from "./detection-debug.mjs";
-import {geometry3D, threeDEnabled} from "./vision-3d.mjs";
+import {geometry3D} from "./vision-3d.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
 import {reversedSoundDirection, auditSenses, senseDistance, hasDisappearance, seesInvisibleSense} from "./stealth-senses.mjs";
 import {degreeOfSuccess} from "./stealth-rules.mjs";
 import {lookupHearing, prepareScentObserver} from "./scent.mjs";
+import {dimensions3D} from './geometry-3d.mjs';
+import {distance3D} from './scent-3d.mjs';
 const get = key => game.settings.get(ID, key);
 const doc = token => token?.document ?? token;
 const has = (actor, slug) => actor?.hasCondition?.(slug) || actor?.statuses?.has?.(slug);
@@ -37,11 +39,16 @@ export function inSeekArea(target, area) {
   if (!area) return true;
   if (area.scene !== doc(target)?.parent?.id) return false;
   const level = typeof doc(target)?.level === "string" ? doc(target).level : doc(target)?.level?.id;
-  if (area.level && level && level !== area.level) return false;
+  if (!Number.isFinite(area.elevation) && area.level && level && level !== area.level) return false;
   const points = areaPoints(target);
   if (!points.length || !Number.isFinite(area.x) || !Number.isFinite(area.y) || !(area.radius > 0)) return null;
   for (const point of points) {
-    const distance = canvas.grid?.measurePath?.([{x: area.x, y: area.y}, point])?.distance;
+    let distance;
+    if(Number.isFinite(area.elevation)){
+      const scale=canvas.dimensions?.distancePixels??canvas.grid.size/canvas.grid.distance;
+      const d=dimensions3D(target,scale,canvas.grid.size),elevation=Math.max(d.bottom,Math.min(d.bottom+d.height,area.elevation));
+      distance=distance3D({...area,elevation:area.elevation},{...point,elevation},canvas.grid.size,canvas.grid.distance??5,{gridless:canvas.grid.isGridless});
+    } else distance = canvas.grid?.measurePath?.([{x: area.x, y: area.y}, point])?.distance;
     if (!Number.isFinite(distance)) return null;
     if (distance <= area.radius) return true;
   }
@@ -142,8 +149,9 @@ export function prepareVisualSeek(seeker) {
 export function visualSeekReach(seeker, target, {body3D = false} = {}) {
   if (has(seeker.actor, "blinded") || (seeker.actor?.perception?.hasVision ?? seeker.actor?.system?.perception?.vision) === false) return false;
   const level = token => token.level?.id ?? token.level ?? null;
+  const volumetric=body3D;
+  if (volumetric && canvas.walls?.quadtree?.getObjects) return geometry3D.visible(seeker, target);
   if (level(seeker) !== level(target)) return false;
-  if (body3D && threeDEnabled()) return geometry3D.visible(seeker, target);
   const cached = seekVisualAreas.get(seeker);
   const cachedHit = cached?.signature === visualSignature(seeker); cacheSample("visual-polygons", cachedHit);
   const polygons = cachedHit ? cached.polygons : prepareVisualSeek(seeker);
@@ -151,7 +159,7 @@ export function visualSeekReach(seeker, target, {body3D = false} = {}) {
 }
 export function visionObserves(seeker, target) {
   seeker = doc(seeker); target = doc(target);
-  return visualSeekReach(seeker, target) && !has(target.actor, "invisible") && !hasDisappearance(target.actor)
+  return visualSeekReach(seeker, target,{body3D:true}) && !has(target.actor, "invisible") && !hasDisappearance(target.actor)
     && !has(target.actor, "concealed") && !has(seeker.actor, "dazzled");
 }
 /** Seek geometry is independent of native target-condition/detection-mode vetoes. */
@@ -208,8 +216,9 @@ export async function prepareSeekRoll(context) {
   } else if (action === "search") {
     const center = seeker.object?.center;
     if (!center) return null;
-    area = {scene: seeker.parent.id, ...center, radius: Number(get("searchRadius")) || 30};
+    area = {scene: seeker.parent.id, ...center,elevation:seeker.elevation??0, radius: Number(get("searchRadius")) || 30};
   }
+  if(area)area.elevation=seeker.elevation??0;
   const reach = {};
   prepareVisualSeek(seeker);
   const sensoryTargets = Array.from(seeker.parent.tokens).filter(target => target.id !== seeker.id && target.actor

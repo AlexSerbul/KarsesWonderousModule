@@ -44,3 +44,7 @@ The regression matrix checks precise and imprecise scent separately against Disa
 [Pick a Lock](https://2e.aonprd.com/Actions.aspx?ID=2412) adds one/two successes on success/critical success; failure does not erase progress, and critical failure breaks the toolkit. [Force Open](https://2e.aonprd.com/Actions.aspx?ID=2375) uses native outcomes, with a dynamic configured DC fallback and the stated jam penalty. [Disable a Device](https://2e.aonprd.com/Actions.aspx?ID=2411) adds one/two successes and triggers the device on critical failure. Existing [Seek](https://2e.aonprd.com/Actions.aspx?ID=2301) supplies the discovery roll for configured secret doors and traps.
 
 The native action objects retain PF2e modifiers and initial degrees. Toolkit repairs, subsequent reroll reconciliation and hazard prose/alternative methods remain GM-resolved. Peeking, party trap markers and pause-on-undiscovered-door-opening are table automation choices. See [door configuration](DOORS.md).
+
+## 3D propagation table option (1.6.0)
+
+The user requested elevation-aware scent, Seek and Search, with sight-blocking roofs/tiles also blocking scent. This physical-barrier model and the 5/10 diagonal volumetric lattice are module/table choices. Native PF2e action degrees, sensory ceilings, valid Stealth, special-sense precautions and independent overrides remain unchanged.
