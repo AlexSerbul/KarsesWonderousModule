@@ -582,3 +582,5 @@ Avoid Notice checks available scene cover and concealment at the endpoint, inclu
 ## Hearing location ripples
 
 Under **Seek & Search**, the GM can set **Hearing detection ripple duration (seconds)**. The default is five seconds; choose 0–30 seconds, with 0 disabling the ripple. Successful hearing-only discoveries send a native location pulse privately to the detecting token's owners and GMs. The pulse does not reveal the creature or explore terrain.
+
+Roof occlusion builds merged vision geometry only when the native mask draws that group, and reuses it for repeated draws in the same refresh. `game.modules.get("multi-point-token-vision").api.roofOcclusionStats()` includes `unionRequests` for profiling. Automated coverage preserves native holes, elevation/style and peeking; live performance on large overhead-tile scenes still needs verification.

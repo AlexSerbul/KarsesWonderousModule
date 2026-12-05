@@ -1,3 +1,10 @@
+# 1.8.1 — 2026-12-05
+
+- Build roof occlusion unions lazily for the polygon actually drawn by Foundry, rather than eagerly merging LOS, shape and FOV on each mask refresh. Reuse the resolved union throughout the same mask update.
+- Skip graphics-method wrapping entirely when there are no additional safe corner/peek polygons. Preserve native mask colors, elevation rules, blocked holes and private peeking.
+- Expose unionRequests alongside existing roof occlusion counters. Regression: 200 repeated mask draws use one union request; unused groups perform no unions. This is CPU-work verification, not a live GPU/FPS benchmark.
+- Validation: syntax checks and all 471 Node tests pass.
+
 # 1.8.0 — 2026-12-05
 
 - Rename the display title to KarsesPF2eStealth&Cover, retaining multi-point-token-vision as the stable ID and preserving settings and detection history.

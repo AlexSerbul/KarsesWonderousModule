@@ -5,7 +5,7 @@ export function cornerOcclusion(original, {enabled, parents, stats = {matches: 0
     const graphics = this.tokens;
     if (!graphics) return original.apply(this, args);
     const cornersEnabled = enabled();
-    const shapes = new Map(), unions = new Map();
+    const shapes = new Map(), unions = new Map(), groups = new Map();
     for (const parent of parents()) {
       if (!parent?.active || parent.object?.vision !== parent || parent.object?.isPreview) continue;
       for (const key of ["los", "shape", "fov"]) {
@@ -15,11 +15,14 @@ export function cornerOcclusion(original, {enabled, parents, stats = {matches: 0
           .map(child => child[key]).filter(Boolean);
         if (!children.length) continue;
         shapes.set(shape, children);
-        const union = roofUnion(parent, key, {includeCorners: cornersEnabled});
-        if (union) {unions.set(shape, union); if (shape.points) unions.set(shape.points, union);}
+        // Native masks often draw only one of these polygons. Do not run three
+        // Clipper unions for every moving source before knowing what is used.
+        const group = {parent, key};groups.set(shape, group);
+        if (shape.points) groups.set(shape.points, group);
         if (shape.points) shapes.set(shape.points, children.map(child => child.points).filter(Boolean));
       }
     }
+    if (!shapes.size) return original.apply(this, args);
     const restored = [];
     let nested = false;
     try {
@@ -33,8 +36,13 @@ export function cornerOcclusion(original, {enabled, parents, stats = {matches: 0
           if (nested || !shapes.has(shape)) return draw.call(this, shape, ...rest);
           nested = true;
           try {
-            if (unions.has(shape)) {
-              unions.get(shape).drawShape(this); stats.matches++; stats.mergedGroups = (stats.mergedGroups ?? 0) + 1;
+            const group = groups.get(shape);
+            if (!unions.has(group)) {
+              unions.set(group, roofUnion(group.parent, group.key, {includeCorners: cornersEnabled}));
+              stats.unionRequests = (stats.unionRequests ?? 0) + 1;
+            }
+            if (unions.get(group)) {
+              unions.get(group).drawShape(this); stats.matches++; stats.mergedGroups = (stats.mergedGroups ?? 0) + 1;
               return this;
             }
             const result = draw.call(this, shape, ...rest);
