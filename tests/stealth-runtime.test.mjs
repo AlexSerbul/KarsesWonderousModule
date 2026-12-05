@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {installStealth, detectionState, wrapStealthRoll, naturalResult, offGuardDefense, currentDetectionRows} from "../scripts/stealth.mjs";
 import {effectDisplayName} from "../scripts/stealth-ui.mjs";
 import {nativeDoorRoll,wrapDoorRoll} from '../scripts/doors/platform.mjs';
+import {installExplorationCompatibility} from '../scripts/exploration-compatibility.mjs';
+import {connectSecretDoorStore,discoverSecretDoors} from '../scripts/doors/detection.mjs';
 const ID = "multi-point-token-vision";
 
 function fixture() {
@@ -33,7 +35,8 @@ function fixture() {
   const token = (id, dc) => {
     const document = flagDoc({id, uuid: `Scene.scene.Token.${id}`, name: id, parent: scene, actor: actor(dc)});
     document.actor.id = `actor-${id}`; document.actor.uuid = `Actor.${id}`;
-    const object = {document, actor: document.actor, distanceTo: () => 15}; document.object = object;
+    const object = {document, actor: document.actor, center:{x:scene.tokens.length*100,y:0},w:100,h:100,distanceTo: () => 15}; document.object = object;
+    object.vision={object,los:{contains:()=>true}};
     scene.tokens.push(document); return document;
   };
   const subject = token("PC", 20), first = token("Guard A", 20), second = token("Guard B", 30);
@@ -41,7 +44,7 @@ function fixture() {
     messages: new Map(), combats: new Map(), modules: new Map([[ID, {}]]), time: {worldTime: 100}, pf2e: {
       ConditionManager: {getCondition: slug => ({toObject: () => ({name: slug, type: "condition", system: {slug}})})},
       Modifier: class {constructor(data) {Object.assign(this, data);}}}};
-  globalThis.canvas = {scene, ready: true, perception: {update() {}}};
+  globalThis.canvas = {scene, ready: true,tokens:{placeables:scene.tokens.map(t=>t.object)}, perception: {update() {}}};
   globalThis.CONFIG = {Canvas: {detectionModes: {basicSight: {testVisibility() {return true;}}, hearing: {testVisibility() {return true;}}}}};
   globalThis.Hooks = {on: (name, fn) => {const list = hooks.get(name) ?? []; list.push(fn); hooks.set(name, list);}, once() {}};
   globalThis.ChatMessage = {async create(data) {const message = flagDoc({...data, id: `report${created.length}`}); newMessages.push(message); created.push(message); game.messages.set(message.id, message); return message;}};
@@ -312,7 +315,7 @@ test("mixed detection supplies Hidden data only to the attack made by the observ
   assert.equal(f.subject.actor.itemTypes.condition.length, 0);
 });
 
-test("Avoid Notice resolves all observers without touching cover, even without canvas geometry", async () => {
+test("Avoid Notice caches an off-scene check without resolving observers lacking sensory geometry", async () => {
   const f = fixture();
   canvas.scene = {id: "another-scene"}; f.subject.object = null; f.first.object = null; f.second.object = null;
   f.subject.actor.itemTypes.feat = [{slug: "camouflage"}];
@@ -323,10 +326,8 @@ test("Avoid Notice resolves all observers without touching cover, even without c
   const report = f.created[0];
   assert.equal(report.blind, true); assert.deepEqual(report.whisper, ["gm"]);
   assert.equal(report.flags[ID].stealthReport.action, "avoid-notice");
-  assert.deepEqual(report.flags[ID].stealthReport.rows.map(row => [row.total, row.cover, row.coverBonus, row.status]),
-    [[25, null, 0, "resolved"], [25, null, 0, "resolved"]]);
-  assert.equal(detectionState(f.subject, f.first), "undetected");
-  assert.equal(detectionState(f.subject, f.second), "hidden");
+  assert.deepEqual(report.flags[ID].stealthReport.rows,[]);
+  assert.equal(f.subject.actor.getFlag(ID,'explorationChecks').scene['avoid-notice'].message,message.id);
   assert.equal(f.subject.actor.itemTypes.effect[0].name, "Avoid Notice");
   assert.ok(report.flavor.includes("Avoid Notice"));
 });
@@ -352,7 +353,7 @@ test("encounter entry replaces Avoid Notice in place with the saved Unnoticed st
   const original = structuredClone(f.subject.getFlag(ID, "stealth"));
   const effectId = f.subject.actor.itemTypes.effect[0].id;
   globalThis.Roll = class {constructor() {throw Error("Encounter entry must not reroll");}};
-  const combat = {id: "encounter", active: true, combatants: []};
+  const combat = {id: "encounter", active: true, started: true, combatants: []};
   const combatant = {token: f.subject, parent: combat}; combat.combatants.push(combatant); game.combats.set(combat.id, combat);
   await f.hooks.get("createCombatant")[0](combatant);
   const state = f.subject.getFlag(ID, "stealth"), effect = f.subject.actor.itemTypes.effect[0];
@@ -371,7 +372,7 @@ test("encounter entry replaces Avoid Notice in place with the saved Unnoticed st
 test("mixed Avoid Notice outcomes stay per creature when combat activates", async () => {
   const f = fixture(); installStealth({calculateCover() {return {status: "calculated", coverType: "standard"};}});
   await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 25));
-  const combat = {id: "encounter", active: false, combatants: []};
+  const combat = {id: "encounter", active: false, started: true, combatants: []};
   const combatant = {token: f.subject, parent: combat}; combat.combatants.push(combatant); game.combats.set(combat.id, combat);
   await f.hooks.get("createCombatant")[0](combatant);
   assert.equal(f.subject.actor.itemTypes.effect[0].name, "Avoid Notice");
@@ -385,7 +386,7 @@ test("mixed Avoid Notice outcomes stay per creature when combat activates", asyn
 
 test("Avoid Notice rolled in an existing encounter immediately uses the combat effect", async () => {
   const f = fixture();
-  game.combats.set("encounter", {id: "encounter", active: true, combatants: [{token: f.subject}]});
+  game.combats.set("encounter", {id: "encounter", active: true, started: true, combatants: [{token: f.subject}]});
   installStealth({calculateCover() {return {status: "calculated", coverType: "standard"};}});
   await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 35));
   assert.equal(f.subject.actor.itemTypes.effect[0].name, "Stealth");
@@ -396,7 +397,7 @@ test("Avoid Notice rolled in an existing encounter immediately uses the combat e
 test("opening the scene reconciles an Avoid Notice session with an existing encounter", async () => {
   const f = fixture(); installStealth({calculateCover() {return {status: "calculated", coverType: "standard"};}});
   await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 35));
-  game.combats.set("encounter", {id: "encounter", active: true, combatants: [{token: f.subject}]});
+  game.combats.set("encounter", {id: "encounter", active: true, started: true, combatants: [{token: f.subject}]});
   canvas.tokens = {placeables: f.scene.tokens.map(token => token.object)};
   await f.hooks.get("canvasReady")[0]();
   assert.equal(f.subject.actor.itemTypes.effect[0].name, "Stealth");
@@ -409,7 +410,7 @@ test("a new untracked observer prevents falsely labeling the entire combat state
   const f = fixture(); installStealth({calculateCover() {return {status: "calculated", coverType: "standard"};}});
   await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 35));
   f.scene.tokens.push({id: "new-guard", actor: f.first.actor, parent: f.scene});
-  const combat = {id: "encounter", active: true};
+  const combat = {id: "encounter", active: true, started: true};
   await f.hooks.get("createCombatant")[0]({token: f.subject, parent: combat});
   assert.equal(f.subject.actor.itemTypes.effect[0].name, "Stealth");
   assert.equal(effectDisplayName(f.subject.actor.itemTypes.effect[0]), "Stealth (mixed detection)");
@@ -439,7 +440,7 @@ test("failed Avoid Notice enters combat with a neutral public marker and GM-only
   const f = fixture(); installStealth({calculateCover() {return {status: "calculated", coverType: "standard"};}});
   await f.hooks.get("createChatMessage")[0](f.rollMessage("avoid-notice", 5));
   assert.equal(f.subject.actor.itemTypes.effect[0].name, "Avoid Notice");
-  await f.hooks.get("createCombatant")[0]({token: f.subject, parent: {id: "encounter", active: true}});
+  await f.hooks.get("createCombatant")[0]({token: f.subject, parent: {id: "encounter", active: true, started: true}});
   const effect = f.subject.actor.itemTypes.effect[0];
   assert.equal(effect.name, "Stealth");
   assert.equal(effectDisplayName(effect), "Observed (Stealth)");
@@ -573,7 +574,7 @@ test("report-only Update preserves live detection until GM review instead of res
   assert.equal(currentDetectionRows(f.subject)[0].review, true);
 });
 
-test("Avoid Notice Update carries the roll and one marker to a linked PC and reassesses available endpoint geometry", async () => {
+test("Avoid Notice never carries a cached scene check to a linked PC in another scene", async () => {
   const f = fixture(); f.subject.actorLink = true; f.subject.actorId = f.subject.actor.id;
   installStealth({calculateCover() {return {status: "calculated", coverType: "standard"};}});
   const message = f.rollMessage("avoid-notice", 25);
@@ -588,13 +589,11 @@ test("Avoid Notice Update carries the roll and one marker to a linked PC and rea
   game.scenes.set(next.id, next); canvas.scene = next; canvas.tokens = {controlled: []};
   globalThis.Roll = class {constructor() {throw Error("No new dice");}};
   const selected = await game.modules.get(ID).api.updateDetection(f.subject);
-  assert.equal(selected, copy);
-  assert.equal(copy.getFlag(ID, "stealth").report, message.id);
-  assert.equal(copy.getFlag(ID, "stealth").observers["new-guard"].state, "hidden");
-  assert.equal(f.subject.getFlag(ID, "stealth").active, false);
+  assert.equal(selected, undefined);
+  assert.equal(copy.getFlag(ID, "stealth"),undefined);
+  assert.equal(f.subject.getFlag(ID, "stealth").active, true);
   assert.equal(f.subject.actor.itemTypes.effect.length, 1);
-  assert.equal(f.subject.actor.itemTypes.effect[0].getFlag(ID, "stealthToken"), copy.uuid);
-  assert.equal(currentDetectionRows(copy)[0].total, 25); assert.equal(currentDetectionRows(copy)[0].dc, 30);
+  assert.equal(f.subject.actor.itemTypes.effect[0].getFlag(ID, "stealthToken"), f.subject.uuid);
   assert.equal(message.flavor, originalFlavor); assert.equal(message.rolls, rolls); assert.equal(f.newMessages.length, 0);
 });
 
@@ -653,7 +652,7 @@ test("native Invisible item permits Sneak without cover, while See the Unseen re
 test("Invisible remains Hidden on a critical Sneak failure and Reveal; See the Unseen does not defeat legitimate Hide", async () => {
   const f = fixture(); f.subject.actor.statuses = new Set(["invisible"]);
   f.second.actor.perception = {senses: new Map([["see-invisibility", {type: "see-invisibility"}]])};
-  await f.subject.setFlag(ID, "stealth", {active: true, observers: {[f.first.id]: {state: "hidden"}, [f.second.id]: {state: "hidden"}}});
+  await f.subject.setFlag(ID, "stealth", {active: true, observers: {[f.first.id]: {state: "hidden",stealth:{valid:true}}, [f.second.id]: {state: "hidden",stealth:{valid:true}}}});
   installStealth({calculateCover: () => ({status: "calculated", coverType: "none"})});
   assert.equal(detectionState(f.subject, f.second), "hidden");
   await f.hooks.get("createChatMessage")[0](f.rollMessage("sneak", 1));
@@ -670,6 +669,7 @@ test("adding and removing See the Unseen updates an invisible target without rer
   const f = fixture(); f.subject.actor.statuses = new Set(["invisible"]);
   await f.subject.setFlag(ID, "stealth", {active: true, observers: {[f.first.id]: {state: "observed"}, [f.second.id]: {state: "observed"}}});
   installStealth({calculateCover: () => {throw Error("No cover polling");}});
+  await game.modules.get(ID).api.refreshStealth();
   await f.hooks.get("updateActor")[0](f.subject.actor, {});
   assert.equal(f.subject.actor.itemTypes.condition[0].slug, "hidden");
   f.first.actor.system.perception.senses = [{type: "see-invisibility", acuity: "precise"}];
@@ -780,7 +780,7 @@ test("Search Update and the GM scene button reuse the saved roll without repeate
   await game.modules.get(ID).api.updateScene();
   assert.equal(detectionState(f.first, f.subject), "hidden", "Repeating Update is not a second Seek success");
   assert.equal(message.rolls[0], roll); assert.equal(f.newMessages.length, 0);
-  assert.equal(message.getFlag(ID, "seekAssessments")["scene:PC"].rows[0].previous, "undetected");
+  assert.equal((message.getFlag(ID, "seekAssessments")?.["scene:PC"]??message.getFlag(ID,"seekReport")).rows[0].previous, "undetected");
   assert.equal(f.hooks.has("preUpdateToken"), false);
 });
 
@@ -988,8 +988,8 @@ for (const action of ["seek", "search"]) test(`${action}: visible 45-foot target
   assert.equal(builds, 1, "one polygon build is reused across all targets");
   if (action === "search") {
     await game.modules.get(ID).api.updateSearch(f.subject);
-    const updated = message.getFlag(ID, "seekAssessments")["scene:PC"].rows.find(row => row.observer === f.first.id);
-    assert.equal(updated.state, "observed"); assert.equal(builds, 2, "Update builds current geometry once, without rerolling");
+    const updated = (message.getFlag(ID, "seekAssessments")?.["scene:PC"]??message.getFlag(ID,"seekReport")).rows.find(row => row.observer === f.first.id);
+    assert.equal(updated.state, "observed"); assert.equal(builds, 1, "Unchanged Search reuses current geometry without rerolling");
   }
 });
 
@@ -1030,7 +1030,7 @@ test("Avoid Notice activity marker becomes the sole tracking effect, preserving 
   await f.hooks.get("createChatMessage")[0](message);
   assert.equal(f.subject.actor.itemTypes.effect.length, 1); assert.equal(f.subject.actor.itemTypes.effect[0], marker);
   assert.equal(marker.getFlag(ID, "stealthToken"), f.subject.uuid); assert.equal(marker.system.rules.length, 1);
-  const combat = {id: "combat", active: true};
+  const combat = {id: "combat", active: true, started: true};
   await f.hooks.get("createCombatant")[0]({token: f.subject, parent: combat});
   assert.equal(f.subject.actor.itemTypes.effect.length, 1); assert.equal(marker.system.rules.length, 0);
   assert.equal(f.subject.getFlag(ID, "stealth").phase, "combat");
@@ -1072,6 +1072,7 @@ test("movement scene updates wait for both animations, combine overlapping movem
   f.first.object.movementAnimationPromise = new Promise(resolve => {finishFirst = resolve;});
   f.second.object.movementAnimationPromise = new Promise(resolve => {finishSecond = resolve;});
   const hooks = f.hooks.get("updateToken");
+  f.first.x=150;f.second.y=100;
   const first = hooks.map(hook => hook(f.first, {x: 100})); const second = hooks.map(hook => hook(f.second, {y: 100}));
   await new Promise(resolve => setTimeout(resolve, 5)); assert.equal(checks, 0);
   finishFirst(); await new Promise(resolve => setTimeout(resolve, 0)); assert.equal(checks, 0);
@@ -1088,8 +1089,9 @@ test('undo-disposed movement objects cannot retry errors forever and later movem
     await Promise.all(f.hooks.get('updateToken').map(hook=>hook(f.first,{x:100})));
     await new Promise(resolve=>setTimeout(resolve,60));assert.equal(errors.length,1);assert.equal(checks,0);
     delete f.first.object.movementAnimationPromise;
+    f.first.x=0;
     await Promise.all(f.hooks.get('updateToken').map(hook=>hook(f.first,{x:0})));
-    assert.equal(checks,2);assert.equal(errors.length,1);
+    assert.equal(checks,1,'only the moved observer is reassessed');assert.equal(errors.length,1);
   } finally {console.error=original;}
 });
 
@@ -1212,24 +1214,24 @@ test('Hide report records the active GM override while preserving its independen
   assert.equal(detectionState(f.subject, f.first), 'hidden');
 });
 
-test('HUD Search activation creates one activity effect, rolls once each time and removing it stops updates',async()=>{
+test('HUD Search activation creates one activity effect, reuses one scene check and removing it stops updates',async()=>{
   const f=detectionFixture();let rolls=0;
   f.subject.actor.itemTypes.action=[];f.subject.actor.items=new Map();
   const create=f.subject.actor.createEmbeddedDocuments.bind(f.subject.actor);
   f.subject.actor.createEmbeddedDocuments=async(type,data,options)=>{await create(type,data,options);const items=data.map(source=>f.subject.actor.itemTypes[source.type].at(-1));for(const item of items)f.subject.actor.items.set(item.id,item);return items;};
   f.subject.actor.getStatistic=()=>({check:{roll:async()=>{rolls++;return 'native';}}});
   installStealth({calculateCover:()=>({})});
-  const api=game.modules.get(ID).api;
+  installExplorationCompatibility();const api=game.modules.get(ID).api;
   await api.startSearch(f.subject);await api.startSearch(f.subject);
   const effects=f.subject.actor.itemTypes.effect.filter(effect=>effect.getFlag(ID,'explorationActivity')==='search');
-  assert.equal(effects.length,1);assert.equal(effects[0].name,'Search');assert.equal(rolls,2);
+  assert.equal(effects.length,1);assert.equal(effects[0].name,'Search');assert.equal(rolls,1);
   const activity=f.subject.actor.itemTypes.action[0];assert.deepEqual(f.subject.actor.system.exploration,[activity.id]);
   await f.subject.actor.setFlag(ID,'searchRoll',{message:'saved',active:true});
   f.subject.actor.items.set('scout',{slug:'scout'});f.subject.actor.system.exploration=[activity.id,'scout'];
   await f.hooks.get('updateActor')[1](f.subject.actor,{'system.exploration':[activity.id,'scout']});
-  assert.equal(f.subject.actor.getFlag(ID,'searchRoll').active,true);assert.equal(rolls,2);assert.equal(f.subject.actor.itemTypes.effect.length,1);
+  assert.equal(f.subject.actor.getFlag(ID,'searchRoll').active,true);assert.equal(rolls,1);assert.equal(f.subject.actor.itemTypes.effect.length,1);
   await f.subject.actor.deleteEmbeddedDocuments('Item',[effects[0].id]);
-  assert.equal(f.subject.actor.getFlag(ID,'searchRoll').active,false);assert.equal(rolls,2);
+  assert.equal(f.subject.actor.getFlag(ID,'searchRoll').active,false);assert.equal(rolls,1);
   assert.deepEqual(f.subject.actor.system.exploration,['scout']);
 });
 
@@ -1271,4 +1273,155 @@ test('Hide redraw never restores a superseded success on an unresolved kept rero
   const reroll=f.rollMessage('hide',5);reroll.flags[ID]={stealthReport:old.getFlag(ID,'stealthReport')};reroll.flags.pf2e.context.isReroll=true;
   let rendered=0;const root={querySelector(){rendered++;return null;}};
   f.hooks.get('renderChatMessageHTML')[0](reroll,root);assert.equal(rendered,0);
+});
+
+test('scene entry starts unknown pairs Unnoticed, immediately resolves sensory contact, and retains GM overrides',async()=>{
+  const f=detectionFixture();let visible=false;
+  for(const t of f.scene.tokens)t.object.vision.los.contains=()=>visible;
+  installStealth({calculateCover:()=>({status:'calculated',coverType:'none'})});const api=game.modules.get(ID).api;
+  await api.updateScene();assert.equal(detectionState(f.first,f.subject),'unnoticed');
+  await api.setDetection(f.second,f.subject,'hidden');
+  visible=true;await api.updateScene();assert.equal(detectionState(f.first,f.subject),'observed');
+  assert.equal(detectionState(f.second,f.subject),'hidden');
+});
+
+test('Search 28 cannot reveal through a corner or another room; native reroll 22 replaces it before reaching DC25 door',async()=>{
+  const f=detectionFixture();f.settings.doorsEnabled=true;
+  f.subject.object.vision.los.contains=x=>x>500;
+  f.first.actor.getStatistic=()=>({dc:{value:30}});
+  await f.first.setFlag(ID,'stealth',{active:true,observers:{[f.subject.id]:{state:'undetected',stealth:{valid:true}}}});
+  const wall={uuid:'Wall.secret',id:'secret',door:2,c:[1800,-50,1800,50],parent:f.scene,async update(change){Object.assign(this,change);}};
+  f.scene.walls=[wall];connectSecretDoorStore({get:async()=>({secretDC:25})});
+  installStealth({calculateCover:()=>({status:'calculated',coverType:'standard'})});const api=game.modules.get(ID).api;
+  api.doors={discover:discoverSecretDoors};
+  const old=f.roll('search',28);await f.hooks.get('createChatMessage')[1](old);
+  assert.equal(detectionState(f.first,f.subject),'undetected');assert.equal(wall.door,2);assert.deepEqual(old.getFlag(ID,'seekReport').doors,[]);
+  const kept=f.roll('search-rerolled',22);kept.flags.pf2e.context={...old.flags.pf2e.context,isReroll:true};
+  await f.hooks.get('createChatMessage')[1](kept);
+  assert.equal(f.subject.actor.getFlag(ID,'explorationChecks').scene.search.message,kept.id);
+  f.subject.object.center.x=1700;f.subject.x=1700;await api.updateSearch(f.subject);
+  assert.equal(wall.door,2);const report=kept.getFlag(ID,'seekAssessments')['scene:PC'];
+  assert.equal(report.doors[0].total,22);assert.equal(report.doors[0].degree,1);assert.equal(old.rolls[0].total,28);
+});
+
+test('discovered secret doors remain regular doors after a lower Search reroll',async()=>{
+  const f=detectionFixture();f.settings.doorsEnabled=true;
+  const wall={uuid:'Wall.known',door:2,c:[100,-40,100,40],parent:f.scene,async update(change){Object.assign(this,change);}};
+  f.scene.walls=[wall];connectSecretDoorStore({get:async()=>({secretDC:25})});
+  installStealth({calculateCover:()=>({status:'calculated',coverType:'standard'})});game.modules.get(ID).api.doors={discover:discoverSecretDoors};
+  const old=f.roll('search',28);await f.hooks.get('createChatMessage')[1](old);assert.equal(wall.door,1);
+  const kept=f.roll('search-low',22);kept.flags.pf2e.context={...old.flags.pf2e.context,isReroll:true};
+  await f.hooks.get('createChatMessage')[1](kept);assert.equal(wall.door,1);
+});
+
+test('Avoid Notice uses one cached 27 separately against DC24/DC29, with native cover nonstacking and no extra dice',async()=>{
+  const f=detectionFixture();f.first.actor.getStatistic=()=>({dc:{value:24}});f.second.actor.getStatistic=()=>({dc:{value:29}});
+  installStealth({calculateCover:()=>({status:'calculated',coverType:'standard'})});const api=game.modules.get(ID).api;
+  const message=f.rollMessage('avoid-notice',27);message.flags.pf2e.modifiers=[{type:'circumstance',slug:'cover',modifier:2,enabled:true}];
+  message.flags.pf2e.context.options.push('self:cover-bonus:2');
+  await f.hooks.get('createChatMessage')[0](message);
+  assert.deepEqual(message.getFlag(ID,'stealthReport').rows.map(r=>[r.total,r.dc,r.degree]),[[27,24,2],[27,29,1]]);
+  assert.equal(detectionState(f.subject,f.first),'undetected');assert.equal(detectionState(f.subject,f.second),'hidden');
+  globalThis.Roll=class{constructor(){assert.fail('cached updates never roll');}};
+  f.second.x=300;await api.updateScene();assert.equal(f.subject.actor.getFlag(ID,'explorationChecks').scene['avoid-notice'].message,message.id);
+  assert.equal(message.rolls[0].total,27);
+});
+
+test('imprecise scent Search can only locate Hidden; later clear precise contact becomes Observed',async()=>{
+  const f=detectionFixture();f.subject.actor.statuses=new Set(['blinded']);
+  f.subject.actor.system.perception.senses=[{type:'scent',acuity:'imprecise',range:30}];
+  await f.first.setFlag(ID,'stealth',{active:true,observers:{[f.subject.id]:{state:'undetected',stealth:{valid:true}}}});
+  installStealth({calculateCover:()=>({status:'calculated',coverType:'none'})});const api=game.modules.get(ID).api;
+  await f.hooks.get('createChatMessage')[1](f.roll('search',35));assert.equal(detectionState(f.first,f.subject),'hidden');
+  f.subject.actor.statuses.clear();await api.updateScene();assert.equal(detectionState(f.first,f.subject),'observed');
+});
+
+test('manual native Seek is independent of cached Search and does not erase knowledge on a low reroll',async()=>{
+  const f=detectionFixture();await f.first.setFlag(ID,'stealth',{active:true,observers:{[f.subject.id]:{state:'undetected',stealth:{valid:true}}}});
+  installStealth({calculateCover:()=>({status:'calculated',coverType:'standard'})});
+  const search=f.roll('search',10);await f.hooks.get('createChatMessage')[1](search);
+  const pointer=f.subject.actor.getFlag(ID,'explorationChecks').scene.search.message;
+  const seek=f.roll('seek',35);await f.hooks.get('createChatMessage')[1](seek);assert.equal(detectionState(f.first,f.subject),'observed');
+  assert.equal(f.subject.actor.getFlag(ID,'explorationChecks').scene.search.message,pointer);
+  const kept=f.roll('search-reroll',5);kept.flags.pf2e.context={...search.flags.pf2e.context,isReroll:true};await f.hooks.get('createChatMessage')[1](kept);
+  assert.equal(detectionState(f.first,f.subject),'observed');
+});
+
+test('Stealth initiative replaces cached 32 with 24 against enemy Perception DC, never enemy initiative',async()=>{
+  const f=detectionFixture();f.first.actor.getStatistic=()=>({dc:{value:28}});
+  installStealth({calculateCover:()=>({status:'calculated',coverType:'standard'})});
+  const old=f.rollMessage('avoid-notice',32);await f.hooks.get('createChatMessage')[0](old);assert.equal(detectionState(f.subject,f.first),'undetected');
+  const combat={id:'encounter',active:true,started:true,combatants:[{token:f.subject,initiative:24},{token:f.first,initiative:1}]};game.combats.set(combat.id,combat);
+  const init=f.rollMessage('initiative',24);init.actor=f.subject.actor;
+  init.flags.pf2e.context={type:'initiative',options:['stealth'],origin:{token:f.subject.uuid}};
+  await f.hooks.get('createChatMessage')[0](init);
+  const row=init.getFlag(ID,'stealthReport').rows.find(r=>r.observer===f.first.id);
+  assert.equal(row.dc,28);assert.equal(row.degree,1);assert.equal(detectionState(f.subject,f.first),'hidden');
+  assert.equal(f.subject.getFlag(ID,'stealth').report,init.id);assert.equal(f.subject.getFlag(ID,'stealth').phase,'combat');
+  assert.equal(f.subject.actor.getFlag(ID,'explorationChecks').scene['avoid-notice'].message,init.id);
+});
+
+test('off-scene blind Search is cached without revealing anything, then evaluated only after that scene is viewed',async()=>{
+  const f=detectionFixture();await f.first.setFlag(ID,'stealth',{active:true,observers:{[f.subject.id]:{state:'undetected',stealth:{valid:true}}}});
+  installStealth({calculateCover:()=>({status:'calculated',coverType:'standard'})});const message=f.roll('search',25);
+  canvas.scene={id:'another',tokens:[]};await f.hooks.get('createChatMessage')[1](message);
+  assert.equal(message.getFlag(ID,'seekReport'),undefined);assert.equal(detectionState(f.first,f.subject),'undetected');
+  assert.equal(f.subject.actor.getFlag(ID,'explorationChecks').scene.search.message,message.id);
+  canvas.scene=f.scene;await game.modules.get(ID).api.updateSearch(f.subject);assert.equal(detectionState(f.first,f.subject),'hidden');
+  assert.equal(message.getFlag(ID,'seekReport').total,25);
+});
+
+test('native Perception degree-adjustment feats apply to the cached Search result',async()=>{
+  const f=detectionFixture();await f.first.setFlag(ID,'stealth',{active:true,observers:{[f.subject.id]:{state:'undetected',stealth:{valid:true}}}});
+  installStealth({calculateCover:()=>({status:'calculated',coverType:'standard'})});const message=f.roll('search',25);
+  message.flags.pf2e.context.dosAdjustments={success:{label:'Native proficiency feat',amount:1}};
+  await f.hooks.get('createChatMessage')[1](message);const row=message.getFlag(ID,'seekReport').rows.find(r=>r.observer===f.first.id);
+  assert.equal(row.degree,3);assert.equal(row.review,false);assert.equal(detectionState(f.first,f.subject),'observed');
+});
+
+test('native Stealth initiative without Avoid Notice does not reuse an unrelated historical activity',async()=>{
+  const f=detectionFixture();await f.subject.setFlag(ID,'stealth',{active:false,activity:'avoid-notice',phase:'exploration'});
+  installStealth({calculateCover:()=>assert.fail('not an Avoid Notice initiative')});const message=f.rollMessage('initiative',24);
+  message.flags.pf2e.context={type:'initiative',options:['stealth'],origin:{token:f.subject.uuid}};message.actor=f.subject.actor;
+  await f.hooks.get('createChatMessage')[0](message);assert.equal(message.getFlag(ID,'stealthReport'),undefined);
+});
+
+test('cached Avoid Notice is not compared with observers lacking sensory contact',async()=>{
+  const f=detectionFixture();f.first.object.vision.los.contains=()=>false;f.second.object.vision.los.contains=()=>false;
+  let cover=0;installStealth({calculateCover:()=>{cover++;return{status:'calculated',coverType:'standard'};}});
+  const message=f.rollMessage('avoid-notice',45);await f.hooks.get('createChatMessage')[0](message);
+  assert.equal(cover,0);assert.deepEqual(message.getFlag(ID,'stealthReport').rows,[]);
+  assert.equal(f.subject.actor.getFlag(ID,'explorationChecks').scene['avoid-notice'].message,message.id);
+});
+
+test('forged exploration roll messages cannot update an unowned character or its cache',async()=>{
+  const f=detectionFixture();f.subject.actor.testUserPermission=()=>false;
+  installStealth({calculateCover:()=>assert.fail('must reject an unauthorized roll')});
+  const search=f.roll('search',99);search.author={id:'intruder',isGM:false};await f.hooks.get('createChatMessage')[1](search);
+  const avoid=f.rollMessage('avoid-notice',99);avoid.author=search.author;await f.hooks.get('createChatMessage')[0](avoid);
+  assert.equal(f.subject.actor.getFlag(ID,'explorationChecks'),undefined);assert.equal(f.subject.getFlag(ID,'stealth'),undefined);
+});
+
+test('a new Avoid Notice cache replaces an observer’s old result when sensory contact is established later',async()=>{
+  const f=detectionFixture();let visible=true;
+  f.first.object.vision.los.contains=()=>visible;f.second.object.vision.los.contains=()=>visible;
+  installStealth({calculateCover:()=>({status:'calculated',coverType:'standard'})});const api=game.modules.get(ID).api;
+  const old=f.rollMessage('avoid-notice',25);old.timestamp=Date.now();await f.hooks.get('createChatMessage')[0](old);
+  assert.equal(detectionState(f.subject,f.second),'hidden');visible=false;
+  const fresh=f.rollMessage('avoid-notice-new',40);fresh.timestamp=Date.now()+100;
+  fresh.flags.pf2e.context={...old.flags.pf2e.context,options:['action:avoid-notice']};
+  await f.hooks.get('createChatMessage')[0](fresh);assert.equal(detectionState(f.subject,f.second),'undetected');
+  visible=true;await api.updateScene();
+  assert.equal(f.subject.getFlag(ID,'stealth').observers[f.second.id].stealth.rollId,fresh.id);
+  assert.equal(detectionState(f.subject,f.second),'undetected');
+});
+
+test('late delivery of an obsolete Search message cannot replace the latest scene cache or discovery',async()=>{
+  const f=detectionFixture();await f.first.setFlag(ID,'stealth',{active:true,observers:{[f.subject.id]:{state:'undetected',stealth:{valid:true}}}});
+  installStealth({calculateCover:()=>({status:'calculated',coverType:'standard'})});
+  const fresh=f.roll('search',35);fresh.timestamp=200;await f.hooks.get('createChatMessage')[1](fresh);
+  const old=f.roll('search-old',5);old.timestamp=100;old.flags.pf2e.context={...fresh.flags.pf2e.context};
+  await f.hooks.get('createChatMessage')[1](old);
+  assert.equal(f.subject.actor.getFlag(ID,'explorationChecks').scene.search.message,fresh.id);
+  assert.equal(detectionState(f.first,f.subject),'observed');assert.equal(old.getFlag(ID,'seekReport'),undefined);
 });

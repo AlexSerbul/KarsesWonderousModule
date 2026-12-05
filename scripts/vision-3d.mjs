@@ -170,9 +170,10 @@ export class Geometry3DSystem {
     if (profile) profile.points = [...origins, ...t.points]; finishProfile(profile, {...result, metrics});
     return {...result, geometryMode: '3d', calculationMode: '3d-margin',marginPixels:margin,baselineVisibilityMin:baseline.visibilityMin, metrics};
   }
-  visible(observer, target) {
+  visible(observer, target, {testPoint=null}={}) {
     const a = this.prepareGeometry(observer), t = this.prepareGeometry(target), profile = beginProfile('3d-vision');
-    const result = sampleVisibility(this.safeOrigins(a, observer), t.points, (a, b) => !inVisionAngle(a, b, observer) || this.blocked(a, b, observer, profile), {any: true, zScale: this.scale()});
+    const allowed=testPoint?new Map():null,canSee=point=>{if(!testPoint)return true;const key=pointKey3D(point);if(!allowed.has(key))allowed.set(key,testPoint(point));return allowed.get(key);};
+    const result = sampleVisibility(this.safeOrigins(a, observer), t.points, (a, b) => !inVisionAngle(a, b, observer) || !canSee(b) || this.blocked(a, b, observer, profile), {any: true, zScale: this.scale()});
     if (profile) profile.points = [...a.origins, ...t.points]; finishProfile(profile, result);
     return result.visible === true;
   }
@@ -221,8 +222,11 @@ export function installGeometry3D() {
   const invalidate = () => geometry3D.clear();
   Hooks.on('canvasTearDown', invalidate);
   Hooks.on('canvasReady', invalidate);
-  for (const name of ['createWall', 'updateWall', 'deleteWall', 'createTile','updateTile','deleteTile','updateScene', 'updateAmbientLight', 'createAmbientLight', 'deleteAmbientLight', 'createRegion', 'updateRegion', 'deleteRegion','createRegionBehavior','updateRegionBehavior','deleteRegionBehavior', 'updateLevel'])
-    Hooks.on(name, () => geometry3D.invalidate({walls: true}));
+  const viewed=document=>{const scene=document?.parent?.documentName==='Region'?document.parent.parent:document?.parent;return !!scene&&scene.id===globalThis.canvas?.scene?.id;};
+  for (const name of ['createWall', 'updateWall', 'deleteWall', 'createTile','updateTile','deleteTile', 'createRegion', 'updateRegion', 'deleteRegion','createRegionBehavior','updateRegionBehavior','deleteRegionBehavior','createLevel','updateLevel','deleteLevel'])
+    Hooks.on(name, document => {if(viewed(document))geometry3D.invalidate({walls: true});});
+  for(const name of ['createAmbientLight','updateAmbientLight','deleteAmbientLight'])Hooks.on(name,document=>{if(viewed(document))geometry3D.invalidate();});
+  Hooks.on('updateScene',(scene,change)=>{if(scene.id===globalThis.canvas?.scene?.id&&['grid','width','height','padding','levels','background','foreground','environment','globalLight','darkness','tokenVision'].some(k=>Object.hasOwn(change,k)))geometry3D.invalidate({walls:true});});
   Hooks.on('deleteToken', token => {geometry3D.geometry.delete(key(token));});
   const dimensionsChanged = change => !!change.flags?.[ID]?.dimensions3D
     || Object.keys(change).some(name => name.startsWith(`flags.${ID}.dimensions3D`));

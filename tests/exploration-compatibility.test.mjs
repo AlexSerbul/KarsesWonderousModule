@@ -43,7 +43,7 @@ test("existing activity markers are adopted on reload without rolling; deactivat
   assert.equal(f.rolls.length, 0); assert.equal(f.searches.length, 0); assert.equal(avoid.sourceId, null);
   f.actor.items.set("avoid-action", {slug: "avoid-notice"}); f.actor.system.exploration = ["avoid-action"];
   await f.hooks.get("updateActor")(f.actor, {"system.exploration": ["avoid-action"]}, {}, "gm");
-  assert.deepEqual(f.deleted, [search.id]); assert.equal(f.rolls.length, 0);
+  assert.deepEqual(f.deleted, [search.id]); assert.equal(f.rolls.length, 1, "native activation without a cached check starts the selected activity");
 });
 test("Scout duplicates from the same origin are rejected; other origins and unrelated effects remain native", () => {
   const f = fixture(), scout = f.effect("scout"); scout._stats.compendiumSource = "Compendium.pf2e.other-effects.Item.EMqGwUi3VMhCjTlF";
@@ -80,4 +80,23 @@ test('internally created Search marker never generates another activity roll and
   await f.hooks.get('createItem')(effect,{kwmSearchInternal:true},'gm');assert.equal(f.searches.length,0);
   const duplicate=f.effect('action-effect-search');duplicate.system.context={origin:{actor:'Actor.pc'}};
   assert.equal(f.hooks.get('preCreateItem')(duplicate),false);
+});
+
+for(const source of ['EMqGwUi3VMhCjTlF','la8rWwUtReElgTS6','U7tuKcRePhSu2C2P'])test('removing own Scout effect '+source+' deactivates only Scout on the native sheet',async()=>{
+  const f=fixture(),item=f.effect('scout');item._stats.compendiumSource='Compendium.pf2e.other-effects.Item.'+source;
+  item.system.context={origin:{actor:f.actor.uuid}};
+  f.actor.items.set('scout',{slug:'scout'});f.actor.items.set('search',{slug:'search'});f.actor.system.exploration=['scout','search'];
+  f.actor.update=async change=>{f.actor.system.exploration=change['system.exploration'];};
+  await f.hooks.get('deleteItem')(item,{},'gm');assert.deepEqual(f.actor.system.exploration,['search']);assert.equal(f.rolls.length,0);
+});
+test('a Scout buff granted by someone else never deactivates the recipient’s own Scout activity',async()=>{
+  const f=fixture(),item=f.effect('scout');item._stats.compendiumSource='Compendium.pf2e.other-effects.Item.EMqGwUi3VMhCjTlF';
+  item.system.context={origin:{actor:'Actor.other'}};f.actor.system.exploration=['scout'];f.actor.items.set('scout',{slug:'scout'});
+  f.actor.update=()=>assert.fail('do not deactivate another source');await f.hooks.get('deleteItem')(item,{},'gm');
+  assert.deepEqual(f.actor.system.exploration,['scout']);
+});
+test('native sheet activity buttons work without PF2e Automations installed and keep Blind GM defaults',async()=>{
+  const f=fixture();game.modules.delete('pf2e-automations');f.actor.items.set('avoid',{slug:'avoid-notice'});f.actor.system.exploration=['avoid'];
+  await f.hooks.get('updateActor')(f.actor,{'system.exploration':['avoid']},{},'player');
+  assert.equal(f.rolls.length,1);assert.equal(f.rolls[0].rollMode,'blindroll');assert.equal(f.rolls[0].messageMode,'blind');
 });

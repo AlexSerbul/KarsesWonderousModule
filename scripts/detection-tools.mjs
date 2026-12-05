@@ -1,4 +1,5 @@
 import {calculatedState, overrideState} from "./detection-records.mjs";
+import {knownDegreeAdjustments} from './stealth-rules.mjs';
 import {beginProfile, finishProfile} from "./detection-debug.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
 import {visionObserves, prepareVisualSeek, seekAction, seekReach, inSeekArea, resolveSeek} from "./seek.mjs";
@@ -6,6 +7,7 @@ import {chatReportHTML, renderChatResult, nativeStealthDetails, bindObserverHove
 import {blindedPenaltyRelief} from "./stealth-senses.mjs";
 import {prepareScentObserver} from "./scent.mjs";
 import {ensureSearchEffect} from './exploration-compatibility.mjs';
+import {cachedExplorationMessage, rememberExplorationCheck, explorationStarter, contextualCheckTotal,canSearchHazard,explorationActivity,explorationCheck,invalidateExplorationEnvironment} from './exploration-session.mjs';
 import {installHearingRipples, sendHearingRipple, hearingRippleEligible} from './hearing-ripple.mjs';
 const get = key => game.settings.get(ID, key);
 const authority = () => game.user.isGM && game.users.activeGM?.id === game.user.id;
@@ -14,32 +16,52 @@ const enqueue = task => queue = queue.then(task).catch(error => console.error(ID
 const keyOf = token => token.parent.id + ":" + token.id;
 
 export function installDetectionTools({stateOf, applyState, refresh, recheckScene, describe, naturalResult}) {
+  let environmentRevision=0;
+  const assessments=new Map();
+  const signature=subject=>JSON.stringify([environmentRevision,...Array.from(subject.parent.tokens).map(t=>[
+    t.id,t.x,t.y,t.elevation,t.width,t.height,t.level?.id??t.level,
+    t.actor?.system?.perception,t.actor?.system?.skills,t.actor?.system?.traits,
+    Array.from(t.actor?.statuses??[]),t.getFlag?.(ID,'stealth')?.observers?.[subject.id]?.revision
+  ])]);
   async function process(message, {subject = null, recheck = false} = {}) {
-    const context = message.flags?.pf2e?.context ?? {}, action = seekAction({...context, isReroll: recheck ? false : context.isReroll});
+    const context = message.flags?.pf2e?.context ?? {}, action = seekAction({...context, isReroll: false});
     if (context.kwmDoorInteraction) return;
     if (!get("stealthEnabled") || !action || get("seekEnabled") === false || action === "search" && get("searchEnabled") === false
       || !recheck && message.getFlag(ID, "seekProcessed")) return;
     const seeker = subject ?? (context.kwmSeekSubject ? await fromUuid(context.kwmSeekSubject) : null)
       ?? game.scenes.get(message.speaker?.scene)?.tokens.get(message.speaker?.token);
     const roll = message.rolls?.[0];
-    if (!seeker?.actor || !Number.isFinite(roll?.total) || seeker.parent.id !== canvas.scene?.id) return;
+    if (!seeker?.actor || !Number.isFinite(roll?.total))return;
+    if(message.author&&!message.author.isGM&&!seeker.actor.testUserPermission?.(message.author,'OWNER'))return;
+    if(action==='search'){
+      await rememberExplorationCheck(seeker.actor,seeker.parent.id,action,message);
+      const saved=explorationCheck(seeker.actor,seeker.parent.id,action);
+      if(saved?.message!==message.id&&(saved?.timestamp??0)>(message.timestamp??0))return;
+    }
+    if(seeker.parent.id !== canvas.scene?.id)return;
+    const cacheKey=message.id+':'+seeker.uuid;
+    if(recheck&&assessments.get(cacheKey)===signature(seeker)+':'+roll.total)return;
     let area = context.kwmSeekArea;
     if (action === "search" && (recheck || !area)) area = {scene: seeker.parent.id, ...seeker.object.center,elevation:seeker.elevation??0, radius: Number(get("searchRadius")) || 30};
     if (action === "seek" && get("seekMode") !== "relaxed" && !area) {ui.notifications.warn("Strict Seek requires its placed area before rolling."); return;}
     const previousReport = message.getFlag(ID, "seekAssessments")?.[keyOf(seeker)] ?? message.getFlag(ID, "seekReport");
     const rows = [];
-    const targets = Array.from(seeker.parent.tokens).filter(target => target.id !== seeker.id && target.actor?.isOfType?.("creature"));
+    const targets = Array.from(seeker.parent.tokens).filter(target => target.id !== seeker.id && (target.actor?.isOfType?.("creature")||target.actor?.type==='hazard'));
     prepareVisualSeek(seeker);
     const sensoryTargets = targets.filter(target => inSeekArea(target, area) !== false && !visionObserves(seeker, target));
     if (sensoryTargets.length) await prepareScentObserver(seeker, sensoryTargets, {includeHearing: true});
     for (const target of targets) {
       const creature = !!target.actor?.isOfType("creature"), membership = inSeekArea(target, area);
       if (membership === false) continue;
+      if(!creature&&!canSearchHazard(seeker.actor,target.actor))continue;
       const prior = previousReport?.scene === seeker.parent.id ? previousReport.rows?.find(row => row.observer === target.id) : null;
-      const previous = recheck && prior ? prior.previous : creature ? stateOf(target, seeker) : "undetected";
+      const storedPair=target.getFlag?.(ID,'stealth')?.observers?.[seeker.id];
+      const actual=creature?(overrideState(storedPair)?calculatedState(storedPair):stateOf(target,seeker))
+        :target.getFlag?.(ID,'hazardDiscovered')?'observed':'undetected';
+      const previous = recheck && prior ? prior.previous : creature ? actual : "undetected";
       // A dialog may have stayed open across movement or a door change: use the prepared current cache.
       const reach = seekReach(seeker, target, {body3D: true});
-      if (reach.reachable === false) continue;
+      if (reach.reachable !== true) continue;
       const issues = membership === null ? ["Search-area membership unavailable"] : [];
       if (reach.review || reach.reachable === null) issues.push(...reach.reasons);
       let dc;
@@ -49,21 +71,24 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
       } catch { /* Missing DC is reported below. */ }
       if (!Number.isFinite(dc)) issues.push("Native Stealth DC unavailable");
       if (!Number.isFinite(naturalResult(roll))) issues.push("Natural d20 result unavailable");
-      if (Object.values(context.dosAdjustments ?? {}).some(value => Array.isArray(value) ? value.length > 0 : value && typeof value === "object" ? Object.keys(value).length > 0 : !!value)) issues.push("Degree-of-success adjustments need GM confirmation");
+      if (!knownDegreeAdjustments(context.dosAdjustments)) issues.push("Unrecognized degree-of-success adjustments need GM confirmation");
       if (message.flags?.pf2e?.modifiers?.some(modifier => modifier.enabled !== false && !modifier.ignored && JSON.stringify(modifier.predicate ?? []).includes("target:"))) issues.push("Target-dependent Perception modifiers require GM confirmation");
       if (!reach.nativeVisualState && String(seeker.actor.perception?.details ?? seeker.actor.system?.perception?.details ?? "").trim()) issues.push("Unstructured Perception senses require GM confirmation");
-      const current = stateOf(target, seeker);
+      const current = actual;
       const relief = seeker.actor.hasCondition?.("blinded") || seeker.actor.statuses?.has?.("blinded")
         ? blindedPenaltyRelief(message.flags?.pf2e?.modifiers, reach.senses ?? []) : 0;
       if (relief) issues.push("Native Blinded penalty recalculated for a precise nonvisual sense; other status penalties retained");
-      const total = roll.total + relief;
-      const result = resolveSeek({previous, current, total, dc, natural: naturalResult(roll), ceiling: reach.ceiling, issues});
+      const total = contextualCheckTotal(seeker.actor, 'perception', target, roll, context) + relief;
+      const result = resolveSeek({previous, current, total, dc, natural: naturalResult(roll), ceiling: reach.ceiling, issues,degreeAdjustments:context.dosAdjustments});
+      if(!creature&&result.degree>=2)result.state='observed';
       const computed = result.proposedState ?? result.state;
       const calculated = result.status === "resolved" || Number.isInteger(result.degree) && result.proposedState != null;
       // Seek updates the calculated state beneath an independent GM override.
       const preserveManual = recheck && target.getFlag?.(ID, "stealth")?.observers?.[seeker.id]?.manual;
       if (preserveManual) result.reasons = [...(result.reasons ?? []), "GM override retained during saved Search update"];
       const apply = calculated && get("stealthApplyResults") !== false;
+      if(!creature&&apply&&result.degree>=2&&!target.getFlag?.(ID,'hazardDiscovered'))
+        await target.update({hidden:false,[`flags.${ID}.hazardDiscovered`]:true});
       let pair;
       if (creature && calculated) pair = await applyState(target, seeker, computed, {apply, review: result.status === "review",
         reviewFingerprint: JSON.stringify([message.id, total, dc, issues, seeker.x, seeker.y, target.x, target.y, reach.reasons]),
@@ -78,29 +103,31 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
       if (hearingRippleEligible({recheck,apply,degree:result.degree,computed,state:stateOf(target,seeker),
         hearing:reach.hearing,visualLOS:reach.visualLOS,override:overrideState(pair)}))
         await sendHearingRipple(seeker, target);
-      rows.push({...result, gmOverride: !!overrideState(pair), status: pair?.review === false ? "resolved" : result.status, state: stateOf(target, seeker), calculatedState: pair ? calculatedState(pair) : computed, pairRevision: pair?.revision ?? 0, applied: apply, review: (pair ? pair.review : result.status === "review") || !apply && !preserveManual, observer: target.id, uuid: target.uuid, name: target.name,
+      rows.push({...result, gmOverride: !!overrideState(pair), status: pair?.review === false ? "resolved" : result.status, state: creature?stateOf(target, seeker):target.getFlag?.(ID,'hazardDiscovered')?'observed':'undetected', calculatedState: pair ? calculatedState(pair) : computed, pairRevision: pair?.revision ?? 0, applied: apply, review: (pair ? pair.review : result.status === "review") || !apply && !preserveManual, observer: target.id, uuid: target.uuid, name: target.name,
         previous, dc, dcLabel: "Stealth DC", total, senses: reach.senses, reasons: [...(result.reasons ?? []), ...reach.reasons]});
     }
-    const doors = await game.modules.get(ID)?.api?.doors?.discover?.({seeker, roll, area}) ?? [];
+    const doors = await game.modules.get(ID)?.api?.doors?.discover?.({seeker, roll, area,context}) ?? [];
     const doorHTML = game.modules.get(ID)?.api?.doors?.summary?.(doors) ?? '';
     const data = {source: message.id, subject: seeker.uuid, actor: seeker.actor.uuid, scene: seeker.parent.id, action, rows, doors, total: roll.total, area};
-    if (!recheck) {
+    if (!recheck||!message.getFlag(ID,'seekReport')) {
       const details = nativeStealthDetails(message.flavor ?? "", undefined, await describe(action));
       await message.update({blind: true, whisper: game.users.filter(user => user.isGM).map(user => user.id),
         flavor: details.html + chatReportHTML(seeker, action, roll.total, rows, {heading: details.heading}) + doorHTML,
         ["flags." + ID + ".seekReport"]: data, ["flags." + ID + ".seekProcessed"]: true});
     } else await message.setFlag(ID, "seekAssessments", {...message.getFlag(ID, "seekAssessments"), [keyOf(seeker)]: data});
-    if (action === "search") await seeker.actor.setFlag(ID, "searchRoll", {message: message.id, active: true});
+    if (action === "search") {
+      const pointer=seeker.actor.getFlag(ID,'searchRoll');
+      if(pointer?.message!==message.id||pointer?.scene!==seeker.parent.id||!pointer.active)
+        await seeker.actor.setFlag(ID, "searchRoll", {message: message.id, scene:seeker.parent.id, active: true});
+    }
     game.pf2e.effectPanel?.refresh?.();
+    assessments.set(cacheKey,signature(seeker)+':'+roll.total);
+    if(assessments.size>1000)assessments.delete(assessments.keys().next().value);
     return data;
   }
   async function updateSearch(subject) {
     if (!get("stealthEnabled") || !game.user.isGM || !subject?.actor) return;
-    const pointer = subject.actor.getFlag(ID, "searchRoll");
-    const candidates = Array.from(game.messages.values()).filter(message => seekAction({...message.flags?.pf2e?.context, isReroll: false}) === "search"
-      && (message.id === pointer?.message || message.flags?.pf2e?.context?.kwmSeekSubject === subject.uuid
-        || subject.actorLink && message.speaker?.actor === subject.actor.id));
-    const message = candidates.sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0))[0] ?? game.messages.get(pointer?.message);
+    const message = cachedExplorationMessage(subject,'search');
     if (!message) {ui.notifications.warn("Roll Search for this character first. Update never rolls new dice."); return;}
     return process(message, {subject, recheck: true});
   }
@@ -110,15 +137,19 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     if (!subject?.actor?.isOwner && !game.user.isGM) return;
     const statistic = subject?.actor?.getStatistic("perception");
     if (!statistic?.check?.roll) {ui.notifications.warn("Select a character with native Perception first."); return;}
-    return statistic.check.roll({token: subject, extraRollOptions: ["action:search"], traits: ["concentrate", "exploration", "secret"],
+    return statistic.check.roll({token: subject, extraRollOptions: ["action:search","action:seek"], traits: ["concentrate", "exploration", "secret"],
       title: "Search", rollMode: "blindroll", messageMode: "blind"});
   }
+  const startCached=explorationStarter();
   async function startSearch(subject){
     subject=subject?.document??subject;
     if(!get('stealthEnabled') || get('searchEnabled')===false || get('seekEnabled')===false || !subject?.actor
       || !subject.actor.isOwner&&!game.user.isGM)return;
     await ensureSearchEffect(subject.actor);
-    return rollSearch(subject);
+    const saved=explorationCheck(subject.actor,subject.parent.id,'search');
+    if(saved?.message){const pointer=subject.actor.getFlag(ID,'searchRoll');if(!pointer?.active||pointer.scene!==subject.parent.id)
+      await subject.actor.setFlag(ID,'searchRoll',{message:saved.message,scene:subject.parent.id,active:true});}
+    return startCached(subject,'search',()=>rollSearch(subject));
   }
   let updating = false;
   async function updateScene({notify = true} = {}) {
@@ -126,17 +157,46 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     updating = true;
     const profile = beginProfile("global-stealth-update");
     try {
-      await recheckScene();
+      await recheckScene({force:notify});
       for (const token of canvas.scene.tokens) if (token.actor?.getFlag?.(ID, "searchRoll")?.active) await updateSearch(token);
       await refresh();
       if (notify) ui.notifications.info("Stealth system updated for this scene using saved checks. No new dice rolled.");
     } finally {finishProfile(profile); updating = false;}
   }
   let movementRevision = 0, movementEpoch = 0, movementTask = null;
+  const automaticMovement=()=>get('stealthUpdateOnMovement')||Array.from(canvas.scene?.tokens??[]).some(t=>explorationActivity(t.actor,'search')||explorationActivity(t.actor,'avoid-notice'));
   const moved = new Set();
-  Hooks.on("canvasTearDown", () => {movementEpoch++; moved.clear(); movementTask = null;});
+  let environmentTimer=null;
+  const invalidate=()=>{
+    environmentRevision++;
+    invalidateExplorationEnvironment();
+    if(environmentTimer)clearTimeout(environmentTimer);
+    if(!authority()||!get('stealthEnabled')||!canvas.ready)return;
+    const scene=canvas.scene,epoch=movementEpoch;
+    environmentTimer=setTimeout(()=>{environmentTimer=null;if(epoch===movementEpoch&&canvas.scene===scene)enqueue(()=>updateScene({notify:false}));},40);
+  };
+  Hooks.on('canvasReady',()=>{assessments.clear();invalidate();});
+  Hooks.on("canvasTearDown", () => {movementEpoch++; moved.clear(); movementTask = null;assessments.clear();if(environmentTimer)clearTimeout(environmentTimer);environmentTimer=null;});
+  for(const hook of ['createWall','updateWall','deleteWall','createTile','updateTile','deleteTile','createAmbientLight','updateAmbientLight','deleteAmbientLight','createRegion','updateRegion','deleteRegion','createRegionBehavior','updateRegionBehavior','deleteRegionBehavior','createLevel','updateLevel','deleteLevel'])
+    Hooks.on(hook,document=>{const scene=document.parent?.documentName==='Region'?document.parent.parent:document.parent;if(scene?.id===canvas.scene?.id)invalidate();});
+  Hooks.on('updateScene',(scene,change)=>{if(scene.id===canvas.scene?.id&&['darkness','environment','globalLight','levels'].some(k=>Object.hasOwn(change,k)))invalidate();});
+  Hooks.on('updateActor',(actor,change,options={})=>{if(!options.kwmStealthInternal&&!options.kwmSearchInternal&&!options.kwmExplorationInternal
+    &&(Object.keys(change).some(k=>/^system\.(perception|skills|traits|exploration|details\.level)(\.|$)/.test(k))
+      ||['perception','skills','traits','exploration'].some(k=>Object.hasOwn(change.system??{},k))||change.system?.details?.level
+      ||change.flags?.[ID]?.searchRoll||change[`flags.${ID}.searchRoll`])&&Array.from(canvas.scene?.tokens??[]).some(t=>t.actor?.uuid===actor.uuid))invalidate();});
+  Hooks.on('updateToken',(token,change)=>{if(token.parent?.id===canvas.scene?.id&&['sight','light','detectionModes','width','height','rotation','hidden'].some(k=>Object.hasOwn(change,k)))invalidate();});
+  for(const hook of ['createItem','updateItem','deleteItem'])Hooks.on(hook,(item,change,options={})=>{
+    const opts=hook==='updateItem'?options:change;
+    if(opts?.kwmStealthInternal||opts?.kwmSearchInternal||opts?.kwmExplorationPreserve)return;
+    if(['condition','effect','feat','equipment','armor','weapon'].includes(item.type)&&Array.from(canvas.scene?.tokens??[]).some(t=>t.actor?.uuid===(item.actor??item.parent)?.uuid))invalidate();
+  });
+  for(const hook of ['createActiveEffect','updateActiveEffect','deleteActiveEffect'])Hooks.on(hook,(effect,change,options={})=>{
+    const opts=hook==='updateActiveEffect'?options:change;if(opts?.kwmStealthInternal)return;
+    if(Array.from(canvas.scene?.tokens??[]).some(t=>t.actor?.uuid===effect.parent?.uuid))invalidate();
+  });
+  Hooks.on('updateSetting',setting=>{const key=String(setting.key??setting.id);if(key.startsWith(ID+'.')&&/\.(stealth|seek|search|scent|geometry|cover)/.test(key))invalidate();});
   Hooks.on("updateToken", (token, change) => {
-    if (!authority() || !get("stealthEnabled") || !get("stealthUpdateOnMovement") || !canvas.ready
+    if (!authority() || !get("stealthEnabled") || !automaticMovement() || !canvas.ready
       || token.parent?.id !== canvas.scene?.id || !token.actor?.isOfType?.("creature") || token.object?.isPreview
       || !["x", "y", "elevation", "level"].some(key => Object.hasOwn(change, key))) return;
     moved.add(token); movementRevision++;
@@ -162,17 +222,17 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
           do {animation = object?.movementAnimationPromise; try {await animation;} catch { /* A replaced animation is checked below. */ }}
           while (!object?.destroyed && object?.movementAnimationPromise && animation !== object.movementAnimationPromise);
           if (!currentScene()) return;
-          while (object?.isDragged && !object.destroyed && document.object===object && currentScene() && get("stealthUpdateOnMovement")) await new Promise(resolve => setTimeout(resolve, 16));
+          while (object?.isDragged && !object.destroyed && document.object===object && currentScene() && automaticMovement()) await new Promise(resolve => setTimeout(resolve, 16));
           moved.delete(document);
         }
         if (!currentScene()) return;
         revision = movementRevision;
         if(!relevantMovement)continue;
         await enqueue(async () => {
-          if (currentScene() && authority() && get("stealthEnabled") && get("stealthUpdateOnMovement"))
+          if (currentScene() && authority() && get("stealthEnabled") && automaticMovement())
             await updateScene({notify: false});
         });
-      } while (currentScene() && revision !== movementRevision && get("stealthUpdateOnMovement"));
+      } while (currentScene() && revision !== movementRevision && automaticMovement());
     })().catch(error => console.error(ID + " | Movement stealth update", error)).finally(() => {if (epoch === movementEpoch) {movementTask = null; moved.clear();}});
     return movementTask;
   });
@@ -181,7 +241,7 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     const context = message.flags?.pf2e?.context;
     if (context?.isReroll && context.kwmDetectionAction) {
       const details = nativeStealthDetails(message.flavor ?? "");
-      message.updateSource({flavor: details.html + '<p class="kwm-reroll-review">Use Update on this kept reroll to apply its results. No additional die will be rolled.</p>',
+      message.updateSource({flavor: details.html,
         blind: true, whisper: game.users.filter(user => user.isGM).map(user => user.id)});
       return;
     }
@@ -253,8 +313,7 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     if(!authority()||!actor||item.getFlag?.(ID,'explorationActivity')!=='search'&&!['kwm-activity-search','action-effect-search'].includes(item.slug??item.system?.slug))return;
     if((actor.itemTypes?.effect??[]).some(effect=>effect.id!==item.id&&effect.getFlag?.(ID,'explorationActivity')==='search'))return;
     return enqueue(async()=>{const pointer=actor.getFlag?.(ID,'searchRoll');if(pointer?.active)await actor.setFlag(ID,'searchRoll',{...pointer,active:false});
-      const active=actor.system?.exploration??[],next=active.filter(id=>actor.items?.get(id)?.slug!=='search');
-      if(next.length!==active.length)await actor.update({'system.exploration':next},{kwmSearchInternal:true});});
+      });
   });
   const module = game.modules.get(ID);
   module.api = {...module.api, rollSearch, startSearch, updateSearch: subject => enqueue(() => updateSearch(subject)), updateScene: () => enqueue(updateScene)};

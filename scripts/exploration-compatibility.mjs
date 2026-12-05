@@ -1,10 +1,11 @@
 import {MODULE_ID as ID} from "./settings.mjs";
 const sourceOf = item => item.getFlag?.(ID, "explorationSource") ?? item.flags?.[ID]?.explorationSource ?? item.sourceId ?? item._stats?.compendiumSource ?? item.flags?.core?.sourceId ?? "";
-const slugOf = item => item.slug ?? item.system?.slug;
+const slugOf = item => item?.slug ?? item?.system?.slug;
 const managed = new Map([["action-effect-avoid-notice", "avoid-notice"], ["action-effect-search", "search"]]);
 const originOf = item => item.system?.context?.origin?.actor ?? null;
-function enabled() {return game.settings.get(ID, "stealthEnabled") && game.modules.get("pf2e-automations")?.active;}
+function enabled() {return game.settings.get(ID, "stealthEnabled");}
 const searchStarts=new WeakMap();
+const installations=new WeakSet();
 /** Reuse the activity marker without firing a second provider-generated roll. */
 export async function ensureSearchEffect(actor){
   if(searchStarts.has(actor))return searchStarts.get(actor);
@@ -35,8 +36,24 @@ export async function ensureSearchEffect(actor){
 }
 /** Adapt the reviewed Automations activity-effect producer; never react to arbitrary skill rolls or actor list changes. */
 export function installExplorationCompatibility() {
+  if(installations.has(Hooks))return;
+  installations.add(Hooks);
+  const authority=()=>game.user.isGM&&game.users.activeGM?.id===game.user.id;
+  const created=new Set();
   const reviewed = new Set(["1.3.11", "1.4.13"]);
   const supported = () => reviewed.has(game.modules.get("pf2e-automations")?.version);
+  const start = (actor,action) => {
+    if(game.modules.get('pf2e-automations')?.active&&!supported())return;
+    const matches=Array.from(globalThis.canvas?.scene?.tokens??[]).filter(token=>token.actor?.uuid===actor?.uuid);
+    const selected=(canvas.tokens?.controlled??[]).map(token=>token.document).filter(token=>matches.includes(token));
+    const token=selected.length===1?selected[0]:matches.length===1?matches[0]:null;
+    if(!token)return;
+    const api=game.modules.get(ID)?.api;
+    if(action==='search')return api?.startSearch?.(token)??api?.rollSearch?.(token);
+    if(api?.startAvoidNotice)return api.startAvoidNotice(token);
+    const statistic=actor.getStatistic?.('stealth')??actor.skills?.stealth;
+    return statistic?.check?.roll?.({token,title:'Avoid Notice',extraRollOptions:['action:avoid-notice'],traits:['exploration','secret'],rollMode:'blindroll',messageMode:'blind'});
+  };
   const adoption = (source, action) => ({"system.slug": "kwm-activity-" + action,
     "_stats.compendiumSource": null, "flags.core.-=sourceId": null,
     [`flags.${ID}.explorationSource`]: source, [`flags.${ID}.explorationActivity`]: action});
@@ -65,25 +82,30 @@ export function installExplorationCompatibility() {
     item.updateSource(adoption(source, action));
   });
   Hooks.on("updateActor", (actor, change, _options, userId) => {
-    if (!enabled() || !supported() || userId !== game.user.id
+    if (!enabled() || !authority() || _options?.kwmSearchInternal || _options?.kwmStealthInternal || _options?.kwmExplorationInternal
       || !Object.hasOwn(change, "system.exploration") && !Object.hasOwn(change.system ?? {}, "exploration")) return;
     const active = new Set((actor.system?.exploration ?? []).map(id => slugOf(actor.items.get(id))));
     const removed = (actor.itemTypes?.effect ?? []).filter(effect => {
       const activity = effect.getFlag?.(ID, "explorationActivity");
       return activity && !active.has(activity);
     });
-    if (removed.length) return actor.deleteEmbeddedDocuments("Item", removed.map(effect => effect.id));
+    return (async()=>{
+      if(removed.length)await actor.deleteEmbeddedDocuments("Item", removed.map(effect => effect.id));
+      for(const action of ['search','avoid-notice'])if(active.has(action))await start(actor,action);
+    })();
   });
   const stopping = new WeakSet();
   Hooks.on("deleteItem", async (item, options = {}, userId) => {
-    if (!enabled() || !supported() || userId !== game.user.id || options.kwmExplorationPreserve) return;
+    if (!enabled() || userId !== game.user.id || options.kwmExplorationPreserve || options.kwmStealthInternal) return;
     const actor = item.actor ?? item.parent;
     if (!actor || stopping.has(actor)) return;
     const subjectId = item.getFlag?.(ID, "stealthToken");
     const subject = subjectId && (globalThis.fromUuidSync?.(subjectId) ?? Array.from(canvas.scene?.tokens ?? []).find(token => token.uuid === subjectId));
     const session = subject?.getFlag?.(ID, "stealth");
+    const scoutSources=['EMqGwUi3VMhCjTlF','la8rWwUtReElgTS6','U7tuKcRePhSu2C2P'];
+    const ownScout=scoutSources.some(id=>sourceOf(item).endsWith('.'+id))&&(!originOf(item)||originOf(item)===actor.uuid);
     const activity = item.getFlag?.(ID, "explorationActivity") ?? managed.get(slugOf(item))
-      ?? (session?.activity === "avoid-notice" && session.phase === "exploration" ? "avoid-notice" : null);
+      ?? (ownScout?'scout':null) ?? (session?.activity === "avoid-notice" && session.phase === "exploration" ? "avoid-notice" : null);
     if (!activity) return;
     stopping.add(actor);
     try {
@@ -93,25 +115,28 @@ export function installExplorationCompatibility() {
       const partners = (actor.itemTypes?.effect ?? []).filter(effect => effect.id !== item.id
         && effect.getFlag?.(ID, "explorationActivity") === activity);
       if (partners.length) await actor.deleteEmbeddedDocuments("Item", partners.map(effect => effect.id), {kwmExplorationPreserve: true});
-      if (activity === "avoid-notice" && game.user.isGM) for (const token of canvas.scene?.tokens ?? []) {
+      if (activity === "avoid-notice" && !subjectId && game.user.isGM) for (const token of canvas.scene?.tokens ?? []) {
         if (token.actor?.uuid === actor.uuid && token.getFlag?.(ID, "stealth")?.activity === "avoid-notice")
           await game.modules.get(ID).api.reveal(token);
       }
     } finally {stopping.delete(actor);}
   });
   Hooks.on("createItem", (item, options, userId) => {
-    if (options?.kwmSearchInternal || !enabled() || !supported() || userId !== game.user.id) return;
+    if (options?.kwmSearchInternal || !enabled() || !supported() || !authority()) return;
     const action = item.getFlag?.(ID, "explorationActivity");
     if (!["avoid-notice", "search"].includes(action)) return;
-    const actor = item.actor ?? item.parent;
-    const matches = Array.from(canvas.scene?.tokens ?? []).filter(token => token.actor?.uuid === actor?.uuid);
-    const selected = (canvas.tokens?.controlled ?? []).map(token => token.document).filter(token => matches.includes(token));
-    const token = selected.length === 1 ? selected[0] : matches.length === 1 ? matches[0] : null;
-    if (!token) {ui.notifications.warn("Select this character's token in the current scene, then roll " + (action === "search" ? "Search" : "Avoid Notice") + "."); return;}
-    if (action === "search") return game.modules.get(ID).api.rollSearch(token);
-    const statistic = actor.getStatistic?.("stealth") ?? actor.skills?.stealth;
-    if (!statistic?.check?.roll) return;
-    return statistic.check.roll({token, title: "Avoid Notice", extraRollOptions: ["action:avoid-notice"],
-      traits: ["exploration", "secret"], rollMode: "blindroll", messageMode: "blind"});
+    const key=(item.parent?.uuid??item.actor?.uuid)+':'+item.id;
+    if(created.has(key))return;
+    created.add(key);if(created.size>1000)created.delete(created.values().next().value);
+    return start(item.actor??item.parent,action);
+  });
+  Hooks.on('canvasReady',async()=>{
+    if(!enabled()||!game.user.isGM||game.users.activeGM?.id!==game.user.id)return;
+    const seen=new Set();
+    for(const token of canvas.scene?.tokens??[])if(token.actor&&!seen.has(token.actor.uuid)){
+      seen.add(token.actor.uuid);
+      const active=new Set((token.actor.system?.exploration??[]).map(id=>slugOf(token.actor.items?.get(id))));
+      for(const action of ['search','avoid-notice'])if(active.has(action))await start(token.actor,action);
+    }
   });
 }

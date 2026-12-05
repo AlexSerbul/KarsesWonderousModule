@@ -6,9 +6,10 @@ import {prepareVisualSeek, visualSeekReach, visionObserves, prepareSeekRoll, see
 import {installDetectionTools} from "./detection-tools.mjs";
 import {auditSenses, preparedSenses, formatSense, senseDistance, hasDisappearance, blindedPenaltyRelief, seesInvisibleSense} from "./stealth-senses.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
-import {DETECTION_STATES, isUnseen, stealthAction, observerStealthTotal, resolveStealth, stealthAttackDC} from "./stealth-rules.mjs";
+import {DETECTION_STATES, isUnseen, stealthAction, observerStealthTotal, resolveStealth, stealthAttackDC,knownDegreeAdjustments} from "./stealth-rules.mjs";
 import {reportHTML, chatReportHTML, renderChatResult, nativeStealthDetails, bindObserverHover, bindDetectionControls, renderEffectResults, clearLegacyTokenBadge, escapeHTML as escape} from "./stealth-ui.mjs";
 import {INTERNAL_CHANGE, hasExternalCondition, syncNativeConditions, targetConditionOptions} from "./stealth-conditions.mjs";
+import {cachedExplorationMessage, rememberExplorationCheck, explorationActivity, explorationStarter, stealthInitiative, contextualCheckTotal,explorationBase,explorationEnvironment,explorationCheck} from './exploration-session.mjs';
 
 const get = key => game.settings.get(ID, key);
 const stateData = token => token?.document?.getFlag(ID, "stealth") ?? token?.getFlag?.(ID, "stealth") ?? {};
@@ -69,6 +70,13 @@ const enqueue = task => { queue = queue.then(task).catch(reportError); return qu
 const managementDialogs = new Map();
 const assessmentKey = subject => `${subject.parent.id}:${subject.id}`;
 const actionDescriptions = new WeakMap();
+const pairAssessments=new Map();
+const pairSignature=(subject,observer,message)=>JSON.stringify([explorationEnvironment(),message.id,message.rolls?.[0]?.total,
+  stateData(subject).observers?.[observer.id]?.revision,...[subject,observer].map(t=>[
+    t.x??t.object?.center?.x,t.y??t.object?.center?.y,t.elevation,t.width,t.height,t.rotation,t.level?.id??t.level,
+    scentRules(t.actor),Array.from(t.actor?.statuses??[]),Array.from(feats(t.actor)),
+    t.actor?.getStatistic?.('perception')?.dc?.value,t.actor?.getStatistic?.('stealth')?.check?.mod,
+    (t.actor?.itemTypes?.effect??[]).map(i=>[i.id,i.isExpired,i.system?.rules])])]);
 
 async function nativeActionDescription(action) {
   const ids = {seek: "BlAOM2X92SI6HMtJ", search: "TiNDYUGlMmxzxBYU", hide: "XMcnh4cSI32tljXa", sneak: "VMozDqMMuK5kpoX4", "avoid-notice": "IE2nThCmoyhQA0Jn"};
@@ -86,16 +94,19 @@ async function nativeActionDescription(action) {
 }
 
 function savedRoll(subject) {
+  if(stateData(subject).activity==='avoid-notice' && stateData(subject).phase==='exploration')
+    return cachedExplorationMessage(subject,'avoid-notice');
   const pointer = subject.actor?.getFlag?.(ID, "stealthRoll");
   const referenced = [stateData(subject).report, pointer?.report].map(id => game.messages.get(id)).filter(Boolean);
   const candidates = Array.from(game.messages.values()).filter(message => {
     if (!Number.isFinite(message.rolls?.[0]?.total) || !stealthAction({...message.flags?.pf2e?.context, isReroll: false})) return false;
     const report = message.getFlag(ID, "stealthReport");
+    if(message.speaker?.scene!==subject.parent.id&&report?.subject!==subject.uuid)return false;
     return referenced.includes(message) || report?.actor === subject.actor.uuid
       || message.speaker?.scene === subject.parent.id && message.speaker?.token === subject.id
       || subject.actorLink && message.speaker?.actor === subject.actor.id;
   });
-  return candidates.sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0))[0] ?? referenced.find(message => message.rolls?.length);
+  return candidates.sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0))[0] ?? referenced.find(message => message.rolls?.length&&message.speaker?.scene===subject.parent.id);
 }
 
 function savedAssessment(subject, message) {
@@ -153,7 +164,7 @@ function encounterFor(subject) {
 }
 
 async function enterEncounter(subject, combat) {
-  if (!subject || !combat || combat.active === false) return;
+  if (!subject || !combat || combat.active === false || combat.started===false || combat.started==null&&!combat.round) return;
   const current = stateData(subject);
   if (current.activity !== "avoid-notice" || current.phase !== "exploration") return;
   // Change the tracking effect in place: deleting it would invoke Reveal.
@@ -194,8 +205,13 @@ async function syncEffect(subject, report) {
       duration: {value: -1, unit: "unlimited", expiry: null, sustained: false}, start: {value: game.time.worldTime, initiative: null},
       tokenIcon: {show: true}, rules: []},
     flags: {[ID]: {stealthToken: subject.uuid, report: report ?? stateData(subject).report}}};
-  if (effects.length) await effects[0].update({[`flags.${ID}.stealthToken`]: subject.uuid, [`flags.${ID}.report`]: data.flags[ID].report,
-    name: data.name, "system.description.value": data.system.description.value}, {[INTERNAL_CHANGE]: true});
+  if (effects.length) {
+    const effect=effects[0];
+    if(effect.getFlag(ID,'stealthToken')!==subject.uuid||effect.getFlag(ID,'report')!==data.flags[ID].report
+      ||effect.name!==data.name||effect.system?.description?.value!==data.system.description.value)
+      await effect.update({[`flags.${ID}.stealthToken`]: subject.uuid, [`flags.${ID}.report`]: data.flags[ID].report,
+        name: data.name, "system.description.value": data.system.description.value}, {[INTERNAL_CHANGE]: true});
+  }
   else await actor.createEmbeddedDocuments("Item", [data], {[INTERNAL_CHANGE]: true});
 }
 
@@ -369,16 +385,20 @@ function sceneObserverState(subject, observer, previous, computed, calculateCove
   const discovery = previous?.discoveryState ?? (previous?.source === "seek" ? calculatedState(previous) : null);
   if (previous?.stealth?.valid !== false && discovery && rank[discovery] < rank[computed.state]) entry = {...computed, state: discovery};
   const exceptions = feats(subject.actor);
-  if (!["legendary-sneak", "very-very-sneaky", "camouflage"].some(feat => exceptions.has(feat)) && visionObserves(observer, subject)) {
+  if (entry.state!=='observed' && !["legendary-sneak", "very-very-sneaky", "camouflage"].some(feat => exceptions.has(feat)) && visionObserves(observer, subject)) {
     if (cover == null) {try {const result = calculateCover(observer.object, subject.object); if (result.status === "calculated") cover = result.coverType;} catch {}}
     if (["none", "lesser"].includes(cover)) entry = {...entry, state: "observed"};
   }
   return entry;
 }
 
-async function processStealth(message, calculateCover, {subject: selected, recheck = false, sceneRecheck = false} = {}) {
+async function processStealth(message, calculateCover, {subject: selected, recheck = false, sceneRecheck = false,force=false} = {}) {
   const context = message.flags?.pf2e?.context;
-  const action = stealthAction(recheck ? {...context, isReroll: false} : context);
+  const initiativeSession=stateData(selected ?? fromUuidSync(context?.origin?.token));
+  const initiative = stealthInitiative(context) && (explorationActivity(selected?.actor ?? message.actor, 'avoid-notice')
+    || initiativeSession.activity==='avoid-notice'&&initiativeSession.active!==false);
+  const action = initiative ? 'avoid-notice' : stealthAction({...context, isReroll:false});
+  const encounterRoll=initiative&&(!recheck||initiativeSession.phase==='combat');
   if (context?.kwmDoorInteraction && context.kwmDoorInteraction.action !== 'peek') return;
   if(!selected && context?.kwmDoorInteraction?.action==='peek')selected=await fromUuid(context.kwmDoorInteraction.token);
   if (!action || !recheck && message.getFlag(ID, "stealthProcessed") || !get("stealthEnabled")) return;
@@ -390,24 +410,43 @@ async function processStealth(message, calculateCover, {subject: selected, reche
     ui.notifications.warn("KarsesPF2eStealth&Cover: select the character's scene token before rolling Hide, Sneak, or Avoid Notice.");
     return;
   }
+  if(message.author&&!message.author.isGM&&!subject.actor.testUserPermission?.(message.author,'OWNER'))return;
   const profile = beginProfile("stealth-assessment", {subject: subject.id, action});
   const natural = naturalResult(roll);
   const abilities = feats(subject.actor);
   const current = stateData(subject);
+  if(action==='avoid-notice'&&!recheck)await rememberExplorationCheck(subject.actor,scene.id,action,message);
+  const cached=action==='avoid-notice'?explorationCheck(subject.actor,scene.id,action):null;
+  if(!recheck&&cached?.message!==message.id&&(cached?.timestamp??0)>(message.timestamp??0))return;
   const previousAssessment = recheck ? savedAssessment(subject, message) : null;
   const originalBase = context.kwmStealthBase;
   // Exploration can be rolled off-scene, but an available endpoint must obey
   // Sneak's exposure rule. Never infer protection merely from a successful roll.
   const checksCover = action !== "avoid-notice" || !!(subject.object && canvas.scene?.id === scene.id);
   const rows = [];
+  const contactChanges={};
+  const initiativeCombat=encounterRoll?encounterFor(subject):null;
   for (const observer of scene.tokens) {
     if (observer.id === subject.id || !creature(observer.actor)) continue;
-    await prepareScentObserver(observer, [subject]);
+    if(initiativeCombat&&!Array.from(initiativeCombat.combatants??[]).some(c=>c.token?.uuid===observer.uuid))continue;
     const priorRow = previousAssessment?.rows?.find(row => row.observer === observer.id);
+    if(recheck&&!force&&priorRow&&pairAssessments.get(subject.uuid+'|'+observer.uuid)===pairSignature(subject,observer,message)){
+      rows.push({...priorRow,unchanged:true});continue;
+    }
+    await prepareScentObserver(observer, [subject]);
+    const contact = action==='avoid-notice' ? seekReach(observer,subject,{body3D:true}) : null;
+    // A high cached roll has no effect against an observer with no sensory contact.
+    if(contact&&contact.reachable!==true){
+      const previous=current.observers?.[observer.id];
+      if(previous&&!previous.correction?.active&&!['undetected','unnoticed'].includes(calculatedState(previous)))
+        contactChanges[observer.id]=calculateRecord(previous,'undetected',{source:'sensory-contact-lost',apply:get('stealthApplyResults')!==false,
+          causes:[{type:'sensory-limitation',contact:false}]});
+      continue;
+    }
     const baseline = recheck ? priorRow?.previous
       ?? (originalBase?.scene === scene.id ? originalBase.observers?.[observer.id] : null)
       ?? ["unnoticed", "undetected", "hidden"].find(state => hasExternalCondition(subject.actor, state))
-      ?? "observed"
+      ?? (action==='avoid-notice'?baseDetectionState(subject,observer):"observed")
       : baseDetectionState(subject, observer);
     const previous = effectiveState(baseline, subject, observer);
     const issues = [], notes = [];
@@ -423,7 +462,7 @@ async function processStealth(message, calculateCover, {subject: selected, reche
       }
     } catch { issues.push(checksCover ? "Perception or cover calculation unavailable" : "Perception DC unavailable"); }
     if (!Number.isFinite(natural)) issues.push("Natural d20 result unavailable");
-    if (context.dosAdjustments && Object.keys(context.dosAdjustments).length) issues.push("Degree-of-success adjustments need GM review");
+    if (!knownDegreeAdjustments(context.dosAdjustments)) issues.push("Unrecognized degree-of-success adjustments need GM review");
     const modifiers = message.flags?.pf2e?.modifiers ?? [];
     const rollOptions = new Set(context.options ?? []);
     const nativeCover = rollOptions.has("self:cover-level:greater-prone") ? 0
@@ -438,8 +477,9 @@ async function processStealth(message, calculateCover, {subject: selected, reche
     const takingCover = takeCoverEffects(subject.actor).length > 0;
     const nativeGreater = (subject.actor.itemTypes?.effect ?? []).some(item => isNativeCover(item) && !item.isExpired && coverSelection(item)?.level === "greater");
     const retainedNativeBonus = takingCover || recheck && !nativeGreater ? 0 : nativeCover;
-    const adjusted = checksCover && get("stealthCoverBonuses") ? observerStealthTotal(roll.total, modifiers, cover, action, true, retainedNativeBonus)
-      : {total: roll.total, coverBonus: 0};
+    const contextualTotal=contextualCheckTotal(subject.actor,'stealth',observer,roll,context);
+    const adjusted = checksCover && get("stealthCoverBonuses") ? observerStealthTotal(contextualTotal, modifiers, cover, action==='avoid-notice'?'sneak':action, true, retainedNativeBonus)
+      : {total: contextualTotal, coverBonus: 0};
     const senses = sensesFor(observer, subject).filter(sense => sense.type === "scent" || get("stealthSenseReview"));
     // Foil Senses confirms precautions, while the physical applicability of each special sense still needs review.
     if (abilities.has("foil-senses")) notes.push("Foil Senses: precautions taken; no automatic success");
@@ -466,8 +506,11 @@ async function processStealth(message, calculateCover, {subject: selected, reche
       invisible: (has(subject.actor, "invisible") || hasDisappearance(subject.actor)) && !seesInvisible(observer, subject),
       legendarySneak: abilities.has("legendary-sneak") || abilities.has("very-very-sneaky"), foilSenses: abilities.has("foil-senses"),
       specialSenses: senses, precautions: get("stealthSensePrecautions") === "assume",
-      preciseSense: senses.some(sense => sense.acuity === "precise" && sense.inRange === true && sense.applicable === true && !sense.uncertain), issues});
-    if (recheck && obsoleteStealth(current.observers?.[observer.id], message.id)) {
+      preciseSense: senses.some(sense => sense.acuity === "precise" && sense.inRange === true && sense.applicable === true && !sense.uncertain), issues,degreeAdjustments:context.dosAdjustments});
+    const priorStealth=current.observers?.[observer.id]?.stealth;
+    const newCachedAction=recheck&&action==='avoid-notice'&&current.report===message.id&&cached?.message===message.id
+      &&priorStealth?.rollId!==message.id&&(priorStealth?.valid!==false||(message.timestamp??0)>(priorStealth.invalidatedAt??Infinity));
+    if (recheck && !newCachedAction && obsoleteStealth(current.observers?.[observer.id], message.id)) {
       const old = current.observers[observer.id];
       let base = old.correction?.active ? old.correction.state : unstealthedState(subject, observer, cover);
       result.state = base; result.proposedState = base;
@@ -482,11 +525,13 @@ async function processStealth(message, calculateCover, {subject: selected, reche
     const outcomeKey = result.status === "review" ? "proposedState" : "state";
     if (result[outcomeKey] === "hidden" && visualBlocked && has(observer.actor, "deafened")
       && !usableSenses.some(sense => ["precise", "imprecise"].includes(sense.acuity))) result[outcomeKey] = "undetected";
-    rows.push({...result, observer: observer.id, name: observer.name, previous: baseline, cover, dc: dc ?? "?",
+    rows.push({...result,newCachedAction, observer: observer.id, name: observer.name, previous: baseline, cover, dc: dc ?? "?",
       total: adjusted.total, senses, coverBonus: adjusted.coverBonus, reasons: [...(result.reasons ?? []), ...notes]});
   }
-  const observers = {};
+  const observers = {...current.observers,...contactChanges};
+  if(recheck&&!Object.keys(contactChanges).length&&rows.length&&rows.every(row=>row.unchanged)){finishProfile(profile,{pairs:rows.length,cached:true});return;}
   for (const row of rows) {
+    if(row.unchanged){delete row.unchanged;continue;}
     const calculated = row.status === "resolved" || Number.isInteger(row.degree) && DETECTION_STATES.includes(row.proposedState);
     const apply = get("stealthApplyResults") && calculated;
     const retained = detectionState(subject, scene.tokens.get(row.observer));
@@ -504,7 +549,7 @@ async function processStealth(message, calculateCover, {subject: selected, reche
       ? sceneObserverState(subject, scene.tokens.get(row.observer), previousEntry, candidate, calculateCover, row.cover) : candidate;
     const observed = calculated && calculation.state === "observed";
     observers[row.observer] = calculateRecord(previousEntry, calculation.state, {source: recheck ? "stealth-update" : "stealth",
-      rollId: message.id, newAction: !recheck, naturalObserved: observed, apply: !!apply,
+      rollId: message.id, newAction: !recheck || !previousEntry?.stealth?.rollId || row.newCachedAction, naturalObserved: observed, apply: !!apply,
       causes: detectionCauses(subject, scene.tokens.get(row.observer), calculation.state, row.cover, message.id, row.senses), review: row.review, reviewFingerprint});
     row.state = observers[row.observer].state;
     row.review = observers[row.observer].review;
@@ -526,22 +571,14 @@ async function processStealth(message, calculateCover, {subject: selected, reche
   } else {
     await message.setFlag(ID, "stealthAssessments", {...message.getFlag(ID, "stealthAssessments"), [assessmentKey(subject)]: data});
   }
-  if (recheck) {
-    // A linked character carries one tracking marker to the selected scene; do not delete it (Reveal).
-    const markers = (subject.actor.itemTypes.effect ?? []).filter(effect => effect.getFlag(ID, "stealthToken")
-      && effect.getFlag(ID, "stealthToken") !== subject.uuid);
-    for (const marker of markers) {
-      const oldToken = await fromUuid(marker.getFlag(ID, "stealthToken"));
-      await marker.update({[`flags.${ID}.stealthToken`]: subject.uuid});
-      if (oldToken) await reveal(oldToken);
-    }
-  }
   const combat = encounterFor(subject);
   await subject.setFlag(ID, "stealth", {version: 3, activity: action,
-    phase: action === "avoid-notice" && !combat ? "exploration" : "combat", encounter: combat?.id ?? null,
+    phase: action === "avoid-notice" && !encounterRoll && !combat?.started ? "exploration" : "combat", encounter: combat?.id ?? null,
     active: true, observers, report: message.id});
   await subject.actor.setFlag(ID, "stealthRoll", {report: message.id, subject: subject.uuid});
   await syncEffect(subject, message.id);
+  for(const row of rows){const observer=scene.tokens.get(row.observer);if(observer)pairAssessments.set(subject.uuid+'|'+observer.uuid,pairSignature(subject,observer,message));}
+  while(pairAssessments.size>10000)pairAssessments.delete(pairAssessments.keys().next().value);
   finishProfile(profile, {pairs: rows.length});
 }
 
@@ -557,7 +594,7 @@ async function updateDetection(subject, calculateCover) {
   }
   const source = savedRoll(subject);
   if (!source) {ui.notifications.warn("No saved Hide, Sneak, or Avoid Notice roll is available for this character. Roll the action first."); return;}
-  await processStealth(source, calculateCover, {subject, recheck: true});
+  await processStealth(source, calculateCover, {subject, recheck: true,force:true});
   return subject;
 }
 
@@ -575,7 +612,8 @@ export function wrapStealthRoll(original) {
     const action = stealthAction(context);
     if (action) {
       if (!game.users.activeGM) ui.notifications.warn("Stealth needs an active GM to resolve observer results.");
-      return original.call(this, check, {...context, rollMode: "blindroll", messageMode: "blind"}, ...args);
+      const subject=documentOf(context.origin?.token??context.token);
+      return original.call(this, check, {...context,kwmExplorationBase:explorationBase(subject?.actor??context.actor,'stealth',context), rollMode: "blindroll", messageMode: "blind"}, ...args);
     }
     const attacker = context.origin?.token?.object ?? context.token?.object;
     const target = context.target?.token?.object;
@@ -616,15 +654,16 @@ async function processAttack(message) {
   await message.setFlag(ID, "stealthAttackProcessed", true);
 }
 
-/** No timers and no movement hooks: only completed rolls and explicit GM changes. */
+/** Native checks feed observer records; exploration updates reuse their scene cache. */
 export function installStealth({calculateCover}) {
+  pairAssessments.clear();
   Hooks.on("preCreateChatMessage", message => {
     if (!get("stealthEnabled")) return;
     const context = message.flags?.pf2e?.context;
     if (stealthAction(context)) message.updateSource({blind: true, whisper: game.users.filter(u => u.isGM).map(u => u.id)});
     if (context?.isReroll && context.kwmStealthCard) {
       const details = nativeStealthDetails(message.flavor ?? "");
-      message.updateSource({flavor: `${details.html}<p class="kwm-reroll-review">Use Update in Stealth Managment to resolve this reroll against the current scene.</p>`,
+      message.updateSource({flavor: details.html,
         blind: true, whisper: game.users.filter(user => user.isGM).map(user => user.id)});
     }
     const attack = context?.kwmStealthAttack;
@@ -657,13 +696,15 @@ export function installStealth({calculateCover}) {
   Hooks.on("renderActorSheet", renderEffectResults);
   Hooks.on("renderItemSheet", renderEffectResults);
   const awarenessKeys = new WeakMap();
-  const awarenessKey = actor => JSON.stringify([scentRules(actor), Array.from(actor?.statuses ?? []).sort(), Array.from(feats(actor)).sort()]);
+  const awarenessKey = actor => JSON.stringify([scentRules(actor), Array.from(actor?.statuses ?? []).sort(), Array.from(feats(actor)).sort(),
+    (actor?.itemTypes?.condition??[]).map(i=>[i.slug,i.active,i.system?.value]),actor?.perception?.hasVision]);
   for (const scene of game.scenes?.values?.() ?? []) for (const token of scene.tokens) if (token.actor) awarenessKeys.set(token.actor, awarenessKey(token.actor));
   const refreshAwareness = (actor, options = {}) => {
     if (!authority() || options[INTERNAL_CHANGE] || !get("stealthEnabled")) return;
     if (!actor) return;
     const key = awarenessKey(actor), relevant = awarenessKeys.get(actor) !== key;
     awarenessKeys.set(actor, key);
+    if(!relevant)return;
     return enqueue(async () => {
       for (const scene of game.scenes.values()) {
         if (!Array.from(scene.tokens).some(token => token.actor === actor || token.actor?.uuid === actor?.uuid)) continue;
@@ -741,7 +782,10 @@ export function installStealth({calculateCover}) {
   });
   Hooks.on("refreshToken", clearLegacyTokenBadge);
   Hooks.on("canvasReady", refreshStealth);
-  Hooks.on("updateWorldTime", refreshStealth);
+  Hooks.on("updateWorldTime",()=>{
+    if(!authority())return;
+    for(const token of canvas.scene?.tokens??[])if(token.actor&&awarenessKeys.get(token.actor)!==awarenessKey(token.actor))refreshAwareness(token.actor);
+  });
   Hooks.on("updateToken", (document, change) => {
     if (!change.flags?.[ID]?.stealth && !Object.hasOwn(change, `flags.${ID}.stealth`)) return;
     if (game.user.isGM) refreshManagementDialog(document);
@@ -751,7 +795,21 @@ export function installStealth({calculateCover}) {
     }
   });
   const api = game.modules.get(ID);
+  const startAvoid=explorationStarter();
   api.api = {...api.api, detectionState, setDetection, reveal, manageDetection, refreshStealth,
+    startAvoidNotice: async subject => {
+      const token=documentOf(subject);if(!get('stealthEnabled')||!token?.actor||!token.actor.isOwner&&!game.user.isGM)return;
+      const saved=explorationCheck(token.actor,token.parent.id,'avoid-notice'),current=stateData(token);
+      if(saved?.message&&(current.active===false||current.activity!=='avoid-notice'||current.report!==saved.message)){
+        await token.setFlag(ID,'stealth',{...current,active:true,activity:'avoid-notice',phase:encounterFor(token)?.started?'combat':'exploration',report:saved.message});
+        const message=game.messages.get(saved.message);
+        if(authority()&&message)await enqueue(()=>processStealth(message,calculateCover,{subject:token,recheck:true,force:true}));
+      }
+      return startAvoid(token,'avoid-notice',()=>{
+        const statistic=token.actor?.getStatistic?.('stealth')??token.actor?.skills?.stealth;
+        return statistic?.check?.roll?.({token,title:'Avoid Notice',extraRollOptions:['action:avoid-notice'],traits:['exploration','secret'],rollMode:'blindroll',messageMode:'blind'});
+      });
+    },
     assessStealth: (message,subject) => enqueue(() => {if(!authority())throw Error('Stealth assessment is GM-only');return processStealth(message,calculateCover,{subject});}),
     correctDetection: (subject, observer, state, expectedRevision) => enqueue(() => correctDetection(subject, observer, state, expectedRevision)),
     dismissDetectionReview: (subject, observer, revision) => enqueue(() => dismissDetectionReview(subject, observer, revision)),
@@ -779,32 +837,36 @@ export function installStealth({calculateCover}) {
     }
   });
   installDetectionTools({stateOf: detectionState, applyState: (subject, observer, state, options = {}) => enqueue(() => setDetection(subject, observer, state, {manual: false, source: "seek", ...options})), refresh: refreshStealth,
-    describe: nativeActionDescription, naturalResult, recheckScene: () => enqueue(async () => {
+    describe: nativeActionDescription, naturalResult, recheckScene: ({force=false}={}) => enqueue(async () => {
       if (!game.user.isGM || !canvas.ready || !get("stealthEnabled")) return;
-      const tokens = Array.from(canvas.scene.tokens), counts = new Map();
+      const tokens = Array.from(canvas.scene.tokens);
       for (const observer of tokens) if (creature(observer.actor)) prepareVisualSeek(observer);
-      for (const token of tokens) if (token.actor) counts.set(token.actor.uuid, (counts.get(token.actor.uuid) ?? 0) + 1);
       for (const token of tokens) {
         if (!creature(token.actor)) continue;
-        const data = stateData(token), markers = token.actor.itemTypes?.effect ?? [];
+        let data = stateData(token);
+        const seeded={...data.observers};let added=false;
+        for(const observer of tokens)if(observer.id!==token.id&&creature(observer.actor)&&!seeded[observer.id]){
+          seeded[observer.id]=calculateRecord({},'unnoticed',{source:'scene-entry',causes:[{type:'unknown'}]});added=true;
+        }
+        if(added){await token.setFlag(ID,'stealth',{...data,active:data.active??false,observers:seeded});data=stateData(token);}
+        const markers = token.actor.itemTypes?.effect ?? [];
         const active = data.active === true || data.active !== false && (data.report || markers.some(item => item.getFlag?.(ID, "stealthToken")));
-        if (!active) continue;
-        if (counts.get(token.actor.uuid) > 1) {ui.notifications.warn("Multiple linked copies of " + token.name + ": update their stealth individually."); continue;}
-        const message = savedRoll(token);
+        const message = active?savedRoll(token):null;
         if (!message && get("stealthApplyResults") !== false) {
           const observers = {...data.observers}; let changed = false;
           for (const [id, previous] of Object.entries(observers)) {
             const observer = canvas.scene.tokens.get(id); if (!observer?.actor || !creature(observer.actor)) continue;
+            await prepareScentObserver(observer,[token],{includeHearing:true});
+            const reach=seekReach(observer,token,{body3D:true});
             let cover = null;
-            try {const geometry = calculateCover(observer.object, token.object); if (geometry.status === "calculated") cover = geometry.coverType;} catch {}
-            const basis = previous.stealth?.valid === false && !previous.correction?.active ? unstealthedState(token, observer, cover) : calculatedState(previous);
+            const basis = previous.source==='scene-entry'||previous.stealth?.valid===false ? reach.reachable===true ? reach.ceiling : calculatedState(previous)==='unnoticed'?'unnoticed':'undetected' : calculatedState(previous);
             const next = sceneObserverState(token, observer, previous, {state: basis, review: previous.review}, calculateCover, cover);
             if (next.state !== calculatedState(previous)) {observers[id] = calculateRecord(previous, next.state, {source: "scene-update", naturalObserved: next.state === "observed", causes: detectionCauses(token, observer, next.state, cover)}); changed = true;}
           }
           if (changed) {await token.setFlag(ID, "stealth", {...data, observers}); await syncEffect(token);}
         }
         if (message) {
-          await processStealth(message, calculateCover, {subject: token, recheck: true, sceneRecheck: true});
+          await processStealth(message, calculateCover, {subject: token, recheck: true, sceneRecheck: true,force});
         }
       }
     })});

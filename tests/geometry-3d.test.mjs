@@ -209,6 +209,19 @@ test('native-rounded fractional origins and native center wall offsets match pre
   for (const origin of engine.cachedSafeOrigins(observer)) assert.equal(engine.nativeLOS({...origin, object: observer}, target, point), true);
 });
 
+test('geometry invalidation ignores other scenes and retains collision rays across light-only updates',()=>{
+  const old={game:globalThis.game,canvas:globalThis.canvas,Hooks:globalThis.Hooks},hooks=new Map();
+  globalThis.canvas={scene:{id:'viewed'}};globalThis.game={settings:{get:()=>false},modules:new Map([[ID,{}]])};
+  globalThis.Hooks={on:(name,fn)=>hooks.set(name,fn)};geometry3D.clear();
+  try{
+    installGeometry3D();geometry3D.rays.set('collision',true);const epoch=geometry3D.wallEpoch;
+    hooks.get('updateWall')({parent:{id:'other'}});assert.equal(geometry3D.wallEpoch,epoch);
+    hooks.get('updateAmbientLight')({parent:{id:'viewed'}});assert.equal(geometry3D.wallEpoch,epoch);assert.equal(geometry3D.rays.size,1);
+    hooks.get('updateScene')({id:'viewed'},{flags:{unrelated:true}});assert.equal(geometry3D.rays.size,1);
+    hooks.get('updateWall')({parent:{id:'viewed'}});assert.equal(geometry3D.wallEpoch,epoch+1);assert.equal(geometry3D.rays.size,0);
+  }finally{geometry3D.clear();for(const [key,value]of Object.entries(old))if(value===undefined)delete globalThis[key];else globalThis[key]=value;}
+});
+
 test('moving-target events update only affected 3D pairs, retaining unrelated and unchanged caches', () => {
   const {engine} = system(), a = token('a'), b = token('b', 60, 60), moving = token('t', 250, 50), other = token('u', 300, 50);
   a.vision = {active: true}; b.vision = {active: true}; const tokens = [a, b, moving, other];

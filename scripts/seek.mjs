@@ -6,6 +6,7 @@ import {degreeOfSuccess} from "./stealth-rules.mjs";
 import {lookupHearing, prepareScentObserver} from "./scent.mjs";
 import {dimensions3D} from './geometry-3d.mjs';
 import {distance3D} from './scent-3d.mjs';
+import {explorationBase,explorationEnvironment} from './exploration-session.mjs';
 const get = key => game.settings.get(ID, key);
 const doc = token => token?.document ?? token;
 const has = (actor, slug) => actor?.hasCondition?.(slug) || actor?.statuses?.has?.(slug);
@@ -112,11 +113,14 @@ function soundReach(seeker, target) {
 }
 
 const seekVisualAreas = new WeakMap();
-const visualSignature = seeker => [seeker.parent?.id, ...[seeker.object?.vision, ...(seeker.object?.vision?._mpvChildren ?? [])].flatMap(source =>
+const visualSignature = seeker => [explorationEnvironment(),seeker.parent?.id,seeker.object?.center?.x,seeker.object?.center?.y,seeker.x,seeker.y,seeker.elevation,seeker.rotation,seeker.level?.id??seeker.level, ...[seeker.object?.vision, ...(seeker.object?.vision?._mpvChildren ?? [])].flatMap(source =>
   [source?.updateId, source?.x, source?.y, source?.elevation, source?._mpvSingleWindowCone])].join(":");
 /** Event-time scene-wide polygons remove token detection/range gates, retaining native wall/window geometry. */
 export function prepareVisualSeek(seeker) {
   seeker = doc(seeker);
+  const saved=seekVisualAreas.get(seeker),signature=visualSignature(seeker);
+  if(saved?.signature===signature){cacheSample('visual-preparation',true);return saved.polygons;}
+  cacheSample('visual-preparation',false);
   const profile = beginProfile("seek-visual-geometry", {observer: seeker.id});
   const source = seeker.object?.vision, sources = [source, ...(source?._mpvChildren ?? [])].filter(Boolean);
   const backend = globalThis.CONFIG?.Canvas?.polygonBackends?.sight;
@@ -142,7 +146,7 @@ export function prepareVisualSeek(seeker) {
   }
   if (profile) profile.points = sources.map(source => ({x: source.x, y: source.y, elevation: source.elevation}));
   finishProfile(profile, {polygons: polygons.length});
-  seekVisualAreas.set(seeker, {signature: visualSignature(seeker), polygons});
+  seekVisualAreas.set(seeker, {signature, polygons});
   return polygons;
 }
 /** Visual Seek reads the event-time geometry; never consult native target detectors or hearing distance. */
@@ -150,13 +154,32 @@ export function visualSeekReach(seeker, target, {body3D = false} = {}) {
   if (has(seeker.actor, "blinded") || (seeker.actor?.perception?.hasVision ?? seeker.actor?.system?.perception?.vision) === false) return false;
   const level = token => token.level?.id ?? token.level ?? null;
   const volumetric=body3D;
-  if (volumetric && canvas.walls?.quadtree?.getObjects) return geometry3D.visible(seeker, target);
+  const allows=visualSenseTest(seeker,target);
+  if (volumetric && canvas.walls?.quadtree?.getObjects) return geometry3D.visible(seeker, target,{testPoint:allows});
   if (level(seeker) !== level(target)) return false;
   const cached = seekVisualAreas.get(seeker);
   const cachedHit = cached?.signature === visualSignature(seeker); cacheSample("visual-polygons", cachedHit);
   const polygons = cachedHit ? cached.polygons : prepareVisualSeek(seeker);
-  return polygons.some(shape => targetPoints(target).some(point => shape.contains(point.x, point.y)));
+  return polygons.some(shape => targetPoints(target).some(point => shape.contains(point.x, point.y)&&allows(point)));
 }
+/** Native point tests retain light/range/vision-mode rules without a Hidden target's detection veto. */
+function visualSenseTest(seeker,target){
+  const source=seeker.object?.vision;
+  if(!source)return ()=>false;
+  const modes=globalThis.CONFIG?.Canvas?.detectionModes??{};
+  const configured=Object.entries(seeker.object?.detectionModes??seeker.detectionModes??{}).map(([id,mode])=>({...mode,id:mode.id??id}));
+  const visual=configured.filter(mode=>mode.enabled&&['basicSight','lightPerception'].includes(mode.id));
+  if(!configured.some(mode=>mode.id==='lightPerception')&&modes.lightPerception)visual.push({id:'lightPerception',enabled:true,range:null});
+  const usable=visual.filter(mode=>typeof modes[mode.id]?._testPoint==='function');
+  // Older native backends supply the existing LOS pipeline instead of point tests.
+  if(!usable.length)return ()=>true;
+  return point=>{for(const mode of usable)try{
+    const test={point:{...point,elevation:point.elevation??target.elevation??seeker.elevation??0},los:new Map([[source,true]]),level:target.level??canvas.level};
+    if(modes[mode.id]._testPoint(source,mode,null,test))return true;
+  }catch{/* Unknown native point-test contracts fail closed. */}
+  return false;};
+}
+export const visualSenseAllows=(seeker,target,point)=>visualSenseTest(seeker,target)(point);
 export function visionObserves(seeker, target) {
   seeker = doc(seeker); target = doc(target);
   return visualSeekReach(seeker, target,{body3D:true}) && !has(target.actor, "invisible") && !hasDisappearance(target.actor)
@@ -190,10 +213,10 @@ export function seekReach(seeker, target, {nativeHearing = false, body3D = false
     nativeVisualState: sight && !invisible ? concealed ? "concealed" : "observed" : sight && seesInvisible ? "concealed" : null,
     review: !canObserve && uncertain.some(s => !s.acuity || s.acuity === "precise") || ceiling === null && reasons.length > 0};
 }
-export function resolveSeek({previous, current = previous, total, dc, natural, ceiling, issues = []}) {
-  const degree = Number.isFinite(total) && Number.isFinite(dc) ? degreeOfSuccess(total, dc, natural) : undefined;
+export function resolveSeek({previous, current = previous, total, dc, natural, ceiling, issues = [],degreeAdjustments=null}) {
+  const degree = Number.isFinite(total) && Number.isFinite(dc) ? degreeOfSuccess(total, dc, natural,degreeAdjustments) : undefined;
   if (issues.length || degree === undefined || !ceiling) {
-    const proposed = degree !== undefined && ceiling ? resolveSeek({previous, current, total, dc, natural, ceiling, issues: []}) : null;
+    const proposed = degree !== undefined && ceiling ? resolveSeek({previous, current, total, dc, natural, ceiling, issues: [],degreeAdjustments}) : null;
     return {state: current, proposedState: proposed?.state, degree, status: "review", reasons: issues};
   }
   if (degree < 2) return {state: current, degree, status: "resolved"};
@@ -226,5 +249,6 @@ export async function prepareSeekRoll(context) {
   if (sensoryTargets.length) await prepareScentObserver(seeker, sensoryTargets, {includeHearing: true});
   for (const target of seeker.parent.tokens) if (target.id !== seeker.id && target.actor && inSeekArea(target, area) !== false) reach[target.id] = seekReach(seeker, target, {body3D: true});
   return {...context, kwmSeekArea: area, kwmSeekReach: reach, kwmSeekSubject: seeker.uuid, kwmDetectionAction: action,
+    kwmExplorationBase:explorationBase(seeker.actor,'perception',context),
     rollMode: "blindroll", messageMode: "blind"};
 }

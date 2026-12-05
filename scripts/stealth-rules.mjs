@@ -16,13 +16,25 @@ export function stealthAction(context) {
   return ["hide", "sneak", "avoid-notice"].find(action => options.has(`action:${action}`) || context.action === action) ?? null;
 }
 
-export function degreeOfSuccess(total, dc, natural) {
+export function degreeOfSuccess(total, dc, natural, adjustments = null) {
   if (![total, dc].every(Number.isFinite)) throw new Error("A finite check total and DC are required");
   let degree = total >= dc + 10 ? 3 : total >= dc ? 2 : total <= dc - 10 ? 0 : 1;
   if (natural === 20) degree++;
   if (natural === 1) degree--;
-  return Math.max(0, Math.min(3, degree));
+  degree=Math.max(0, Math.min(3, degree));
+  const outcomes=['criticalFailure','failure','success','criticalSuccess'];
+  // Consume PF2e's already-tested adjustment record with native precedence.
+  for(const key of ['all',outcomes[degree]]){
+    const adjustment=adjustments?.[key],amount=adjustment?.amount;
+    if(!adjustment?.label||!amount||degree===3&&amount===1||degree===0&&amount===-1)continue;
+    if([-1,1].includes(amount))return Math.max(0,Math.min(3,degree+amount));
+    if(outcomes.includes(amount))return outcomes.indexOf(amount);
+  }
+  return degree;
 }
+export const knownDegreeAdjustments=adjustments=>!adjustments||!Object.keys(adjustments).length||Object.entries(adjustments).every(([key,value])=>
+  ['all','criticalFailure','failure','success','criticalSuccess'].includes(key)&&(!value||typeof value==='object'&&!Object.keys(value).length
+    ||typeof value.label==='string'&&[-1,0,1,'criticalFailure','failure','success','criticalSuccess'].includes(value.amount)));
 
 /** Replace this roll's positive circumstance benefit; never stack cover with it. */
 export function observerStealthTotal(total, modifiers, cover, action, maintainedCover = true, takeCoverBonus = 0) {
@@ -42,7 +54,7 @@ export function observerStealthTotal(total, modifiers, cover, action, maintained
 /** Return a dice-based proposal alongside advisory situational warnings. */
 export function resolveStealth({action, previous = "observed", total, dc, natural, cover = "none",
   concealed = false, legendarySneak = false, invisible = false, specialSenses = [], foilSenses = false,
-  precautions = false, preciseSense = false, issues = []}) {
+  precautions = false, preciseSense = false, issues = [],degreeAdjustments=null}) {
   if (!["hide", "sneak", "avoid-notice"].includes(action) || !DETECTION_STATES.includes(previous)) throw new Error("Invalid stealth state");
   const review = [...issues];
   const senses = specialSenses.filter(sense => sense.inRange !== false && sense.applicable !== false && sense.acuity !== "vague");
@@ -56,12 +68,12 @@ export function resolveStealth({action, previous = "observed", total, dc, natura
     review.push(...(sense.reasons?.length ? sense.reasons.map(reason => (sense.label ?? sense.type) + ": " + reason) : ["Special-sense applicability needs GM confirmation"]));
   }
   if (review.length) {
-    const degree = Number.isFinite(total) && Number.isFinite(dc) ? degreeOfSuccess(total, dc, natural) : undefined;
+    const degree = Number.isFinite(total) && Number.isFinite(dc) ? degreeOfSuccess(total, dc, natural,degreeAdjustments) : undefined;
     const proposed = degree === undefined ? {state: previous} : resolveStealth({action, previous, total, dc, natural, cover, concealed, legendarySneak,
-      invisible, preciseSense, specialSenses: [], issues: []});
+      invisible, preciseSense, specialSenses: [], issues: [],degreeAdjustments});
     return {state: previous, proposedState: limit(proposed.state), eligible:proposed.eligible, degree, status: "review", reasons: [...new Set([...review, proposed.reason].filter(Boolean))]};
   }
-  const degree = degreeOfSuccess(total, dc, natural);
+  const degree = degreeOfSuccess(total, dc, natural,degreeAdjustments);
   if (action === "sneak" && !isUnseen(previous)) {
     return {state: "observed", status: "resolved", degree, eligible:false, reason: "Sneak requires being hidden or undetected at its start"};
   }
