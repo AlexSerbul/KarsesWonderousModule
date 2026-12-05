@@ -177,6 +177,7 @@ export async function prepareScentObserver(observer, targets = [], {includeHeari
   catch (error) {console.warn(`${ID} | Scent unavailable`, error.message); return null;}
 }
 export function scentDetection(subject, observer, state, entry, tracked) {
+  if(state==='observed'&&(entry?.calculated?.state??entry?.state)==='observed')return state;
   if (!system || !get("scentOnMovement") || tracked || ["hidden", "undetected", "unnoticed"].includes(state)
     || entry?.manual || entry?.source && entry.source !== "scent") return state;
   const result = system.lookup(observer, subject);

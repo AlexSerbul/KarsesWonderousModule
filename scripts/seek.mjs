@@ -165,19 +165,27 @@ export function visualSeekReach(seeker, target, {body3D = false} = {}) {
 /** Native point tests retain light/range/vision-mode rules without a Hidden target's detection veto. */
 function visualSenseTest(seeker,target){
   const source=seeker.object?.vision;
-  if(!source)return ()=>false;
+  const illuminated=point=>{
+    const effects=globalThis.canvas?.effects;if(typeof effects?.testInsideLight!=='function')return false;
+    const position={...point,elevation:point.elevation??target.elevation??seeker.elevation??0};
+    try{return effects.testInsideDarkness?.(position)!==true&&effects.testInsideLight(position)===true;}catch{return false;}
+  };
+  if(!source)return illuminated;
   const modes=globalThis.CONFIG?.Canvas?.detectionModes??{};
-  const configured=Object.entries(seeker.object?.detectionModes??seeker.detectionModes??{}).map(([id,mode])=>({...mode,id:mode.id??id}));
+  const configured=Object.entries(seeker.detectionModes??seeker.object?.detectionModes??{}).map(([id,mode])=>({...mode,id:mode.id??id}));
   const visual=configured.filter(mode=>mode.enabled&&['basicSight','lightPerception'].includes(mode.id));
   if(!configured.some(mode=>mode.id==='lightPerception')&&modes.lightPerception)visual.push({id:'lightPerception',enabled:true,range:null});
   const usable=visual.filter(mode=>typeof modes[mode.id]?._testPoint==='function');
   // Older native backends supply the existing LOS pipeline instead of point tests.
   if(!usable.length)return ()=>true;
   return point=>{for(const mode of usable)try{
-    const test={point:{...point,elevation:point.elevation??target.elevation??seeker.elevation??0},los:new Map([[source,true]]),level:target.level??canvas.level};
+    const elevation=point.elevation??target.elevation??seeker.elevation??0;
+    const test={point:{...point,elevation},elevation,los:new Map([[source,true]]),level:target.level??canvas.level};
     if(modes[mode.id]._testPoint(source,mode,null,test))return true;
   }catch{/* Unknown native point-test contracts fail closed. */}
-  return false;};
+  // An unselected token's source can be inactive/unprepared on the GM canvas.
+  // Physical illumination is scene-wide, not owned by the currently selected source.
+  return illuminated(point);};
 }
 export const visualSenseAllows=(seeker,target,point)=>visualSenseTest(seeker,target)(point);
 export function visionObserves(seeker, target) {

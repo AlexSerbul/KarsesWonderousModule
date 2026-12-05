@@ -1,3 +1,4 @@
+import {chainMethod} from './wrappers.mjs';
 import {MODULE_ID as ID} from './settings.mjs';
 import {prepareTargetingFlat,postTargetingFlat,flatChecksEnabled} from './flat-checks.mjs';
 import {attackOutcomeHTML} from './stealth-ui.mjs';
@@ -36,4 +37,4 @@ export function wrapFlatMessage(original) {
     return publish(data,options);
   };
 }
-export function installAttackFlat(){Hooks.once('ready',()=>{const cls=CONFIG.Dice.rolls.find(c=>c.name==='CheckRoll');if(cls)cls.prototype.toMessage=wrapFlatMessage(cls.prototype.toMessage);});}
+export function installAttackFlat(){Hooks.once('ready',()=>{const cls=CONFIG.Dice.rolls.find(c=>c.name==='CheckRoll');if(cls)chainMethod(cls.prototype,'toMessage',`CONFIG.Dice.rolls[${CONFIG.Dice.rolls.indexOf(cls)}].prototype.toMessage`,wrapFlatMessage);});}

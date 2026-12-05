@@ -1425,3 +1425,19 @@ test('late delivery of an obsolete Search message cannot replace the latest scen
   assert.equal(f.subject.actor.getFlag(ID,'explorationChecks').scene.search.message,fresh.id);
   assert.equal(detectionState(f.first,f.subject),'observed');assert.equal(old.getFlag(ID,'seekReport'),undefined);
 });
+
+test('changing the selected vision source never makes previously Observed creatures Hidden; real status/stealth changes still apply',async()=>{
+  const f=detectionFixture();canvas.effects={testInsideLight:()=>true,testInsideDarkness:()=>false};
+  CONFIG.Canvas.detectionModes.basicSight._testPoint=source=>source.active===true;
+  f.subject.object.vision.active=true;f.first.object.vision.active=false;f.second.object.vision.active=false;
+  installStealth({calculateCover:()=>({status:'calculated',coverType:'standard'})});const api=game.modules.get(ID).api;
+  await api.updateScene();
+  assert.equal(detectionState(f.first,f.subject),'observed');assert.equal(detectionState(f.subject,f.first),'observed');
+  f.subject.object.vision.active=false;f.first.object.vision.active=true;await api.updateScene();
+  assert.equal(detectionState(f.first,f.subject),'observed');assert.equal(detectionState(f.subject,f.first),'observed');
+  f.subject.object.vision.los.contains=()=>false;await api.updateScene();assert.equal(detectionState(f.first,f.subject),'observed','lost passive contact does not erase observation knowledge');
+  f.subject.object.vision.los.contains=()=>true;f.first.actor.statuses=new Set(['invisible']);await api.updateScene();
+  assert.equal(detectionState(f.first,f.subject),'hidden','a genuine visibility-changing effect still applies');
+  f.first.actor.statuses.clear();await api.updateScene();assert.equal(detectionState(f.first,f.subject),'observed');
+  await f.hooks.get('createChatMessage')[0](f.rollMessage('hide',35));assert.equal(detectionState(f.subject,f.first),'hidden','a fresh legal Hide can change Observed');
+});

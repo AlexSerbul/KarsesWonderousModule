@@ -26,6 +26,7 @@ for(const useLibWrapper of [false,true])test(`peeking adapter (${useLibWrapper?'
   globalThis.foundry={utils:{deepClone:structuredClone}};globalThis.PIXI={Polygon:class {constructor(points){this.points=points;}}};
   globalThis.fromUuid=async uuid=>uuid===wall.uuid?wall:token;globalThis.ui={notifications:{info(){}}};
   if(useLibWrapper)globalThis.libWrapper={register:(_id,_path,handler,type)=>{
+    if(_path.includes("detectionModes")){const match=/detectionModes\["([^"]+)"\]/.exec(_path),mode=CONFIG.Canvas.detectionModes[match[1]],previous=mode.testVisibility;mode.testVisibility=function(...args){return handler.call(this,previous.bind(this),...args);};return;}
     const previous=Backend.prototype._testEdgeInclusion;
     Backend.prototype._testEdgeInclusion=function(...args){let chained=false;
       const result=handler.call(this,(...values)=>{chained=true;return previous.apply(this,values);},...args);

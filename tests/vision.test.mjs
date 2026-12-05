@@ -174,7 +174,7 @@ test("setup registers shared GM world controls and handles direct core attachmen
   game.modules.set("multi-point-token-vision", {});
   CONFIG.Canvas.detectionModes = {};
   CONFIG.Levels = {handlers: {SightHandler: {performLOSTest() {}}}};
-  globalThis.libWrapper = {register(...args) { wrappers.push(args); }};
+  globalThis.libWrapper = {register(...args) { wrappers.push(args); const parts=args[1].split(".");let owner=globalThis;for(const key of parts.slice(0,-1))owner=owner[key];const key=parts.at(-1),previous=owner[key];owner[key]=function(...values){return args[2].call(this,previous.bind(this),...values);}; }};
   await import(`../scripts/main.mjs?setup-test-${generation}`);
   setup();
   const setting = registrations.find(setting => setting.key === "visionEnabled");
@@ -188,11 +188,12 @@ test("setup registers shared GM world controls and handles direct core attachmen
   const token = new Token();
   token.initializeVisionSource();
   assert.equal(collection.size, 5);
-  assert.equal(wrappers.length, generation === 13 ? 1 : 0);
+  assert.equal(wrappers.length, generation === 13 ? 3 : 2);
   if (generation === 13) {
-    assert.equal(wrappers[0][1], "CONFIG.Levels.handlers.SightHandler.performLOSTest");
+    const levelsWrapper=wrappers.find(w=>w[1]==="CONFIG.Levels.handlers.SightHandler.performLOSTest");
+    assert.ok(levelsWrapper);
     const corner = token.vision._mpvChildren[0];
-    assert.equal(wrappers[0][2](sourceToken => sourceToken.vision, token, {}, {config: {source: corner}}), corner);
+    assert.equal(levelsWrapper[2](sourceToken => sourceToken.vision, token, {}, {config: {source: corner}}), corner);
     assert.notEqual(token.vision, corner);
   }
   token.vision.destroy();

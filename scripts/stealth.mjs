@@ -1,3 +1,4 @@
+import {chainMethod} from './wrappers.mjs';
 import {beginProfile, finishProfile} from "./detection-debug.mjs";
 import {calculateRecord, calculatedState, overrideState, overrideRecord, clearOverrideRecord, correctRecord, obsoleteStealth} from "./detection-records.mjs";
 import {applyTakeCover, takeCoverEffects, isNativeCover, coverSelection} from "./take-cover.mjs";
@@ -379,9 +380,16 @@ function unstealthedState(subject, observer, cover) {
   if (reach.ceiling) return reach.ceiling;
   return cover === "blocked" ? "undetected" : effectiveState("observed", subject, observer);
 }
+function visibilityStatusChanged(subject,observer){
+  return has(subject.actor,'invisible')||hasDisappearance(subject.actor)||has(subject.actor,'concealed')
+    ||has(observer.actor,'blinded')||has(observer.actor,'dazzled')||(observer.actor?.perception?.hasVision??observer.actor?.system?.perception?.vision)===false
+    ||['hidden','undetected','unnoticed'].some(state=>hasExternalCondition(subject.actor,state));
+}
 function sceneObserverState(subject, observer, previous, computed, calculateCover, cover = null) {
   const rank = {observed: 0, concealed: 1, hidden: 2, undetected: 3, unnoticed: 4};
   let entry = computed;
+  if(previous&&calculatedState(previous)==='observed'&&!computed.newAction&&!visibilityStatusChanged(subject,observer))
+    return {...computed,state:'observed'};
   const discovery = previous?.discoveryState ?? (previous?.source === "seek" ? calculatedState(previous) : null);
   if (previous?.stealth?.valid !== false && discovery && rank[discovery] < rank[computed.state]) entry = {...computed, state: discovery};
   const exceptions = feats(subject.actor);
@@ -438,7 +446,8 @@ async function processStealth(message, calculateCover, {subject: selected, reche
     // A high cached roll has no effect against an observer with no sensory contact.
     if(contact&&contact.reachable!==true){
       const previous=current.observers?.[observer.id];
-      if(previous&&!previous.correction?.active&&!['undetected','unnoticed'].includes(calculatedState(previous)))
+      if(previous&&!previous.correction?.active&&!['undetected','unnoticed'].includes(calculatedState(previous))
+        &&(calculatedState(previous)!=='observed'||visibilityStatusChanged(subject,observer)))
         contactChanges[observer.id]=calculateRecord(previous,'undetected',{source:'sensory-contact-lost',apply:get('stealthApplyResults')!==false,
           causes:[{type:'sensory-limitation',contact:false}]});
       continue;
@@ -544,8 +553,8 @@ async function processStealth(message, calculateCover, {subject: selected, reche
     const reviewFingerprint = JSON.stringify([message.id, row.total, row.dc, row.cover, subject.x, subject.y, observer?.x, observer?.y,
       (row.reasons ?? []).filter(reason => !reason.startsWith("Previous detection") && !reason.startsWith("Previous Stealth result")),
       row.senses?.map(sense => [sense.type, sense.acuity, sense.range, sense.inRange, sense.applicable, sense.uncertain])]);
-    const candidate = {state: calculated ? row.proposed : calculatedState(previousEntry), review: row.review};
-    const calculation = sceneRecheck && calculated
+    const candidate = {state: calculated ? row.proposed : calculatedState(previousEntry), review: row.review,newAction:row.newCachedAction};
+    const calculation = recheck && calculated
       ? sceneObserverState(subject, scene.tokens.get(row.observer), previousEntry, candidate, calculateCover, row.cover) : candidate;
     const observed = calculated && calculation.state === "observed";
     observers[row.observer] = calculateRecord(previousEntry, calculation.state, {source: recheck ? "stealth-update" : "stealth",
@@ -817,8 +826,7 @@ export function installStealth({calculateCover}) {
     updateDetection: subject => updateDetection(subject, calculateCover)};
   // Restrict native detection by observer without ever adding global actor conditions.
   for (const [id, mode] of Object.entries(CONFIG.Canvas.detectionModes)) {
-    const original = mode.testVisibility;
-    mode.testVisibility = function (source, modeConfig, test) {
+    chainMethod(mode,'testVisibility',`CONFIG.Canvas.detectionModes[${JSON.stringify(id)}].testVisibility`,original=>function (source, modeConfig, test) {
       if (get("stealthEnabled") && has(source?.object?.actor, "blinded")
         && ["basicSight", "lightPerception", "seeInvisibility"].includes(id)) return false;
       if (get("stealthEnabled") && source?.object?.actor && test?.object?.actor) {
@@ -826,7 +834,7 @@ export function installStealth({calculateCover}) {
         if (["undetected", "unnoticed"].includes(state) || state === "hidden" && ["basicSight", "lightPerception", "seeInvisibility"].includes(id)) return false;
       }
       return original.call(this, source, modeConfig, test);
-    };
+    });
   }
   Hooks.once("ready", () => {
     const flatCheck = game.modules.get("pf2-flat-check");

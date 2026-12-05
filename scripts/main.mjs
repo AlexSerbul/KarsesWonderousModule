@@ -1,3 +1,4 @@
+import {chainMethod} from './wrappers.mjs';
 import {installRealTime} from "./real-time.mjs";
 import {installDoors} from "./doors/index.mjs";
 import {installSearchHUD} from "./search-hud.mjs";
@@ -434,19 +435,18 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   CONFIG.Canvas.visionSourceClass = MultiPoint;
   // Core may attach directly to its collection after initialize(), rather than calling add().
   const proto = CONFIG.Token.objectClass.prototype;
-  const original = proto.initializeVisionSource;
-  proto.initializeVisionSource = function (...args) {
+  chainMethod(proto,'initializeVisionSource','CONFIG.Token.objectClass.prototype.initializeVisionSource',original=>function (...args) {
     const result = original.apply(this, args);
     if (this.vision instanceof MultiPoint) this.vision.syncCorners();
     return result;
-  };
+  },'WRAPPER');
   installCornerOcclusion({enabled: () => game.settings.get(ID, key),
     parents: () => Array.from(canvas.effects.visionSources.values()).filter(source => source instanceof MultiPoint), report});
   const visibility = CONFIG.Canvas.groups.visibility.groupClass.prototype;
-  if (typeof visibility._createVisibilityTestConfig === "function") visibility._createVisibilityTestConfig = footprintVisibilityConfig({
-    original: visibility._createVisibilityTestConfig, enabled: () => game.settings.get(ID, key) || threeDEnabled(),
-    isToken: target => target instanceof CONFIG.Token.objectClass, report});
-  visibility.testVisibility = sightFirst({original: visibility.testVisibility,
+  if (typeof visibility._createVisibilityTestConfig === "function") chainMethod(visibility,'_createVisibilityTestConfig','CONFIG.Canvas.groups.visibility.groupClass.prototype._createVisibilityTestConfig',original=>footprintVisibilityConfig({
+    original, enabled: () => game.settings.get(ID, key) || threeDEnabled(),
+    isToken: target => target instanceof CONFIG.Token.objectClass, report}),'WRAPPER');
+  chainMethod(visibility,'testVisibility','CONFIG.Canvas.groups.visibility.groupClass.prototype.testVisibility',original=>sightFirst({original,
     enabled: () => game.settings.get(ID, key) || threeDEnabled(),
     parents: () => Array.from(canvas.effects.visionSources.values()).filter(source => source instanceof MultiPoint || source._kwmPeekDoor),
     modes: () => CONFIG.Canvas.detectionModes,
@@ -456,14 +456,14 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     knownHidden: (target, observer) => game.settings.get(ID, "stealthEnabled")
       && game.modules.get(ID)?.api?.detectionState?.(target, observer) === "hidden",
     hiddenFilter: () => CONFIG.Canvas.detectionModes.hearing?.constructor?.getDetectionFilter?.(),
-    generation: support.generation, report});
-  visibility.testVisibility = scentVisibility({original: visibility.testVisibility,
+    generation: support.generation, report}));
+  chainMethod(visibility,'testVisibility','CONFIG.Canvas.groups.visibility.groupClass.prototype.testVisibility',original=>scentVisibility({original,
     isToken: target => target instanceof CONFIG.Token.objectClass,
     observers: () => Array.from(canvas.effects.visionSources.values()).filter(source => source.active
       && source.object?.vision === source && !source.object.isPreview).map(source => source.object),
     detect: (target, observers) => scentTokenVisibility(target, observers,
       (subject, observer) => game.modules.get(ID).api.detectionState(subject, observer)),
-    filter: () => CONFIG.Canvas.detectionModes.hearing?.constructor?.getDetectionFilter?.()});
+    filter: () => CONFIG.Canvas.detectionModes.hearing?.constructor?.getDetectionFilter?.()}));
   if (support.generation === 13 && game.modules?.get("levels")?.active) {
     const levels = game.modules.get("levels");
     if (levels.version === "6.0.21" && globalThis.libWrapper?.register

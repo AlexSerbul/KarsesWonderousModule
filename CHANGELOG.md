@@ -1,3 +1,11 @@
+# 1.9.1 — 2026-12-05
+
+- Replace direct method reassignment with libWrapper-managed chains for visibility/configuration, token vision initialization, detection modes and attack message publication. Consolidate this module's multiple adapters on each method into one registration; keep explicit no-libWrapper fallbacks. This addresses the non-libWrapper overlap warnings with Levels in the supplied log rather than suppressing warnings.
+- Keep established Observed records across passive updates and token-selection changes. New legal Stealth actions, independent GM changes and genuine visibility/status effects can still change detection. Physical LOS and native rendering remain separate from remembered observation.
+- Use prepared token-document modes instead of selection-filtered object modes for mechanical visual eligibility. Include the v13 top-level elevation test field and retain scene illumination independently of inactive/unprepared observer sources, without granting sight through geometric obstruction or explicit darkness.
+- Preserve native arguments, receiver, return values, cancellation and asynchronous lifetimes across wrappers. Verification covers both managed and fallback chains, multiple features sharing one method, selection switching, actual invisibility changes and a new Hide after observation.
+- Validation: 522 Stealth & Cover tests and 94 companion tests pass; syntax and package checks pass. Live Levels/Toolbelt/Dailies/Eidolon Helper stack acceptance remains pending. Other modules' unrelated deprecation warnings are not altered.
+
 # 1.9.0 — 2026-12-05
 
 - Integrate native character-sheet exploration selections with one scene-scoped Search or Avoid Notice check per actor. Retain PF2e Automations' sheet buttons and reviewed 1.3.11/1.4.13 activity-effect producers; let the active GM coordinate automatic activation. Deduplicate repeated effect notifications and concurrent/repeated activation. Native and HUD checks default to Blind GM.
