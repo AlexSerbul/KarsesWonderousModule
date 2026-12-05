@@ -7,7 +7,7 @@ import {chatReportHTML, renderChatResult, nativeStealthDetails, bindObserverHove
 import {blindedPenaltyRelief} from "./stealth-senses.mjs";
 import {prepareScentObserver} from "./scent.mjs";
 import {ensureSearchEffect} from './exploration-compatibility.mjs';
-import {cachedExplorationMessage, rememberExplorationCheck, explorationStarter, contextualCheckTotal,canSearchHazard,explorationActivity,explorationCheck,invalidateExplorationEnvironment} from './exploration-session.mjs';
+import {cachedExplorationMessage, rememberExplorationCheck, explorationStarter, contextualCheckTotal,canSearchHazard,explorationActivity,explorationCheck,stopSearchCheck,invalidateExplorationEnvironment} from './exploration-session.mjs';
 import {installHearingRipples, sendHearingRipple, hearingRippleEligible} from './hearing-ripple.mjs';
 const get = key => game.settings.get(ID, key);
 const authority = () => game.user.isGM && game.users.activeGM?.id === game.user.id;
@@ -138,7 +138,7 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     const statistic = subject?.actor?.getStatistic("perception");
     if (!statistic?.check?.roll) {ui.notifications.warn("Select a character with native Perception first."); return;}
     return statistic.check.roll({token: subject, extraRollOptions: ["action:search","action:seek"], traits: ["concentrate", "exploration", "secret"],
-      title: "Search", rollMode: "blindroll", messageMode: "blind"});
+      title: "Search", rollMode: "blindroll", messageMode: "blind", skipDialog: false});
   }
   const startCached=explorationStarter();
   async function startSearch(subject){
@@ -147,7 +147,7 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
       || !subject.actor.isOwner&&!game.user.isGM)return;
     await ensureSearchEffect(subject.actor);
     const saved=explorationCheck(subject.actor,subject.parent.id,'search');
-    if(saved?.message){const pointer=subject.actor.getFlag(ID,'searchRoll');if(!pointer?.active||pointer.scene!==subject.parent.id)
+    if(saved?.message && saved.active!==false){const pointer=subject.actor.getFlag(ID,'searchRoll');if(!pointer?.active||pointer.scene!==subject.parent.id)
       await subject.actor.setFlag(ID,'searchRoll',{message:saved.message,scene:subject.parent.id,active:true});}
     return startCached(subject,'search',()=>rollSearch(subject));
   }
@@ -306,13 +306,14 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     const pointer = actor.getFlag?.(ID, "searchRoll");
     if (!pointer?.active) return;
     const active = (actor.system?.exploration ?? []).some(id => actor.items?.get?.(id)?.slug === "search");
-    if (!active) return enqueue(() => actor.setFlag(ID, "searchRoll", {...pointer, active: false}));
+    if (!active) return enqueue(async()=>{await stopSearchCheck(actor);await actor.setFlag(ID, "searchRoll", {...pointer, active: false});});
   });
-  Hooks.on('deleteItem',(item)=>{
+  Hooks.on('deleteItem',(item,options={})=>{
+    if(options.kwmExplorationPreserve || options.kwmSearchInternal)return;
     const actor=item.actor??item.parent;
     if(!authority()||!actor||item.getFlag?.(ID,'explorationActivity')!=='search'&&!['kwm-activity-search','action-effect-search'].includes(item.slug??item.system?.slug))return;
     if((actor.itemTypes?.effect??[]).some(effect=>effect.id!==item.id&&effect.getFlag?.(ID,'explorationActivity')==='search'))return;
-    return enqueue(async()=>{const pointer=actor.getFlag?.(ID,'searchRoll');if(pointer?.active)await actor.setFlag(ID,'searchRoll',{...pointer,active:false});
+    return enqueue(async()=>{await stopSearchCheck(actor);const pointer=actor.getFlag?.(ID,'searchRoll');if(pointer?.active)await actor.setFlag(ID,'searchRoll',{...pointer,active:false});
       });
   });
   const module = game.modules.get(ID);

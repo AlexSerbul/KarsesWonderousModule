@@ -84,3 +84,7 @@ The supplied console log identified non-libWrapper wrapping on visibility functi
 ## Concealment repair — 2026-12-05
 
 Native PF2e Concealed condition text retains observation and a DC 5 targeting flat check. Concealment alone is not a successful Hide. Sensory-only obsolete Hidden records may recover to Concealed with actual precise visual contact, while valid Stealth, GM corrections and independent unseen conditions remain authoritative. Blur is a presentation choice, not a detection upgrade. Native condition reference: packs/conditions/concealed.json at the audited PF2e revision.
+
+## Exploration effect lifecycle — 2026-12-06
+
+The user explicitly requested a new Search check after deactivation/reactivation. This refines the one-check-per-scene table option into one cached result per active scene session; automatic updates and adding another activity do not reroll. Discoveries remain stored independently. Search does not confer active Stealth: only Hide, Sneak and Avoid Notice own the Stealth tracking effect. The combined Avoid Notice marker retains native exploration rules, and native prompted secret rolls replace the cached results through the existing workflow. Tooltip UI follows native PF2e EffectsPanel tooltip activation and item UUID context, rather than duplicating its tooltip renderer.

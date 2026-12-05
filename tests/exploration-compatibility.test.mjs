@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {installExplorationCompatibility} from "../scripts/exploration-compatibility.mjs";
+import {installExplorationCompatibility,deduplicateSearchEffects} from "../scripts/exploration-compatibility.mjs";
 const ID = "multi-point-token-vision";
 function fixture() {
   const hooks = new Map(), rolls = [], searches = [], deleted = [];
@@ -99,4 +99,12 @@ test('native sheet activity buttons work without PF2e Automations installed and 
   const f=fixture();game.modules.delete('pf2e-automations');f.actor.items.set('avoid',{slug:'avoid-notice'});f.actor.system.exploration=['avoid'];
   await f.hooks.get('updateActor')(f.actor,{'system.exploration':['avoid']},{},'player');
   assert.equal(f.rolls.length,1);assert.equal(f.rolls[0].rollMode,'blindroll');assert.equal(f.rolls[0].messageMode,'blind');
+});
+
+test('duplicate Search effects are consolidated without deactivating Search or deleting unrelated effects',async()=>{
+ const f=fixture(),first=f.effect('action-effect-search','first'),second=f.effect('action-effect-search','second'),other=f.effect('other','other');
+ f.actor.itemTypes.effect=[first,second,other];let flags;
+ f.actor.deleteEmbeddedDocuments=async(_type,ids,options)=>{flags=options;f.actor.itemTypes.effect=f.actor.itemTypes.effect.filter(i=>!ids.includes(i.id));};
+ assert.equal(await deduplicateSearchEffects(f.actor),first);
+ assert.deepEqual(f.actor.itemTypes.effect,[first,other]);assert.equal(flags.kwmExplorationPreserve,true);
 });

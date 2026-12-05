@@ -24,7 +24,7 @@ export async function rememberExplorationCheck(actor, scene, action, message) {
   if (previous?.message === message.id) return;
   if ((previous?.timestamp ?? 0) > (message.timestamp ?? 0)) return;
   // A dotted flag update preserves other scenes/activities when clients act concurrently.
-  const value = {message: message.id, scene, timestamp: message.timestamp ?? Date.now(), active: true};
+  const value = {message: message.id, scene, timestamp: message.timestamp ?? Date.now(), active: true, generation: previous?.generation ?? 0};
   await actor.update({[`flags.${ID}.explorationChecks.${scene}.${action}`]: value}, {kwmExplorationInternal: true});
 }
 
@@ -34,14 +34,25 @@ export function cachedExplorationMessage(subject, action) {
   return message?.speaker?.scene === subject?.parent?.id ? message : null;
 }
 
+/** Stopping Search ends its cached activation without undoing prior discoveries. */
+export async function stopSearchCheck(actor) {
+  const checks=actor?.getFlag?.(ID,'explorationChecks')??{};
+  const change={};
+  for(const [scene,entries] of Object.entries(checks)) {
+    const pointer=entries.search;
+    if(pointer && pointer.active!==false)change[`flags.${ID}.explorationChecks.${scene}.search`]={...pointer,active:false,generation:(pointer.generation??0)+1};
+  }
+  if(Object.keys(change).length)await actor.update(change,{kwmExplorationInternal:true});
+}
+
 /** Repeated activation shares one pending native check. Explicit rerolls bypass this cache. */
 export function explorationStarter() {
   const pending = new Map(), completed = new Map();
   return async (subject, action, roll) => {
-    const key = `${subject.actor.uuid}:${subject.parent.id}:${action}`;
-    if (pending.has(key)) return pending.get(key);
     const pointer = explorationCheck(subject.actor, subject.parent.id, action);
-    if (pointer?.message) return pointer;
+    const key = `${subject.actor.uuid}:${subject.parent.id}:${action}:${pointer?.generation??0}`;
+    if (pending.has(key)) return pending.get(key);
+    if (pointer?.message && pointer.active!==false) return pointer;
     if (completed.has(key)) return completed.get(key);
     const job = (async () => {
       const message = await roll();

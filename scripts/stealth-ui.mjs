@@ -1,3 +1,4 @@
+import {chainMethod} from './wrappers.mjs';
 import {MODULE_ID as ID} from "./settings.mjs";
 import {DETECTION_STATES, stealthEffectName} from "./stealth-rules.mjs";
 
@@ -170,4 +171,38 @@ export function renderEffectResults(app, html, context = {}) {
 
 export function clearLegacyTokenBadge(token) {
   token._kwmStealthBadge?.destroy(); delete token._kwmStealthBadge;
+}
+
+/** Extend the native tooltip before it is displayed; no polling or global DOM observer. */
+export function effectRerollButton(target, options={}) {
+ const root=options.html;if(!root?.querySelector || root.querySelector('[data-kwm-reroll]'))return;
+ const effect=(root.dataset?.itemUuid ? globalThis.fromUuidSync?.(root.dataset.itemUuid) : null)
+   ?? (globalThis.canvas?.tokens?.controlled?.[0]?.actor??game.user.character)?.items?.get?.(target?.dataset?.itemId);
+ const actor=effect?.actor??effect?.parent;
+ if(!actor || !game.user.isGM&&!actor.isOwner)return;
+ const search=effect.getFlag?.(ID,'explorationActivity')==='search'||['kwm-activity-search','action-effect-search'].includes(effect.slug??effect.system?.slug);
+ const uuid=effect.getFlag?.(ID,'stealthToken');if(!search&&!uuid)return;
+ const heading=root.querySelector('h1');if(!heading)return;
+ const button=document.createElement('a');button.dataset.kwmReroll='';button.setAttribute('role','button');button.setAttribute('tabindex','0');
+ button.setAttribute('aria-label','Reroll '+(search?'Search':'Stealth'));button.title='Reroll '+(search?'Search':'Stealth');
+ button.innerHTML='<i class="fa-solid fa-dice-d20"></i>';
+ let busy=false;
+ const roll=async event=>{
+  event.preventDefault();event.stopPropagation();if(busy)return;
+  if(!game.user.isGM&&!actor.isOwner)return;
+  const matches=Array.from(canvas.scene?.tokens??[]).filter(t=>t.actor?.uuid===actor.uuid);
+  const selected=(canvas.tokens?.controlled??[]).map(t=>t.document).filter(t=>matches.includes(t));
+  const token=uuid?globalThis.fromUuidSync?.(uuid):selected.length===1?selected[0]:matches.length===1?matches[0]:null;
+  if(!token || token.parent?.id!==canvas.scene?.id){ui.notifications.warn('Select this character’s token in the current scene.');return;}
+  busy=true;button.setAttribute('aria-disabled','true');
+  try{const api=game.modules.get(ID)?.api;await (search?api?.rollSearch?.(token):api?.rerollStealth?.(token));}
+  finally{busy=false;button.removeAttribute('aria-disabled');}
+ };
+ button.addEventListener('click',roll);button.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key))return roll(event);});heading.append(button);
+}
+export function installEffectRerolls(){
+ if(!game.tooltip?.activate)return;
+ chainMethod(game.tooltip,'activate','game.tooltip.activate',original=>function(target,options,...rest){
+  effectRerollButton(target,options);return original.call(this,target,options,...rest);
+ },'WRAPPER');
 }

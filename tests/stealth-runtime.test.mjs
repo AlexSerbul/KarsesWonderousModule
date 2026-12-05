@@ -1464,3 +1464,46 @@ test('an Observed target with Blur stays Concealed for targeting, not Hidden',()
  f.first.flags[ID]={stealth:{observers:{[f.subject.id]:{state:'observed',calculated:{state:'observed'}}}}};
  assert.equal(detectionState(f.first,f.subject),'concealed');
 });
+
+test('Search updates detection records without creating Stealth tracking effects on its targets',async()=>{
+ const f=detectionFixture();installStealth({calculateCover:()=>({status:'calculated',coverType:'standard'})});
+ await f.first.setFlag(ID,'stealth',{active:true,observers:{[f.subject.id]:{state:'undetected',stealth:{valid:false}}}});
+ await f.hooks.get('createChatMessage')[1](f.roll('search',25));
+ assert.equal(detectionState(f.first,f.subject),'hidden');
+ assert.equal(f.first.actor.itemTypes.effect.some(i=>i.getFlag(ID,'stealthToken')),false);
+ await f.hooks.get('createChatMessage')[0](f.rollMessage('hide',35));
+ assert.equal(f.subject.actor.itemTypes.effect.filter(i=>i.getFlag(ID,'stealthToken')).length,1);
+});
+
+test('native and tracking Avoid Notice markers merge even if the provider marker has no module flags',async()=>{
+ const f=fixture();await f.subject.actor.createEmbeddedDocuments('Item',[
+ {name:'Avoid Notice',type:'effect',system:{slug:'action-effect-avoid-notice',rules:[]}},
+ {name:'Stealth',type:'effect',system:{rules:[]},flags:{[ID]:{stealthToken:f.subject.uuid}}}]);
+ const marker=f.subject.actor.itemTypes.effect[0];installStealth({calculateCover:()=>({})});
+ await f.hooks.get('createChatMessage')[0](f.rollMessage('avoid-notice',25));
+ assert.equal(f.subject.actor.itemTypes.effect.length,1);assert.equal(f.subject.actor.itemTypes.effect[0],marker);
+ assert.equal(marker.getFlag(ID,'stealthToken'),f.subject.uuid);
+});
+
+test('effect rerolls use native prompted secret checks and replace the stored action result',async()=>{
+ const f=fixture();installStealth({calculateCover:()=>({})});
+ await f.hooks.get('createChatMessage')[0](f.rollMessage('hide',25));let options;
+ game.pf2e.actions=new Map([['hide',{use:async data=>{options=data;}}]]);
+ await game.modules.get(ID).api.rerollStealth(f.subject);
+ assert.equal(options.skipDialog,false);assert.equal(options.rollMode,'blindroll');assert.deepEqual(options.actors,[f.subject.actor]);
+});
+
+test('Search stop/reactivate prompts one new blind roll, while adding Scout never rerolls it',async()=>{
+ const f=detectionFixture();let rolls=0;const options=[];
+ f.subject.actor.itemTypes.action=[];f.subject.actor.items=new Map();
+ const create=f.subject.actor.createEmbeddedDocuments.bind(f.subject.actor);
+ f.subject.actor.createEmbeddedDocuments=async(type,data,opts)=>{await create(type,data,opts);const items=data.map(source=>f.subject.actor.itemTypes[source.type].at(-1));for(const item of items)f.subject.actor.items.set(item.id,item);return items;};
+ f.subject.actor.getStatistic=()=>({check:{roll:async opts=>{rolls++;options.push(opts);const message=f.roll('search'+rolls,25);message.flags.pf2e.context.options=['action:search','action:seek'];await f.hooks.get('createChatMessage')[1](message);return message.rolls[0];}}});
+ installStealth({calculateCover:()=>({status:'calculated',coverType:'standard'})});installExplorationCompatibility();const api=game.modules.get(ID).api;
+ await api.startSearch(f.subject);await api.startSearch(f.subject);assert.equal(rolls,1);
+ const marker=f.subject.actor.itemTypes.effect.find(i=>i.getFlag(ID,'explorationActivity')==='search');
+ await f.subject.actor.deleteEmbeddedDocuments('Item',[marker.id]);
+ await api.startSearch(f.subject);await api.startSearch(f.subject);assert.equal(rolls,2);
+ assert.equal(f.subject.actor.itemTypes.effect.filter(i=>i.getFlag(ID,'explorationActivity')==='search').length,1);
+ assert.equal(options[1].skipDialog,false);assert.equal(options[1].rollMode,'blindroll');
+});

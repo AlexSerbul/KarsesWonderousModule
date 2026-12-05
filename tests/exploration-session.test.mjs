@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {explorationCheck,rememberExplorationCheck,explorationStarter,contextualCheckTotal,canSearchHazard,stealthInitiative} from '../scripts/exploration-session.mjs';
+import {explorationCheck,rememberExplorationCheck,explorationStarter,contextualCheckTotal,canSearchHazard,stealthInitiative,stopSearchCheck} from '../scripts/exploration-session.mjs';
 import {degreeOfSuccess,knownDegreeAdjustments} from '../scripts/stealth-rules.mjs';
 import {visualSenseAllows} from '../scripts/seek.mjs';
 const ID='multi-point-token-vision';
@@ -62,4 +62,15 @@ test('visual sensory eligibility keeps native light/range checks, without a hidd
   range=false;assert.equal(visualSenseAllows(seeker,{}, {x:1,y:1}),false);assert.equal(calls,3);
   seeker.detectionModes.push({id:'seeInvisibility',enabled:true,range:30});CONFIG.Canvas.detectionModes.seeInvisibility={_testPoint:()=>true};
   assert.equal(visualSenseAllows(seeker,{}, {x:1,y:1}),false,'See the Unseen does not supply light or darkvision');
+});
+
+test('explicitly stopping Search starts a fresh blind-check session, while duplicate activation shares it',async()=>{
+ const actor=fixture(),start=explorationStarter(),subject={actor,parent:{id:'one'}};let rolls=0;
+ const roll=async()=>{rolls++;const message={id:'check'+rolls,timestamp:rolls,speaker:{scene:'one'}};await rememberExplorationCheck(actor,'one','search',message);return message;};
+ await start(subject,'search',roll);await start(subject,'search',roll);assert.equal(rolls,1);
+ await stopSearchCheck(actor);await stopSearchCheck(actor);
+ assert.equal(explorationCheck(actor,'one','search').generation,1);
+ await Promise.all([start(subject,'search',roll),start(subject,'search',roll)]);assert.equal(rolls,2);
+ await start(subject,'search',roll);assert.equal(rolls,2);
+ assert.equal(explorationCheck(actor,'one','search').message,'check2');
 });

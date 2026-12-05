@@ -8,7 +8,7 @@ import {installDetectionTools} from "./detection-tools.mjs";
 import {auditSenses, preparedSenses, formatSense, senseDistance, hasDisappearance, blindedPenaltyRelief, seesInvisibleSense} from "./stealth-senses.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
 import {DETECTION_STATES, isUnseen, stealthAction, observerStealthTotal, resolveStealth, stealthAttackDC,knownDegreeAdjustments} from "./stealth-rules.mjs";
-import {reportHTML, chatReportHTML, renderChatResult, nativeStealthDetails, bindObserverHover, bindDetectionControls, renderEffectResults, clearLegacyTokenBadge, escapeHTML as escape} from "./stealth-ui.mjs";
+import {reportHTML, chatReportHTML, renderChatResult, nativeStealthDetails, bindObserverHover, bindDetectionControls, renderEffectResults, installEffectRerolls, clearLegacyTokenBadge, escapeHTML as escape} from "./stealth-ui.mjs";
 import {INTERNAL_CHANGE, hasExternalCondition, syncNativeConditions, targetConditionOptions} from "./stealth-conditions.mjs";
 import {cachedExplorationMessage, rememberExplorationCheck, explorationActivity, explorationStarter, stealthInitiative, contextualCheckTotal,explorationBase,explorationEnvironment,explorationCheck} from './exploration-session.mjs';
 
@@ -188,25 +188,27 @@ async function syncEffect(subject, report) {
     scenes: game.scenes, manager: game.pf2e.ConditionManager});
   let effects = (actor.itemTypes.effect ?? []).filter(item => item.getFlag(ID, "stealthToken") === subject.uuid);
   const session = stateData(subject);
-  const tracking = session.active === true || session.active !== false
-    && Object.values(session.observers ?? {}).some(entry => isUnseen(entry.state));
+  const tracking = session.active === true && ['hide','sneak','avoid-notice'].includes(session.activity);
   if (!get("stealthEnabled") || !get("stealthEffect") || !tracking) {
     if (effects.length) await actor.deleteEmbeddedDocuments("Item", effects.map(item => item.id), {[INTERNAL_CHANGE]: true});
     return;
   }
-  if (session.activity === "avoid-notice" && session.phase === "exploration") {
-    const activity = (actor.itemTypes.effect ?? []).find(item => item.getFlag(ID, "explorationActivity") === "avoid-notice"
+  const avoiding = session.activity === 'avoid-notice' || explorationActivity(actor,'avoid-notice');
+  if (avoiding) {
+    const activities = (actor.itemTypes.effect ?? []).filter(item => (item.getFlag(ID, "explorationActivity") === "avoid-notice"
+      || ['action-effect-avoid-notice','kwm-activity-avoid-notice'].includes(item.slug??item.system?.slug))
       && (!item.getFlag(ID, "stealthToken") || item.getFlag(ID, "stealthToken") === subject.uuid));
+    const activity=activities[0];
     if (activity) {
-      const old = effects.filter(item => item !== activity);
+      const old = [...new Set([...effects,...activities])].filter(item => item !== activity);
       if (old.length) await actor.deleteEmbeddedDocuments("Item", old.map(item => item.id), {[INTERNAL_CHANGE]: true, kwmExplorationPreserve: true});
       effects = [activity];
     }
   }
-  if (session.phase === "combat") for (const effect of effects) if (effect.getFlag(ID, "explorationActivity") === "avoid-notice") {
-    await effect.update({[`flags.${ID}.-=explorationActivity`]: null, "system.rules": []}, {[INTERNAL_CHANGE]: true});
+  if (session.phase === 'combat') for (const effect of effects) if (effect.getFlag(ID,'explorationActivity')==='avoid-notice') {
+    await effect.update({[`flags.${ID}.-=explorationActivity`]:null,'system.rules':[]},{[INTERNAL_CHANGE]:true});
   }
-  const name = session.activity === "avoid-notice" && session.phase === "exploration" ? "Avoid Notice" : "Stealth";
+  const name = session.activity === 'avoid-notice' && session.phase === 'exploration' ? 'Avoid Notice' : 'Stealth';
   if (effects.length > 1) await actor.deleteEmbeddedDocuments("Item", effects.slice(1).map(effect => effect.id), {[INTERNAL_CHANGE]: true, kwmExplorationPreserve: true});
   const data = {name, type: "effect", img: "systems/pf2e/icons/conditions/hidden.webp",
     system: {description: {value: "<p>Detection is tracked separately for each scene creature. The GM sees the roll result on this effect. Removing this effect ends Stealth and reveals the character.</p>"},
@@ -220,7 +222,11 @@ async function syncEffect(subject, report) {
       await effect.update({[`flags.${ID}.stealthToken`]: subject.uuid, [`flags.${ID}.report`]: data.flags[ID].report,
         name: data.name, "system.description.value": data.system.description.value}, {[INTERNAL_CHANGE]: true});
   }
-  else await actor.createEmbeddedDocuments("Item", [data], {[INTERNAL_CHANGE]: true});
+  else {
+    if(avoiding && session.phase==='exploration'){data.system.slug='kwm-activity-avoid-notice';data.flags[ID].explorationActivity='avoid-notice';
+      data.flags[ID].explorationSource='Compendium.pf2e-automations.effects.Item.N8vpuGy4TzU10y8E';}
+    await actor.createEmbeddedDocuments("Item", [data], {[INTERNAL_CHANGE]: true});
+  }
 }
 
 export function refreshStealth() {
@@ -713,6 +719,7 @@ export function installStealth({calculateCover}) {
     bindObserverHover(root, subject);
   };
   Hooks.on("renderChatMessageHTML", render);
+  Hooks.once("ready", installEffectRerolls);
   Hooks.on("renderApplicationV2", renderEffectResults);
   Hooks.on("renderEffectsPanel", renderEffectResults);
   Hooks.on("renderActorSheet", renderEffectResults);
@@ -836,6 +843,15 @@ export function installStealth({calculateCover}) {
     correctDetection: (subject, observer, state, expectedRevision) => enqueue(() => correctDetection(subject, observer, state, expectedRevision)),
     dismissDetectionReview: (subject, observer, revision) => enqueue(() => dismissDetectionReview(subject, observer, revision)),
     clearDetectionOverrides: (subject, observerId = null) => clearDetectionOverrides(subject, observerId, calculateCover),
+    rerollStealth: async subject => {
+      const token=documentOf(subject);if(!token?.actor || !game.user.isGM&&!token.actor.isOwner)return;
+      const action=stateData(token).activity;
+      if(!['hide','sneak','avoid-notice'].includes(action))return;
+      if(action==='avoid-notice')return token.actor.getStatistic('stealth')?.check?.roll?.({token,title:'Avoid Notice',
+        extraRollOptions:['action:avoid-notice'],traits:['exploration','secret'],rollMode:'blindroll',messageMode:'blind',skipDialog:false});
+      const native=game.pf2e.actions?.get?.(action);
+      return native?.use?.({actors:[token.actor],token,rollMode:'blindroll',messageMode:'blind',skipDialog:false});
+    },
     updateDetection: subject => updateDetection(subject, calculateCover)};
   // Restrict native detection by observer without ever adding global actor conditions.
   for (const [id, mode] of Object.entries(CONFIG.Canvas.detectionModes)) {

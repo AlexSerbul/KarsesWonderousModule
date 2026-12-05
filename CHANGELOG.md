@@ -1,3 +1,11 @@
+# 1.9.3 — 2026-12-06
+
+- Keep Stealth tracking effects exclusive to active Hide, Sneak and Avoid Notice sessions. Search and passive observer-state updates no longer give targets a Stealth effect; refresh removes obsolete tracking markers without erasing detection records.
+- Consolidate duplicate Search markers and combine Avoid Notice's native activity marker with its Stealth result, including older untagged activity markers. Preserve exploration rules and avoid deactivating activities during duplicate cleanup.
+- Explicitly stopping Search ends its cached activation. Reactivating prompts one fresh blind-GM check; repeated activation during the same session keeps its cached result. Prior discoveries remain intact.
+- Add an owner/GM reroll dice icon to native Search and Stealth effect tooltips. Reuse native prompted checks, preserve secret-roll defaults, and replace the stored result through the existing check consumers. No polling or document-wide DOM listener is used.
+- Regression fixtures cover restart/deduplication, native marker merging, target tracking, permissions and tooltip controls. Live Foundry/third-party UI testing remains pending.
+
 # 1.9.2 — 2026-12-05
 
 - Fix libWrapper array paths using quoted property keys, resolving the startup errors reported in both modules.

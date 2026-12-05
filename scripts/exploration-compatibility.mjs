@@ -1,3 +1,4 @@
+import {stopSearchCheck} from './exploration-session.mjs';
 import {MODULE_ID as ID} from "./settings.mjs";
 const sourceOf = item => item.getFlag?.(ID, "explorationSource") ?? item.flags?.[ID]?.explorationSource ?? item.sourceId ?? item._stats?.compendiumSource ?? item.flags?.core?.sourceId ?? "";
 const slugOf = item => item?.slug ?? item?.system?.slug;
@@ -6,11 +7,19 @@ const originOf = item => item.system?.context?.origin?.actor ?? null;
 function enabled() {return game.settings.get(ID, "stealthEnabled");}
 const searchStarts=new WeakMap();
 const installations=new WeakSet();
+const isSearchEffect=item=>item.getFlag?.(ID,'explorationActivity')==='search'
+  || ['kwm-activity-search','action-effect-search'].includes(slugOf(item))
+  || sourceOf(item)==='Compendium.pf2e-automations.effects.Item.XiVLHjg5lQVMX8Fj';
+export async function deduplicateSearchEffects(actor) {
+  const effects=(actor.itemTypes?.effect??[]).filter(isSearchEffect);
+  if(effects.length>1)await actor.deleteEmbeddedDocuments('Item',effects.slice(1).map(item=>item.id),{kwmExplorationPreserve:true,kwmSearchInternal:true});
+  return effects[0];
+}
 /** Reuse the activity marker without firing a second provider-generated roll. */
 export async function ensureSearchEffect(actor){
   if(searchStarts.has(actor))return searchStarts.get(actor);
   const job=(async()=>{
-    let existing=(actor.itemTypes?.effect??[]).find(effect=>effect.getFlag?.(ID,'explorationActivity')==='search'||['kwm-activity-search','action-effect-search'].includes(slugOf(effect)));
+    let existing=await deduplicateSearchEffects(actor);
     if(!existing){
     let template;
     if(game.modules.get('pf2e-automations')?.active)try{template=await fromUuid('Compendium.pf2e-automations.effects.Item.XiVLHjg5lQVMX8Fj');}catch{}
@@ -30,6 +39,7 @@ export async function ensureSearchEffect(actor){
     }
     const active=actor.system?.exploration??[];
     if(activity?.id&&!active.includes(activity.id))await actor.update({'system.exploration':[...active,activity.id]},{kwmSearchInternal:true});
+    await deduplicateSearchEffects(actor);
     return existing;
   })().finally(()=>searchStarts.delete(actor));
   searchStarts.set(actor,job);return job;
@@ -58,12 +68,13 @@ export function installExplorationCompatibility() {
     "_stats.compendiumSource": null, "flags.core.-=sourceId": null,
     [`flags.${ID}.explorationSource`]: source, [`flags.${ID}.explorationActivity`]: action});
   Hooks.once("ready", async () => {
-    if (!enabled() || !supported() || !game.user.isGM || game.users.activeGM?.id !== game.user.id) return;
+    if (!enabled() || !authority()) return;
     for (const actor of game.actors ?? []) for (const effect of actor.itemTypes?.effect ?? []) {
       const source = sourceOf(effect), action = managed.get(slugOf(effect));
-      if (action && (action !== "search" || game.settings.get(ID, "searchEnabled") !== false && game.settings.get(ID, "seekEnabled") !== false)
+      if (supported() && action && (action !== "search" || game.settings.get(ID, "searchEnabled") !== false && game.settings.get(ID, "seekEnabled") !== false)
         && source.startsWith("Compendium.pf2e-automations.effects.")) await effect.update(adoption(source, action));
     }
+    for(const actor of game.actors??[])await deduplicateSearchEffects(actor);
     await game.modules.get(ID).api.refreshStealth?.();
   });
   Hooks.on("preCreateItem", item => {
@@ -90,6 +101,7 @@ export function installExplorationCompatibility() {
       return activity && !active.has(activity);
     });
     return (async()=>{
+      if(!active.has('search'))await stopSearchCheck(actor);
       if(removed.length)await actor.deleteEmbeddedDocuments("Item", removed.map(effect => effect.id));
       for(const action of ['search','avoid-notice'])if(active.has(action))await start(actor,action);
     })();
@@ -107,6 +119,7 @@ export function installExplorationCompatibility() {
     const activity = item.getFlag?.(ID, "explorationActivity") ?? managed.get(slugOf(item))
       ?? (ownScout?'scout':null) ?? (session?.activity === "avoid-notice" && session.phase === "exploration" ? "avoid-notice" : null);
     if (!activity) return;
+    if(activity==='search')await stopSearchCheck(actor);
     stopping.add(actor);
     try {
       const active = actor.system?.exploration ?? [];
@@ -121,13 +134,14 @@ export function installExplorationCompatibility() {
       }
     } finally {stopping.delete(actor);}
   });
-  Hooks.on("createItem", (item, options, userId) => {
+  Hooks.on("createItem", async (item, options, userId) => {
     if (options?.kwmSearchInternal || !enabled() || !supported() || !authority()) return;
     const action = item.getFlag?.(ID, "explorationActivity");
     if (!["avoid-notice", "search"].includes(action)) return;
     const key=(item.parent?.uuid??item.actor?.uuid)+':'+item.id;
     if(created.has(key))return;
     created.add(key);if(created.size>1000)created.delete(created.values().next().value);
+    if(action==='search')await deduplicateSearchEffects(item.actor??item.parent);
     return start(item.actor??item.parent,action);
   });
   Hooks.on('canvasReady',async()=>{
