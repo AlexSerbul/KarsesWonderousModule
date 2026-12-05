@@ -52,3 +52,7 @@ The user requested elevation-aware scent, Seek and Search, with sight-blocking r
 ## Disappearance attack-state consistency — 2026-12-05
 
 No detection-rule change: a See the Unseen observer’s calculated Concealed result is retained for targeting flat checks. Final attack snapshots take precedence over stale global condition options; genuinely Hidden observer records and blindness still use their own applicable DC. PF2e Automations 1.4.13 was audited: only its FlatAllTargets/FlatAttack targeting paths depend on context.domains, allowing the isolated duplicate-check adapter to retain unrelated provider handlers. Tests cover both audited provider versions without mutating global conditions.
+
+## Requested flat-check presentation — 2026-12-05
+
+By explicit user preference, targeting flat checks are public, including checks against Undetected/Unnoticed targets. Do not force the associated Strike into blind/GM mode. This changes presentation rather than detection or DC calculation. A successful flat check does not replace the attack outcome or disable damage. Native explicitly private attacks, and secret Seek/Search/Stealth actions, retain their chosen visibility.

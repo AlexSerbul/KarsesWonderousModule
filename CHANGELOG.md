@@ -1,3 +1,10 @@
+# 1.8.3 — 2026-12-05
+
+- Make targeting flat-check cards public for success and failure, explicitly overriding inherited whisper/blind roll settings for that separate card.
+- Stop forcing the associated attack into a GM-only whisper for Undetected/Unnoticed targets. A passed flat check preserves the Strike’s original outcome and damage availability; only a failed check changes it to a miss. Explicitly chosen attack privacy remains unchanged.
+- This is the requested table presentation preference; secret Seek/Search and Stealth rolls remain unchanged. Waived checks remain a no-roll message on the attack.
+- Validation: syntax checks and 482 module tests pass, including public success/failure cards in four detection states, blinded-source-card privacy isolation and untouched critical-hit/damage state on success. Companion Automations’ 87 tests also pass. Live acceptance remains pending.
+
 # 1.8.2 — 2026-12-05
 
 - Fix Disappearance / See the Unseen attacks being treated as Hidden after the observer-specific detection result was Concealed. Read the final roll-message options and detection snapshot instead of an outer wrapper’s stale context; explicit Concealed/Hidden/Undetected/Unnoticed snapshots take precedence over stale global targeting options. Preserve blindness and genuine observer-specific Stealth states.

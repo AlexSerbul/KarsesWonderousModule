@@ -123,7 +123,6 @@ export function installFlatChecks() {
       }
       message.updateSource(change);
     }
-    if (result?.secret) message.updateSource({blind: true, whisper: game.users.filter(user => user.isGM).map(user => user.id)});
   });
   Hooks.once("ready", () => {
     providerReady = false;
@@ -164,7 +163,7 @@ export async function prepareTargetingFlat(data, live, roll) {
   const die = result.dc ? await new Roll("1d20").evaluate() : null;
   const failed = die ? die.total < result.dc : false;
   const originalOutcome=live.outcome;
-  const snapshot = {...result, resolved: true, failed, die: die?.total ?? null, secret: ["undetected", "unnoticed"].includes(result.state),originalOutcome};
+  const snapshot = {...result, resolved: true, failed, die: die?.total ?? null, secret:false,originalOutcome};
   const next = {...data, flags: {...data.flags, [ID]: {...data.flags?.[ID], targetingFlat: snapshot},
     pf2e: {...data.flags.pf2e, context: {...data.flags.pf2e.context}}}};
   if (failed) {
@@ -182,8 +181,8 @@ export async function postTargetingFlat(prepared, message, speaker) {
   if (!prepared?.die) return;
   const {snapshot, die} = prepared, color = snapshot.failed ? "red" : "green";
   try {await ChatMessage.create({speaker, style: CONST.CHAT_MESSAGE_STYLES.OTHER,
-    blind: !!message?.blind, whisper: message?.whisper ?? [], rolls: [die],
+    blind:false, whisper:[], rolls: [die],
     content: `<div><b>Target is ${snapshot.state}</b><br>Flat Check DC is <b>${snapshot.dc}</b>.</div><div class="dice-roll"><div class="dice-result"><h4 class="dice-total" style="color:black;background:${color}">${die.total}</h4><h4 class="dice-total" style="color:${color}">${snapshot.failed ? "FAILURE" : "SUCCESS"}</h4></div></div>`,
-    flags: {[ID]: {targetingFlatFor: message.id}}});}
+    flags: {[ID]: {targetingFlatFor: message.id}}},{rollMode:'publicroll'});}
   catch (error) {console.error(`${ID} | Targeting flat-check card`, error);}
 }

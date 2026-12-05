@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {targetingFlatDC, wrapAutomationsFlatHook, installFlatChecks, prepareTargetingFlat} from "../scripts/flat-checks.mjs";
+import {targetingFlatDC, wrapAutomationsFlatHook, installFlatChecks, prepareTargetingFlat,postTargetingFlat} from "../scripts/flat-checks.mjs";
 import {wrapMirrorMessage, wrapMirrorRoll, mirrorChanceCardHTML, mirrorResult} from "./fixtures/mirror-integration.mjs";
 const ID = "multi-point-token-vision";
 const actor = (feats = [], effects = [], conditions = []) => ({itemTypes: {feat: feats.map(slug => ({slug})), effect: effects.map(slug => ({slug}))},
@@ -160,14 +160,10 @@ test("Mirror Image's compact card follows Automations layout without a formula, 
   assert.equal(html.includes("CRITICAL REDUCED"), false); assert.equal(html.includes("dice-formula"), false);
   assert.equal(html.includes("kwm-mirror-transition"), false);
 });
-test("Undetected/Unnoticed targeting remains blind GM even when the external duplicate check is skipped", () => {
-  gameFixture(); let privacy;
-  game.users = [{id: "gm", isGM: true}, {id: "player", isGM: false}];
-  Hooks.on = (_name, fn) => {privacy = fn;}; installFlatChecks();
-  let changed;
-  privacy({getFlag: () => ({secret: true}), updateSource: value => {changed = value;}});
-  assert.deepEqual(changed, {blind: true, whisper: ["gm"]});
+test('an Undetected or Unnoticed flat check never forces the associated Strike into a GM whisper',()=>{
+ gameFixture();let privacy;Hooks.on=(_name,fn)=>{privacy=fn;};installFlatChecks();let changes=0;privacy({flags:{pf2e:{context:{}}},getFlag:()=>({secret:true,resolved:true,failed:false}),updateSource:()=>{changes++;}});assert.equal(changes,0);
 });
+
 test("confirmed precise nonvisual awareness while Blinded suppresses a provider's incorrect extra Hidden roll", async () => {
   gameFixture(); const a = actor([], [], ["blinded"]), target = actor();
   a.system = {perception: {senses: [{type: "scent", acuity: "precise", range: 30}]}};
@@ -196,4 +192,10 @@ for(const version of ['1.3.11','1.4.13'])test('See the Unseen + Disappearance pr
  const context={type:'attack-roll',outcome:'success',options:['target:condition:concealed'],domains:['attack-roll'],kwmStealthAttack:{targetState:'concealed'}};
  const prepared=await prepareTargetingFlat({flags:{pf2e:{context}}},live,{options:{}});assert.equal(prepared.snapshot.state,'concealed');assert.equal(prepared.snapshot.dc,5);assert.equal(rolls,1);
  const message={flags:prepared.data.flags,target:{actor:target},getFlag:(ns,key)=>prepared.data.flags[ns]?.[key]};wrapped(message);assert.equal(unrelated,1);assert.equal(duplicates,0);assert.deepEqual(message.flags.pf2e.context.domains,['attack-roll']);assert.ok(target.hasCondition('invisible'));
+});
+for(const state of ['concealed','hidden','undetected','unnoticed'])for(const die of [1,20])test(state+' flat check '+(die===20?'success':'failure')+' is public, and only failure changes the Strike outcome',async()=>{
+ gameFixture();const cards=[];globalThis.Roll=class{async evaluate(){this.total=die;return this;}};globalThis.ChatMessage={create:async(data,options)=>{cards.push({data,options});}};
+ const a=actor(),target=actor(),live={type:'attack-roll',outcome:'criticalSuccess',options:['target:condition:'+state],origin:{token:{actor:a,object:{distanceTo:()=>10}}},target:{token:{actor:target,object:{}}}},native={options:{degreeOfSuccess:3,damaging:true}};
+ const data={flags:{pf2e:{context:{type:'attack-roll',outcome:'criticalSuccess'}}}};const result=await prepareTargetingFlat(data,live,native);assert.equal(result.snapshot.secret,false);if(die===20){assert.equal(result.snapshot.failed,false);assert.equal(live.outcome,'criticalSuccess');assert.equal(native.options.degreeOfSuccess,3);assert.equal(native.options.damaging,true);assert.equal(result.data.flags.pf2e.flatCheck?.result,undefined);}else{assert.equal(live.outcome,'failure');assert.equal(native.options.damaging,false);}
+ await postTargetingFlat(result,{id:'strike',blind:true,whisper:['gm']},{});assert.equal(cards.length,1);assert.equal(cards[0].data.blind,false);assert.deepEqual(cards[0].data.whisper,[]);assert.equal(cards[0].options.rollMode,'publicroll');assert.match(cards[0].data.content,die===20?/SUCCESS/:/FAILURE/);
 });
