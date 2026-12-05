@@ -621,3 +621,15 @@ for (const generation of [13, 14]) test(`v${generation}: single proximity-window
   assert.equal(sees(180, -200), true, 'GM toggle restores the original corner window views');
   assert.equal(source.x, 100); assert.equal(source.y, 100); source.destroy();
 });
+
+test('precise Concealed sight uses blur, and removes it after concealment ends without granting LOS',()=>{
+ const target={},observer={isPreview:false,detectionModes:[{id:'basicSight',enabled:true}]};
+ const parent={active:true,object:observer};observer.vision=parent;
+ const blur={name:'blur'};let concealed=true,visible=true;
+ const run=sightFirst({original:()=>false,enabled:()=>true,parents:()=>[parent],modes:()=>({basicSight:{testVisibility:()=>visible}}),
+ isToken:o=>o===target,concealed:()=>concealed,blurFilter:()=>blur,report:e=>{throw e;}});
+ const context={tokenVision:true,_createVisibilityTestConfig:()=>({tests:[]})};
+ assert.equal(run.call(context,[],{object:target}),true);assert.equal(target.detectionFilter,blur);
+ concealed=false;assert.equal(run.call(context,[],{object:target}),true);assert.equal(target.detectionFilter,null);
+ visible=false;assert.equal(run.call(context,[],{object:target}),false);
+});

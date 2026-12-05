@@ -8,7 +8,7 @@ export function chainMethod(object,key,path,adapt,type='MIXED'){
   if(existing){if(!existing.adapters.includes(adapt))existing.adapters.push(adapt);return true;}
   const record={adapters:[adapt]};
   const run=function(next,...args){return record.adapters.reduce((fn,adapter)=>adapter(fn),next).apply(this,args);};
-  if(globalThis.libWrapper?.register)globalThis.libWrapper.register(ID,path,run,type);
+  if(globalThis.libWrapper?.register)globalThis.libWrapper.register(ID,path.replace(/\[(\d+)\]/g,'["$1"]'),run,type);
   else {const original=object[key];object[key]=function(...args){return run.call(this,original,...args);};}
   methods.set(key,record);return true;
 }

@@ -28,3 +28,10 @@ test('without libWrapper the same features compose without losing this or return
  try{const object={value:4,method(n){return this.value+n;}};chainMethod(object,'method','test.fallback',next=>function(n){return next.call(this,n)*2;});chainMethod(object,'method','test.fallback',next=>function(n){return next.call(this,n)+1;});assert.equal(object.method(3),15);}
  finally{if(old!==undefined)globalThis.libWrapper=old;}
 });
+
+test('numeric array paths use the quoted property syntax required by libWrapper',()=>{
+ const old=globalThis.libWrapper;let path;
+ globalThis.libWrapper={register:(_id,p)=>{path=p;assert.equal(p,'CONFIG.Dice.rolls["1"].prototype.toMessage');}};
+ try{chainMethod({toMessage(){}},'toMessage','CONFIG.Dice.rolls[1].prototype.toMessage',next=>next);assert.ok(path);}
+ finally{if(old===undefined)delete globalThis.libWrapper;else globalThis.libWrapper=old;}
+});

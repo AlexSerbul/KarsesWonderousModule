@@ -262,9 +262,16 @@ export function footprintVisibilityConfig({original, enabled, isToken, report}) 
   };
 }
 
+let concealmentFilter;
+export function concealedFilter() {
+  const Blur=globalThis.PIXI?.filters?.BlurFilter;
+  if(!Blur)return null;
+  return concealmentFilter ??= new Blur(2, 2);
+}
+
 /** Give native visual detection priority, then evaluate native special senses across both footprints. */
 export function sightFirst({original, enabled, parents, modes, isToken, report, generation,
-  withContext = (_target, test) => test(), knownHidden = () => false, hiddenFilter = () => null}) {
+  withContext = (_target, test) => test(), knownHidden = () => false, hiddenFilter = () => null, concealed = () => false, blurFilter = concealedFilter}) {
   return function (points, options = {}) {
     const target = options.object;
     if (enabled() && this.tokenVision && isToken(target)) {
@@ -285,7 +292,7 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
             for (const [id, mode] of visualModes) {
               // PF2e's native evaluator retains conditions, light, LOS, range, and angle checks.
               if (withContext(target, () => modes()[id]?.testVisibility(corner, mode, config))) {
-                target.detectionFilter = null;
+                target.detectionFilter = concealed(target,parent.object) ? blurFilter() : null;
                 return true;
               }
             }
@@ -453,6 +460,8 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     isToken: target => target instanceof CONFIG.Token.objectClass,
     withContext: (target, test) => inLevelsContext(
       support.generation === 13 && game.modules?.get("levels")?.active ? CONFIG.Levels : null, target, test),
+    concealed: (target, observer) => game.settings.get(ID, 'stealthEnabled')
+      && game.modules.get(ID)?.api?.detectionState?.(target,observer) === 'concealed',
     knownHidden: (target, observer) => game.settings.get(ID, "stealthEnabled")
       && game.modules.get(ID)?.api?.detectionState?.(target, observer) === "hidden",
     hiddenFilter: () => CONFIG.Canvas.detectionModes.hearing?.constructor?.getDetectionFilter?.(),

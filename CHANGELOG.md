@@ -1,3 +1,9 @@
+# 1.9.2 — 2026-12-05
+
+- Fix libWrapper array paths using quoted property keys, resolving the startup errors reported in both modules.
+- Repair obsolete sensory-only Hidden records when precise vision establishes Concealed; retain valid Hide/Sneak and GM corrections. Concealed visual detection uses a lightweight cached blur filter instead of the hearing silhouette. Concealed targeting retains its normal DC 5 flat check.
+- Added regression fixtures; live Foundry/GPU testing remains pending.
+
 # 1.9.1 — 2026-12-05
 
 - Replace direct method reassignment with libWrapper-managed chains for visibility/configuration, token vision initialization, detection modes and attack message publication. Consolidate this module's multiple adapters on each method into one registration; keep explicit no-libWrapper fallbacks. This addresses the non-libWrapper overlap warnings with Levels in the supplied log rather than suppressing warnings.

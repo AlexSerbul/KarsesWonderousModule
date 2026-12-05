@@ -1,3 +1,4 @@
+import {targetingFlatDC} from '../scripts/flat-checks.mjs';
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {installStealth, detectionState, wrapStealthRoll, naturalResult, offGuardDefense, currentDetectionRows} from "../scripts/stealth.mjs";
@@ -1440,4 +1441,26 @@ test('changing the selected vision source never makes previously Observed creatu
   assert.equal(detectionState(f.first,f.subject),'hidden','a genuine visibility-changing effect still applies');
   f.first.actor.statuses.clear();await api.updateScene();assert.equal(detectionState(f.first,f.subject),'observed');
   await f.hooks.get('createChatMessage')[0](f.rollMessage('hide',35));assert.equal(detectionState(f.subject,f.first),'hidden','a fresh legal Hide can change Observed');
+});
+
+test('Blur concealment repairs sensory-only Hidden records but preserves successful Hide and GM corrections',async()=>{
+ const f=detectionFixture();canvas.effects={testInsideLight:()=>true,testInsideDarkness:()=>false};
+ f.first.actor.statuses=new Set(['concealed']);
+ await f.first.setFlag(ID,'stealth',{active:true,observers:{[f.subject.id]:{state:'hidden',calculated:{state:'hidden'},source:'scene-update',stealth:{valid:false}}}});
+ installStealth({calculateCover:()=>({status:'calculated',coverType:'standard'})});
+ assert.equal(detectionState(f.first,f.subject),'concealed');
+ assert.equal(targetingFlatDC({actor:f.subject.actor,target:f.first.actor,context:{kwmStealthAttack:{targetState:detectionState(f.first,f.subject)},options:['target:condition:hidden']}}).dc,5,'final observer state wins over stale Hidden roll options');
+ await game.modules.get(ID).api.updateScene();
+ assert.equal(f.first.getFlag(ID,'stealth').observers[f.subject.id].calculated.state,'concealed');
+ const data=f.first.getFlag(ID,'stealth');data.observers[f.subject.id].stealth={valid:true};
+ data.observers[f.subject.id].state='hidden';data.observers[f.subject.id].calculated.state='hidden';
+ assert.equal(detectionState(f.first,f.subject),'hidden','concealment can support a successful Hide');
+ data.observers[f.subject.id].stealth.valid=false;data.observers[f.subject.id].correction={active:true};
+ assert.equal(detectionState(f.first,f.subject),'hidden','authoritative GM correction remains intact');
+});
+
+test('an Observed target with Blur stays Concealed for targeting, not Hidden',()=>{
+ const f=detectionFixture();f.first.actor.statuses=new Set(['concealed']);
+ f.first.flags[ID]={stealth:{observers:{[f.subject.id]:{state:'observed',calculated:{state:'observed'}}}}};
+ assert.equal(detectionState(f.first,f.subject),'concealed');
 });

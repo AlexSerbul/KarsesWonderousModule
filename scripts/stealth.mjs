@@ -22,7 +22,7 @@ function visibilityFloor(state, subject, observer) {
   if (!["observed", "concealed"].includes(state)) return state;
   const invisible = has(subject?.actor, "invisible") || hasDisappearance(subject?.actor);
   const noVision = has(observer?.actor, "blinded") || (observer?.actor?.perception?.hasVision ?? observer?.actor?.system?.perception?.vision) === false;
-  if (!invisible && !noVision) return state;
+  if (!invisible && !noVision) return has(subject.actor,'concealed') || has(observer.actor,'dazzled') ? 'concealed' : state;
   if (noVision) {
     const reach = seekReach(observer, subject, {nativeHearing: true});
     if (reach.ceiling === "observed") return "observed";
@@ -133,6 +133,13 @@ export function detectionState(subject, observer) {
     && (has(subject.actor, "invisible") || hasDisappearance(subject.actor))
     && seesInvisible(observer, subject) && visualSeekReach(observer, subject)) return "concealed";
   const ignoreVisibility = entry?.manualVisibility && entry.visibilityKey === visibilityKey(subject, observer);
+  // Concealment permits observation. Repair obsolete sensory-only Hidden records,
+  // preserving successful Stealth, GM corrections and genuinely unseen conditions.
+  if (!ignoreVisibility && canSeeInvisibleRecord(entry)
+    && !['hidden','undetected','unnoticed'].some(slug => hasExternalCondition(subject.actor, slug))
+    && (has(subject.actor,'concealed') || has(observer.actor,'dazzled'))
+    && !has(subject.actor,'invisible') && !hasDisappearance(subject.actor)
+    && visualSeekReach(observer,subject)) return 'concealed';
   const state = effectiveState(baseDetectionState(subject, observer), subject, observer, {ignoreVisibility});
   return scentDetection(subject, observer, state, entry, stateData(subject).active === true);
 }
@@ -388,6 +395,12 @@ function visibilityStatusChanged(subject,observer){
 function sceneObserverState(subject, observer, previous, computed, calculateCover, cover = null) {
   const rank = {observed: 0, concealed: 1, hidden: 2, undetected: 3, unnoticed: 4};
   let entry = computed;
+  if (!computed.newAction && canSeeInvisibleRecord(previous)
+    && (has(subject.actor,'concealed') || has(observer.actor,'dazzled'))
+    && !['hidden','undetected','unnoticed'].some(slug=>hasExternalCondition(subject.actor,slug))) {
+    const reach=seekReach(observer,subject,{body3D:true});
+    if(reach.nativeVisualState==='concealed') return {...computed,state:'concealed'};
+  }
   if(previous&&calculatedState(previous)==='observed'&&!computed.newAction&&!visibilityStatusChanged(subject,observer))
     return {...computed,state:'observed'};
   const discovery = previous?.discoveryState ?? (previous?.source === "seek" ? calculatedState(previous) : null);
