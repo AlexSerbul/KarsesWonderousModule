@@ -1,5 +1,5 @@
 export const MODULE_ID = "multi-point-token-vision";
-export const MODULE_TITLE = "Karses Wonderful Module";
+export const MODULE_TITLE = "KarsesPF2eStealth&Cover";
 export const DOOR_CLICK_CHOICES = Object.freeze({'alt+left':'Alt + left click', 'ctrl+left':'Ctrl + left click', 'shift+left':'Shift + left click',
   'alt+shift+left':'Alt + Shift + left click', 'ctrl+shift+left':'Ctrl + Shift + left click', 'alt+right':'Alt + right click', 'ctrl+right':'Ctrl + right click'});
 export const COVER_TYPES = Object.freeze({
@@ -17,7 +17,7 @@ export const SETTINGS_CATEGORIES = Object.freeze([
   {label: "Seek & Search", keys: ["seekEnabled", "seekMode", "seekBurstRadius", "searchEnabled", "searchRadius", "hearingRippleDuration"]},
   {label: "Scent", keys: ["scentOnMovement", "scentDoorMode", "scentDoorPenalty", "scentIgnoreAdjacentDoors"]},
   {label: "Door interactions", keys: ["doorsEnabled", "doorClick"]},
-  {label: "Spells & Flat Checks", keys: ["mirrorImageEnabled", "flatCheckEnabled"]}
+  {label: "Targeting Flat Checks", keys: ["mirrorImageEnabled", "flatCheckEnabled"]}
 ]);
 /** Rearrange only this module's native form rows; values, field names and save handlers stay native. */
 export function groupSettingsRows(root) {
@@ -95,7 +95,7 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
     hint: "How long a hearing-only Seek/Search location ripple stays visible. Does not reveal the creature or terrain. Changes apply to the next ripple. Set to 0 to disable ripples.",
     type: Number, default: 5, range: {min: 0, max: 30, step: 1}});
   register("doorsEnabled", {name: "Extended door interactions", hint: "Modifier-click a nearby door to peek, pick, force, use a key, or disable a discovered trap. Seek/Search handles hearing and discoveries. An active GM on this scene resolves private checks.", type: Boolean, default: true});
-  register("doorClick", {name: "Door interaction click", hint: "Edit in Configure Controls → Karses Wonderful Module.", type: String,
+  register("doorClick", {name: "Door interaction click", hint: "Edit in Configure Controls → KarsesPF2eStealth&Cover.", type: String,
     choices: DOOR_CLICK_CHOICES, default: 'alt+left',config:false});
   register("geometryMode", {name: "Vision and cover geometry", hint: "2D is the default. Optional 3D uses creature dimensions, token elevation and Wall Height boundaries. Reload clients after switching.",
     type: String, choices: {"2d": "2D (existing)", "3d": "3D"}, default: "2d", onChange: onVisionChange});
@@ -127,6 +127,7 @@ export function registerWorldSettings(settings, isGM, onVisionChange, onStealthC
     type: Boolean, default: true
   });
   register("mirrorImageEnabled", {
+    config: false,
     name: "Automate Mirror Image attacks",
     hint: "Resolve targeted attack rolls against the native Mirror Image counter, roll its chance die and remove destroyed images. Requires an active GM. PF2e Automations 1.3.11 hidden/concealed flat checks resolve first: failure skips Mirror Image. Rerolls and other flat-check providers need manual resolution. Disable if another module handles Mirror Image.",
     type: Boolean, default: true

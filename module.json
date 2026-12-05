@@ -1,11 +1,11 @@
 {
   "id": "multi-point-token-vision",
-  "title": "Karses Wonderful Module",
-  "description": "GM-controlled five-point vision, directional cover, per-creature stealth and detection, Seek/Search, targeting flat-check reductions, and Mirror Image automation for PF2e.",
-  "version": "1.7.0",
+  "title": "KarsesPF2eStealth&Cover",
+  "description": "Five-point vision, 3D detection and cover, observer-specific stealth, Seek/Search and door interactions for PF2e.",
+  "version": "1.8.0",
   "url": "https://github.com/AlexSerbul/KarsesWonderousModule",
   "manifest": "https://raw.githubusercontent.com/AlexSerbul/KarsesWonderousModule/main/module.json",
-  "download": "https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.7.0/multi-point-token-vision-1.7.0.zip",
+  "download": "https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.8.0/multi-point-token-vision-1.8.0.zip",
   "authors": [
     {
       "name": "Custom module"

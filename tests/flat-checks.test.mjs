@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {targetingFlatDC, wrapAutomationsFlatHook, installFlatChecks, prepareTargetingFlat} from "../scripts/flat-checks.mjs";
-import {wrapMirrorMessage, wrapMirrorRoll, mirrorChanceCardHTML, mirrorResult} from "../scripts/mirror-image.mjs";
+import {wrapMirrorMessage, wrapMirrorRoll, mirrorChanceCardHTML, mirrorResult} from "./fixtures/mirror-integration.mjs";
 const ID = "multi-point-token-vision";
 const actor = (feats = [], effects = [], conditions = []) => ({itemTypes: {feat: feats.map(slug => ({slug})), effect: effects.map(slug => ({slug}))},
   statuses: new Set(conditions), hasCondition: slug => conditions.includes(slug)});

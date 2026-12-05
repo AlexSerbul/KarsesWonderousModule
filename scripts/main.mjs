@@ -1,6 +1,4 @@
 import {installRealTime} from "./real-time.mjs";
-import {installCustomContent} from './custom-content.mjs';
-import {installFearActions} from './fear-hud.mjs';
 import {installDoors} from "./doors/index.mjs";
 import {installSearchHUD} from "./search-hud.mjs";
 import {wrapDoorRoll} from "./doors/platform.mjs";
@@ -16,7 +14,10 @@ import {installTakeCover} from "./take-cover.mjs";
 import {installScent, scentTokenVisibility} from "./scent.mjs";
 import {seekReach} from "./seek.mjs";
 import {installFlatChecks} from "./flat-checks.mjs";
-import {installMirrorImage, wrapMirrorRoll} from "./mirror-image.mjs";
+import {installAttackFlat,wrapFlatRoll} from './attack-flat.mjs';
+import {prepareTargetingFlat,postTargetingFlat,flatChecksEnabled} from './flat-checks.mjs';
+import {prepareScentObserver,lookupHearing} from './scent.mjs';
+import {prepareVisualSeek} from './seek.mjs';
 import {attackCoverHook, measureCover, preRollCover} from "./cover.mjs";
 import {installStealth, wrapStealthRoll, refreshStealth} from "./stealth.mjs";
 import {MODULE_ID as ID, registerWorldSettings, getCoverRules, installSettingsCategories, migrateCoverPercentages} from "./settings.mjs";
@@ -359,7 +360,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   let reported = false;
   const report = error => {
     console.error(`${ID} | Extension failed; native vision remains available.`, error);
-    if (!reported) ui.notifications.warn("Karses Wonderful Module: an extension failed. See the browser console; native vision remains available.");
+    if (!reported) ui.notifications.warn("KarsesPF2eStealth&Cover: an extension failed. See the browser console; native vision remains available.");
     reported = true;
   };
   const calculateCover = (attacker, target) => measureCover(attacker, target, {
@@ -384,13 +385,13 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   if (typeof game.pf2e?.Check?.roll === "function") {
     if (globalThis.libWrapper?.register) {
       globalThis.libWrapper.register(ID, "game.pf2e.Check.roll", function (wrapped, ...args) {
-        return wrapDoorRoll(wrapStealthRoll(preRollCover({...rollOptions, original: wrapMirrorRoll(wrapped)}))).apply(this, args);
+        return wrapDoorRoll(wrapStealthRoll(preRollCover({...rollOptions, original: wrapFlatRoll(wrapped)}))).apply(this, args);
       }, "MIXED");
     } else {
-      game.pf2e.Check.roll = wrapDoorRoll(wrapStealthRoll(preRollCover({...rollOptions, original: wrapMirrorRoll(game.pf2e.Check.roll)})));
+      game.pf2e.Check.roll = wrapDoorRoll(wrapStealthRoll(preRollCover({...rollOptions, original: wrapFlatRoll(game.pf2e.Check.roll)})));
     }
   } else {
-    Hooks.once("ready", () => ui.notifications.warn("Karses Wonderful Module: PF2e attack-roll integration unavailable; cover remains report-only."));
+    Hooks.once("ready", () => ui.notifications.warn("KarsesPF2eStealth&Cover: PF2e attack-roll integration unavailable; cover remains report-only."));
   }
   installStealth({calculateCover});
   installInvisibleAppearance();
@@ -407,11 +408,10 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   installReviewTools();
   installDoors();
   installSearchHUD();
-  installCustomContent();
-  installFearActions();
   installExplorationCompatibility();
   installTakeCover();
-  installMirrorImage();
+  game.modules.get(ID).api={...game.modules.get(ID).api,automationBridge:{version:1,flatChecksEnabled,prepareTargetingFlat,postTargetingFlat,mutualPerception:async(a,b)=>{prepareVisualSeek(a);prepareVisualSeek(b);await prepareScentObserver(a,[b],{includeHearing:true});await prepareScentObserver(b,[a],{includeHearing:true});const state=game.modules.get(ID).api.detectionState;return seekReach(a,b,{body3D:true}).reachable&&seekReach(b,a,{body3D:true}).reachable&&!['undetected','unnoticed'].includes(state(a,b))&&!['undetected','unnoticed'].includes(state(b,a));},hearing:async(a,b)=>{await prepareScentObserver(a,[b],{includeHearing:true});return lookupHearing(a,b);}}};
+  installAttackFlat();
   installFlatChecks();
   Hooks.on("preCreateChatMessage", attackCoverHook({
     enabled: () => game.settings.get(ID, coverKey),
@@ -478,7 +478,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
           return adapted.apply(this, args);
         }, "WRAPPER");
     } else {
-      Hooks.once("ready", () => ui.notifications.warn("Karses Wonderful Module: Levels compatibility targets 6.0.21 and requires libWrapper. This Levels version has not been adapted."));
+      Hooks.once("ready", () => ui.notifications.warn("KarsesPF2eStealth&Cover: Levels compatibility targets 6.0.21 and requires libWrapper. This Levels version has not been adapted."));
     }
   }
   Hooks.on("initializeVisionSources", () => {

@@ -1,6 +1,6 @@
-import {MODULE_ID as ID} from "./settings.mjs";
-import {escapeHTML as escape,renderChatResult,attackOutcomeHTML} from "./stealth-ui.mjs";
-import {flatChecksEnabled, prepareTargetingFlat, postTargetingFlat} from "./flat-checks.mjs";
+import {MODULE_ID as ID} from "../../scripts/settings.mjs";
+import {escapeHTML as escape,renderChatResult,attackOutcomeHTML} from "../../scripts/stealth-ui.mjs";
+import {flatChecksEnabled, prepareTargetingFlat, postTargetingFlat} from "../../scripts/flat-checks.mjs";
 
 const EFFECT_ID = "0PO5mFRhh9HxGAtv";
 const outcomes = ["criticalFailure", "failure", "success", "criticalSuccess"];

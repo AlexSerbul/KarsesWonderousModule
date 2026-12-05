@@ -736,44 +736,6 @@ test("management rows take GM override provenance and prepared senses from curre
 });
 
 
-for (const rank of [2, 3, 4, 7]) test("Invisibility cast rank " + rank + " automatically grants a target-bound native condition", async () => {
-  const f = fixture(); installStealth({calculateCover: () => {throw Error("Casting must not roll Stealth or calculate cover");}});
-  const message = f.rollMessage("spell", 0);
-  message.item = {type: "spell", slug: "invisibility", rank: 2}; message.rolls = [];
-  message.flags.pf2e = {origin: {castRank: rank}, casting: {id: "entry"}};
-  message.updateSource = change => message.update(change);
-  game.user.targets = new Set([f.first.object]);
-  f.hooks.get("preCreateChatMessage")[1](message);
-  game.user.targets = new Set([f.second.object]); // GM targets may differ by the time the cast arrives.
-  await f.hooks.get("createChatMessage")[1](message);
-  const effect = f.first.actor.itemTypes.effect[0];
-  assert.equal(effect.system.level.value, rank);
-  assert.equal(effect.system.duration.value, rank >= 4 ? 1 : 10);
-  assert.equal(effect.system.duration.unit, "minutes");
-  assert.deepEqual(effect.system.rules, [{key: "GrantItem", uuid: "Compendium.pf2e.conditionitems.Item.zJxUflt9np0q4yML", inMemoryOnly: true}]);
-  assert.equal(effect.flags[ID].invisibilitySpell.endsOnHostileAction, rank < 4);
-  assert.equal(f.subject.actor.itemTypes.effect.length, 0);
-  assert.equal(f.second.actor.itemTypes.effect.length, 0);
-  await f.hooks.get("createChatMessage")[1](message);
-  assert.equal(f.first.actor.itemTypes.effect.length, 1, "Repeat event must not duplicate the spell");
-  assert.equal(f.newMessages.length, 0);
-  assert.equal(f.hooks.has("renderChatMessageHTML"), true);
-});
-
-test("Invisibility never guesses a target or applies an attack-roll card as a new cast", async () => {
-  const f = fixture(); installStealth({calculateCover: () => ({})});
-  const message = f.rollMessage("spell", 0); message.item = {type: "spell", slug: "invisibility", rank: 2};
-  message.rolls = []; message.flags.pf2e = {}; message.updateSource = change => message.update(change);
-  game.user.targets = new Set(); f.hooks.get("preCreateChatMessage")[1](message);
-  await f.hooks.get("createChatMessage")[1](message);
-  assert.equal(f.subject.actor.itemTypes.effect.length + f.first.actor.itemTypes.effect.length, 0);
-  message.rolls = [{total: 20}]; game.user.targets = new Set([f.first.object]);
-  f.hooks.get("preCreateChatMessage")[1](message);
-  await f.hooks.get("createChatMessage")[1](message);
-  assert.equal(f.first.actor.itemTypes.effect.length, 0);
-});
-
-
 function detectionFixture() {
   const f = fixture();
   Object.assign(f.settings, {seekEnabled: true, searchEnabled: true, seekMode: "relaxed", seekBurstRadius: 30, searchRadius: 30});
@@ -797,7 +759,7 @@ test("Seek uses native Stealth DC and one original blind card, revealing only to
   await f.first.setFlag(ID, "stealth", {active: true, observers: {[f.subject.id]: {state: "hidden"}, [f.second.id]: {state: "hidden"}}});
   installStealth({calculateCover: () => {throw Error("Seek never recalculates attack cover");}});
   const message = f.roll("seek", 25), roll = message.rolls[0], content = message.content;
-  await f.hooks.get("createChatMessage")[2](message);
+  await f.hooks.get("createChatMessage")[1](message);
   assert.equal(detectionState(f.first, f.subject), "observed");
   assert.equal(detectionState(f.first, f.second), "hidden");
   assert.equal(message.getFlag(ID, "seekReport").rows[0].dc, 20);
@@ -812,7 +774,7 @@ test("Search Update and the GM scene button reuse the saved roll without repeate
   await f.first.setFlag(ID, "stealth", {active: true, observers: {[f.subject.id]: {state: "undetected"}}});
   installStealth({calculateCover: () => {throw Error("No cover from Search");}});
   const message = f.roll("search", 25), roll = message.rolls[0];
-  await f.hooks.get("createChatMessage")[2](message);
+  await f.hooks.get("createChatMessage")[1](message);
   assert.equal(detectionState(f.first, f.subject), "hidden");
   await game.modules.get(ID).api.updateSearch(f.subject);
   await game.modules.get(ID).api.updateScene();
@@ -828,7 +790,7 @@ test("Strict Seek area limits checks and Search Update uses the current scene po
   installStealth({calculateCover: () => ({})});
   const message = f.roll("seek", 40);
   message.flags.pf2e.context.kwmSeekArea = {scene: "scene", x: 100, y: 0, radius: 2};
-  await f.hooks.get("createChatMessage")[2](message);
+  await f.hooks.get("createChatMessage")[1](message);
   assert.equal(detectionState(f.first, f.subject), "observed"); assert.equal(detectionState(f.second, f.subject), "hidden");
   assert.equal(message.getFlag(ID, "seekReport").rows.length, 1);
 });
@@ -858,26 +820,12 @@ test("GM overrides remain active across status changes while calculations remain
   assert.equal(detectionState(f.subject, f.first), "observed", "Overrides are not implicitly removed by a status change");
 });
 
-for (const rank of [8, 9, 10]) test("Disappearance " + rank + " auto-applies a timed effect and tied Invisible condition", async () => {
-  const f = fixture(); installStealth({calculateCover: () => ({})});
-  const message = f.rollMessage("disappearance", 0); message.rolls = [];
-  message.item = {type: "spell", slug: "disappearance", rank}; message.flags.pf2e = {origin: {castRank: rank}};
-  message.updateSource = change => message.update(change); game.user.targets = new Set([f.first.object]);
-  f.hooks.get("preCreateChatMessage")[1](message);
-  await f.hooks.get("createChatMessage")[1](message);
-  const effect = f.first.actor.itemTypes.effect[0];
-  assert.equal(effect.flags[ID].disappearanceSpell, true); assert.equal(effect.system.duration.value, 10);
-  assert.equal(effect.flags[ID].invisibilitySpell.endsOnHostileAction, false);
-  assert.equal(effect.system.rules[0].inMemoryOnly, true);
-});
-
-
 test("scene refresh preserves a later Seek discovery instead of letting an old Hide hide the target again", async () => {
   const f = detectionFixture(); installStealth({calculateCover: () => ({status: "calculated", coverType: "standard"})});
   const hide = f.rollMessage("hide", 30); hide.speaker.token = f.first.id; hide.speaker.actor = f.first.actor.id;
   await f.hooks.get("createChatMessage")[0](hide);
   assert.equal(detectionState(f.first, f.subject), "hidden");
-  const seek = f.roll("seek", 25); await f.hooks.get("createChatMessage")[2](seek);
+  const seek = f.roll("seek", 25); await f.hooks.get("createChatMessage")[1](seek);
   assert.equal(detectionState(f.first, f.subject), "observed");
   await game.modules.get(ID).api.updateScene();
   assert.equal(detectionState(f.first, f.subject), "observed");
@@ -909,7 +857,7 @@ test("Seek includes an exposed-corner Undetected creature and has no extra Searc
   installStealth({calculateCover: () => {throw Error("No attack-cover check for Seek");}});
   CONFIG.Canvas.detectionModes.basicSight.testVisibility = (_source, _mode, config) => config.tests.some(test => test.point.x > 140 && test.point.y < -40);
   const message = f.roll("seek", 25);
-  await f.hooks.get("createChatMessage")[2](message);
+  await f.hooks.get("createChatMessage")[1](message);
   const row = message.getFlag(ID, "seekReport").rows.find(row => row.observer === f.first.id);
   assert.ok(row, "The target must not disappear from the Seek card"); assert.equal(row.state, "hidden");
   assert.equal(detectionState(f.first, f.subject), "hidden");
@@ -918,7 +866,7 @@ test("Seek includes an exposed-corner Undetected creature and has no extra Searc
 
 test("Seek reports reachable Observed creatures too, instead of leaving an unexplained empty card", async () => {
   const f = detectionFixture(); installStealth({calculateCover: () => ({})});
-  const message = f.roll("seek", 25); await f.hooks.get("createChatMessage")[2](message);
+  const message = f.roll("seek", 25); await f.hooks.get("createChatMessage")[1](message);
   assert.ok(message.getFlag(ID, "seekReport").rows.some(row => row.observer === f.first.id));
   assert.equal(detectionState(f.first, f.subject), "observed");
 });
@@ -954,7 +902,7 @@ test("advisory Seek results apply automatically without waiting for GM confirmat
   installStealth({calculateCover: () => ({})});
   const message = f.roll("seek", 25);
   message.flags.pf2e.context.dosAdjustments = [{adjustment: {success: {amount: 1}}}];
-  await f.hooks.get("createChatMessage")[2](message);
+  await f.hooks.get("createChatMessage")[1](message);
   const row = message.getFlag(ID, "seekReport").rows.find(row => row.observer === f.first.id);
   assert.equal(row.status, "review"); assert.equal(row.applied, true); assert.equal(row.review, true);
   assert.equal(row.state, "observed"); assert.equal(detectionState(f.first, f.subject), "observed");
@@ -979,14 +927,14 @@ test("explicit Seek resolves ordinary sight, ignores empty native adjustments, a
   const critical = f.roll("seek", 28); critical.rolls[0].naturalResult = 20;
   critical.flags.pf2e.context.dosAdjustments = {success: [], failure: []};
   critical.flags.pf2e.modifiers = [{enabled: false, predicate: ["target:trait:undead"]}];
-  await f.hooks.get("createChatMessage")[2](critical);
+  await f.hooks.get("createChatMessage")[1](critical);
   let row = critical.getFlag(ID, "seekReport").rows[0];
   assert.equal(row.degree, 3); assert.equal(row.applied, true); assert.equal(row.review, false);
   assert.equal(detectionState(f.first, f.subject), "observed");
   await f.first.setFlag(ID, "stealth", {active: true, observers: {[f.subject.id]: {state: "undetected"}}});
   for (const expected of ["hidden", "observed"]) {
     const message = f.roll("seek", 25);
-    await f.hooks.get("createChatMessage")[2](message);
+    await f.hooks.get("createChatMessage")[1](message);
     row = message.getFlag(ID, "seekReport").rows[0];
     assert.equal(row.state, expected); assert.equal(row.applied, true); assert.equal(row.review, false);
     assert.equal(detectionState(f.first, f.subject), expected);
@@ -1033,7 +981,7 @@ for (const action of ["seek", "search"]) test(`${action}: visible 45-foot target
   await f.first.setFlag(ID, "stealth", {active: true, observers: {[f.subject.id]: {state: "hidden"}}});
   installStealth({calculateCover: () => ({})});
   const message = f.roll(action, 25);
-  await f.hooks.get("createChatMessage")[2](message);
+  await f.hooks.get("createChatMessage")[1](message);
   const row = message.getFlag(ID, "seekReport").rows.find(row => row.observer === f.first.id);
   assert.ok(row, "45-foot target must appear independently of 30-foot hearing");
   assert.equal(row.state, "observed"); assert.equal(row.applied, true); assert.equal(row.review, false);
@@ -1169,7 +1117,7 @@ test("movement updates are opt-in, active-GM-only, creature-only and ignore prev
 test("automatic global Search refresh cannot overwrite a manual detection override", async () => {
   const f = detectionFixture(); installStealth({calculateCover: () => ({status: "calculated", coverType: "none"})});
   const api = game.modules.get(ID).api;
-  await f.hooks.get("createChatMessage")[2](f.roll("search", 35));
+  await f.hooks.get("createChatMessage")[1](f.roll("search", 35));
   await api.setDetection(f.first, f.subject, "hidden");
   await api.updateScene();
   assert.equal(detectionState(f.first, f.subject), "hidden");

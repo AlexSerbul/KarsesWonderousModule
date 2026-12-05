@@ -5,7 +5,6 @@ import {prepareScentObserver, scentDetection, scentRules} from "./scent.mjs";
 import {prepareVisualSeek, visualSeekReach, visionObserves, prepareSeekRoll, seekAction, seekReach} from "./seek.mjs";
 import {installDetectionTools} from "./detection-tools.mjs";
 import {auditSenses, preparedSenses, formatSense, senseDistance, hasDisappearance, blindedPenaltyRelief, seesInvisibleSense} from "./stealth-senses.mjs";
-import {installInvisibility, endHostileInvisibility} from "./invisibility.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
 import {DETECTION_STATES, isUnseen, stealthAction, observerStealthTotal, resolveStealth, stealthAttackDC} from "./stealth-rules.mjs";
 import {reportHTML, chatReportHTML, renderChatResult, nativeStealthDetails, bindObserverHover, bindDetectionControls, renderEffectResults, clearLegacyTokenBadge, escapeHTML as escape} from "./stealth-ui.mjs";
@@ -388,7 +387,7 @@ async function processStealth(message, calculateCover, {subject: selected, reche
   const subject = selected ?? origin ?? scene?.tokens.get(message.speaker?.token);
   const roll = message.rolls?.[0];
   if (!subject?.actor || !Number.isFinite(roll?.total)) {
-    ui.notifications.warn("Karses Wonderful Module: select the character's scene token before rolling Hide, Sneak, or Avoid Notice.");
+    ui.notifications.warn("KarsesPF2eStealth&Cover: select the character's scene token before rolling Hide, Sneak, or Avoid Notice.");
     return;
   }
   const profile = beginProfile("stealth-assessment", {subject: subject.id, action});
@@ -610,7 +609,6 @@ async function processAttack(message) {
   const snapshot = message.flags?.pf2e?.context?.kwmStealthAttack;
   if (!snapshot || message.flags.pf2e.context.isReroll || message.getFlag(ID, "stealthAttackProcessed") || !get("stealthEnabled")) return;
   const attackingSubject = await fromUuid(snapshot.subject);
-  await endHostileInvisibility(attackingSubject?.actor);
   if (snapshot.reveal) {
     const subject = await fromUuid(snapshot.subject);
     await reveal(subject);
@@ -777,10 +775,9 @@ export function installStealth({calculateCover}) {
     const minimum = game.release?.generation >= 14 ? "4.0.0" : "3.2.0";
     if (get("stealthEnabled") && get("stealthNativeConditions") && flatCheck?.active
       && foundry.utils.isNewerVersion(minimum, flatCheck.version)) {
-      ui.notifications.warn(`Karses Wonderful Module: per-observer flat-check integration requires PF2e Flat Check ${minimum} or newer. Older versions can only read the unanimous native conditions.`);
+      ui.notifications.warn(`KarsesPF2eStealth&Cover: per-observer flat-check integration requires PF2e Flat Check ${minimum} or newer. Older versions can only read the unanimous native conditions.`);
     }
   });
-  installInvisibility();
   installDetectionTools({stateOf: detectionState, applyState: (subject, observer, state, options = {}) => enqueue(() => setDetection(subject, observer, state, {manual: false, source: "seek", ...options})), refresh: refreshStealth,
     describe: nativeActionDescription, naturalResult, recheckScene: () => enqueue(async () => {
       if (!game.user.isGM || !canvas.ready || !get("stealthEnabled")) return;

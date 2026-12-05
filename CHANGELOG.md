@@ -1,3 +1,11 @@
+# 1.8.0 — 2026-12-05
+
+- Rename the display title to KarsesPF2eStealth&Cover, retaining multi-point-token-vision as the stable ID and preserving settings and detection history.
+- Move custom spell content, fear feats, Invisibility/Disappearance spell application and Mirror Image to the separate KarsesPF2eAutomations repository/module. Keep detection of these conditions, stealth, geometry, cover, doors and exploration here.
+- Expose a small optional versioned sensory/flat-check API. Retain a standalone attack flat-check adapter when Automations is inactive; defer to its ordered attack pipeline when both are enabled.
+- Keep the previous Mirror Image setting hidden for migration; remove old automation installers and content from the package. Move their tests to the new module, retaining a historical cross-feature fixture outside the installed runtime.
+- Validation: 470 Node tests pass; live Foundry multiplayer/rendering acceptance remains pending.
+
 # 1.7.0 — 2026-12-04
 
 - Add GM-importable Dragon Patron Form, three ranked native BattleForm effects and linked breath action. Restrict the picker/table to nine occult forms; add benchmarked homebrew rank-10 values and 100/120/140-foot flight scaling. Preserve native Dragon Form and existing imported-item edits.

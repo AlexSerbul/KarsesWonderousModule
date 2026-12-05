@@ -12,7 +12,7 @@ for (const isGM of [true, false]) {
     for (const entry of entries) {
       assert.equal(entry.id, "multi-point-token-vision");
       assert.equal(entry.config.scope, "world"); assert.equal(entry.config.restricted, true);
-      assert.equal(entry.config.config, isGM && !entry.key.startsWith("coverPoints") && !['coverPercentageMigration','doorClick'].includes(entry.key));
+      assert.equal(entry.config.config, isGM && !entry.key.startsWith("coverPoints") && !['coverPercentageMigration','doorClick','mirrorImageEnabled'].includes(entry.key));
       assert.equal(/enabled-.*player|cover-enabled-/.test(entry.key), false);
     }
     assert.ok(entries.some(e => e.key === "visionEnabled" && e.config.default === true));
@@ -39,7 +39,7 @@ test("settings categories cover every registered key exactly once without changi
   registerWorldSettings({register: (_id, key) => keys.push(key)}, true, () => {});
   const grouped = SETTINGS_CATEGORIES.flatMap(category => category.keys);
   assert.equal(new Set(grouped).size, grouped.length); assert.deepEqual([...grouped].sort(), keys.sort());
-  assert.deepEqual(SETTINGS_CATEGORIES.map(category => category.label), ["Vision", "Cover", "Stealth & Detection", "Seek & Search", "Scent", "Door interactions", "Spells & Flat Checks"]);
+  assert.deepEqual(SETTINGS_CATEGORIES.map(category => category.label), ["Vision", "Cover", "Stealth & Detection", "Seek & Search", "Scent", "Door interactions", "Targeting Flat Checks"]);
 });
 test("settings grouping moves native rows once and preserves all form values and other modules' rows", () => {
   class Element {

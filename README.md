@@ -1,14 +1,24 @@
-# Karses Wonderful Module 1.7.0
+# KarsesPF2eStealth&Cover 1.8.0
 
 Five-point token vision, configurable cover, observer-specific Stealth, Seek/Search, special senses, and spell/attack automation for Pathfinder Second Edition.
 
-**Current release: [1.7.0](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.7.0)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.7.0/multi-point-token-vision-1.7.0.zip) · [Changelog](CHANGELOG.md)
+**Current release: [1.8.0](https://github.com/AlexSerbul/KarsesWonderousModule/releases/tag/v1.8.0)** · [Download ZIP](https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.8.0/multi-point-token-vision-1.8.0.zip) · [Changelog](CHANGELOG.md)
 
-## Version 1.7.0 — Dragon Patron Form and fear feats
+## Version 1.8.0 — split modules
 
-Import **Dragon Patron Form** from **Configure Settings → Karses Wonderful Module → Custom spell content**. This separate homebrew spell has nine occult dragon choices and ranked form effects at 6, 8 and 10, with **100/120/140-foot flight**. Its effects expose the native Dragon Form marker, so existing token-changing feats using that marker continue to apply. The original spell remains unchanged. [Spell statistics and import details](content/DRAGON-PATRON-FORM.md).
+The display name is now **KarsesPF2eStealth&Cover**. Its original module ID stays unchanged, preserving world activation, settings and detection records. Vision, stealth, senses, cover, doors, Seek/Search and exploration activities stay here.
 
-**Disturbing Knowledge** and **Scare to Death** appear in PF2e HUD under Occultism and Intimidation when the PC owns their feats. Native prompted checks apply conditions, temporary immunity and Scare to Death's Fortitude follow-up. [Usage and limits](FEAT-ACTIONS.md).
+Spell and general feat automation now live in [KarsesPF2eAutomations](https://github.com/AlexSerbul/KarsesPF2eAutomations). Install and activate that module; its homebrew spell/effects are in its native compendium (no settings import button). It provides Mirror Image, Invisibility/Disappearance spell application, Dragon Patron Form and the fear feats. Update both modules and reload every client. The new module reuses a versioned detection/flat-check API when both are enabled; this module retains flat checks when used alone. Native invisible-creature detection stays here.
+
+The Automations module migrates the existing Dragon Patron Form import to a single scaling effect, prompts players for fear feat checks, prompts the GM for follow-up saves and reconciles native kept-result rerolls. Terrified Retreat extends native Demoralize without adding another button. See its README for installation and migration details.
+
+470 automated tests pass. Live Foundry multiplayer and rendering acceptance remains pending.
+
+## Previous version 1.7.0 — Dragon Patron Form and fear feats
+
+Import **Dragon Patron Form** from **Configure Settings → Karses Wonderful Module → Custom spell content**. This separate homebrew spell has nine occult dragon choices and ranked form effects at 6, 8 and 10, with **100/120/140-foot flight**. Its effects expose the native Dragon Form marker, so existing token-changing feats using that marker continue to apply. The original spell remains unchanged. [Spell statistics and import details](https://github.com/AlexSerbul/KarsesPF2eAutomations/blob/main/content/DRAGON-PATRON-FORM.md).
+
+**Disturbing Knowledge** and **Scare to Death** appear in PF2e HUD under Occultism and Intimidation when the PC owns their feats. Native prompted checks apply conditions, temporary immunity and Scare to Death's Fortitude follow-up. [Usage and limits](https://github.com/AlexSerbul/KarsesPF2eAutomations#fear-feats).
 
 509 automated tests pass. Live Foundry multiplayer/HUD rendering and homebrew balance playtesting remain pending. Reload all clients after updating.
 

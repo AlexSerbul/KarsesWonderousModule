@@ -1,6 +1,6 @@
 # Working on this module
 
-- This repository contains Karses Wonderful Module (formerly Multi-Point Token Vision). Do not add unrelated files from the parent folder.
+- This repository contains KarsesPF2eStealth&Cover (formerly Karses Wonderful Module / Multi-Point Token Vision). Do not add unrelated files from the parent folder.
 - All module controls are GM-only world settings. Do not reintroduce per-player/client overrides. Keep the visible-point cover mapping configurable.
 - Preserve the existing multi-point-token-vision module ID and directory so upgrades, world activation, settings and message flags remain connected.
 - Use Git for future changes. Inspect status before editing and preserve existing user changes.
@@ -14,3 +14,5 @@
 - The user requested version control going forward: make a local commit for completed module changes after checks pass, and report it. Preserve unrelated work and do not rewrite existing history. The user authorizes pushing and releasing completed updates by default unless they explicitly ask to hold a change. Keep explicitly held work out of releases. Do not change repository visibility without authorization.
 
 - Before changing detection outcomes, read the current PF2e action/condition text and relevant Paizo errata. Use RULES.md as the checked baseline; preserve explicitly requested table/geometry options and label them as such. Never promote a normal Seek success from Undetected directly to Observed merely because vision was used.
+
+- General spell/feat automation belongs in the companion KarsesPF2eAutomations repository. Reuse the versioned automationBridge API; do not reinstall duplicate spell or fear handlers here. Historical mirror-integration test fixtures are not runtime code.
