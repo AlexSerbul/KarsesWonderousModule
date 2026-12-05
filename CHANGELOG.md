@@ -1,3 +1,9 @@
+# 1.8.2 — 2026-12-05
+
+- Fix Disappearance / See the Unseen attacks being treated as Hidden after the observer-specific detection result was Concealed. Read the final roll-message options and detection snapshot instead of an outer wrapper’s stale context; explicit Concealed/Hidden/Undetected/Unnoticed snapshots take precedence over stale global targeting options. Preserve blindness and genuine observer-specific Stealth states.
+- Extend the audited flat-check provider adapter to PF2e Automations 1.4.13 alongside 1.3.11. Skip only duplicate targeting flat checks after this module has resolved one, preserving unrelated provider work and the original message domains. Never remove global Invisible/Hidden conditions to make one observer’s attack work.
+- Validation: syntax checks and all 474 Node tests pass. New regressions cover Concealed DC5 with global Invisible/Hidden, final versus outer attack contexts, both reviewed providers, single-roll behavior and retained global conditions. Companion Automations’ 87 checks also pass. Live acceptance remains pending.
+
 # 1.8.1 — 2026-12-05
 
 - Build roof occlusion unions lazily for the polygon actually drawn by Foundry, rather than eagerly merging LOS, shape and FOV on each mask refresh. Reuse the resolved union throughout the same mask update.

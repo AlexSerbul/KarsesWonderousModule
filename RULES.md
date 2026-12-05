@@ -48,3 +48,7 @@ The native action objects retain PF2e modifiers and initial degrees. Toolkit rep
 ## 3D propagation table option (1.6.0)
 
 The user requested elevation-aware scent, Seek and Search, with sight-blocking roofs/tiles also blocking scent. This physical-barrier model and the 5/10 diagonal volumetric lattice are module/table choices. Native PF2e action degrees, sensory ceilings, valid Stealth, special-sense precautions and independent overrides remain unchanged.
+
+## Disappearance attack-state consistency — 2026-12-05
+
+No detection-rule change: a See the Unseen observer’s calculated Concealed result is retained for targeting flat checks. Final attack snapshots take precedence over stale global condition options; genuinely Hidden observer records and blindness still use their own applicable DC. PF2e Automations 1.4.13 was audited: only its FlatAllTargets/FlatAttack targeting paths depend on context.domains, allowing the isolated duplicate-check adapter to retain unrelated provider handlers. Tests cover both audited provider versions without mutating global conditions.

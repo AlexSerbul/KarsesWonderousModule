@@ -7,6 +7,9 @@ const items = actor => Array.from(actor?.items?.values?.() ?? Object.values(acto
 const owns = (actor, slug) => items(actor).some(item => active(item) && (item.slug ?? item.system?.slug) === slug);
 const effect = (actor, slug) => (actor?.itemTypes?.effect ?? []).some(item => active(item) && (item.slug ?? item.system?.slug) === slug);
 let providerReady = false;
+// Both audited providers use context.domains only for their duplicate targeting
+// checks; their unrelated pre-create handlers must continue to run.
+const reviewedProviders = new Set(["1.3.11", "1.4.13"]);
 export const flatChecksEnabled = () => game.settings.get(ID, "flatCheckEnabled") !== false;
 
 /** A best-applicable-DC calculation, never a sum of unrelated reductions. */
@@ -19,7 +22,8 @@ export function targetingFlatDC({actor, target, context = {}, distance = null, s
   const ranged = context.item?.isRanged === true || options.has("item:ranged");
   const melee = context.item?.isMelee === true || options.has("item:melee");
   const detection = context.kwmStealthAttack?.targetState;
-  let state = ["unnoticed", "undetected", "hidden", "concealed"].find(slug => options.has(`target:condition:${slug}`))
+  let state = ["unnoticed", "undetected", "hidden", "concealed"].includes(detection) ? detection
+    : ["unnoticed", "undetected", "hidden", "concealed"].find(slug => options.has(`target:condition:${slug}`))
     ?? (detection === "observed" ? "observed" : ["undetected", "hidden", "concealed"].find(slug => has(target, slug)) ?? (has(target, "invisible") ? "hidden" : "observed"));
   const noVision = has(actor, "blinded") || (actor?.perception?.hasVision ?? actor?.system?.perception?.vision) === false;
   const nonvisual = context.kwmFlatNonvisual === true;
@@ -84,7 +88,7 @@ export function targetingFlatDC({actor, target, context = {}, distance = null, s
 }
 
 /** Isolate the provider's duplicate visibility checks, retaining its other pre-create work.
- * In reviewed 1.3.11, FlatAllTargets/FlatAttack alone require context.domains.
+ * In reviewed 1.3.11/1.4.13, FlatAllTargets/FlatAttack alone require context.domains.
  * This view exists only while that provider's listener runs; no document is mutated.
  */
 export function wrapAutomationsFlatHook(original) {
@@ -125,7 +129,7 @@ export function installFlatChecks() {
     providerReady = false;
     const provider = game.modules.get("pf2e-automations");
     if (!provider?.active) {providerReady = !game.modules.get("pf2-flat-check")?.active; return;}
-    if (provider.version !== "1.3.11") {
+    if (!reviewedProviders.has(provider.version)) {
       if (flatChecksEnabled() && game.user.isGM) ui.notifications.warn(`Targeting flat-check reductions: Automations ${provider.version} has not been adapted; its original checks remain enabled.`);
       return;
     }
@@ -147,10 +151,15 @@ export async function prepareTargetingFlat(data, live, roll) {
   try {distance = origin.object?.distanceTo?.(target.object) ?? null;} catch { /* Unknown range is not assumed valid. */ }
   const nonvisual = auditSenses(origin, target, {assumeEnvironment: game.settings.get(ID, "stealthSenseEnvironment") === "assume"})
     .some(sense => sense.acuity === "precise" && sense.inRange === true && sense.applicable === true && !sense.uncertain);
-  const result = targetingFlatDC({actor: origin.actor, target: target.actor, context: {...live, kwmFlatNonvisual: live.kwmFlatNonvisual === true || nonvisual}, distance});
+  // The roll/message context includes changes made by inner wrappers. The outer
+  // Mirror Image/flat-check attempt may still hold the pre-detection context.
+  const finalContext=data.flags?.pf2e?.context??{},attack=finalContext.kwmStealthAttack??live.kwmStealthAttack;
+  const resolvedContext={...live,options:finalContext.options??live.options,domains:finalContext.domains??live.domains,
+    kwmStealthAttack:attack,kwmFlatNonvisual:live.kwmFlatNonvisual===true||nonvisual};
+  const result = targetingFlatDC({actor: origin.actor, target: target.actor, context:resolvedContext, distance});
   const suppressLegacy = nonvisual && (has(origin.actor, "blinded") || has(origin.actor, "dazzled")
     || (origin.actor.perception?.hasVision ?? origin.actor.system?.perception?.vision) === false)
-    || live.kwmStealthAttack?.targetState === "observed" && ["hidden", "concealed", "invisible", "undetected"].some(slug => has(target.actor, slug));
+    || attack?.targetState === "observed" && ["hidden", "concealed", "invisible", "undetected"].some(slug => has(target.actor, slug));
   if (!result.baseDC && !suppressLegacy) return null;
   const die = result.dc ? await new Roll("1d20").evaluate() : null;
   const failed = die ? die.total < result.dc : false;
