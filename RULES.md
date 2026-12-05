@@ -56,3 +56,11 @@ No detection-rule change: a See the Unseen observer’s calculated Concealed res
 ## Requested flat-check presentation — 2026-12-05
 
 By explicit user preference, targeting flat checks are public, including checks against Undetected/Unnoticed targets. Do not force the associated Strike into blind/GM mode. This changes presentation rather than detection or DC calculation. A successful flat check does not replace the attack outcome or disable damage. Native explicitly private attacks, and secret Seek/Search/Stealth actions, retain their chosen visibility.
+
+## Fortune spell / flat-check audit — 2026-12-05
+
+Primary implementation references: native PF2e spell/effect sources at `foundryvtt/pf2e` commit `397f125`, Sure Strike `Gb7SeieEvd0pL2Eh` / `fpGDAz2v5PG0zUSl`, True Target `AlbpWWN87yGegoAF` / `HuvucQ5nfpuVWNrw`, and TokenMark / RollTwice rule elements. Current Sure Strike text and its 10-minute temporary immunity were checked against [Paizo errata](https://paizo.com/pathfinder/faq). This adapter implements targeting waivers; it does not add cast/effect application or an immunity tracker. Native effects must be active. Native PF2e effect-removal preferences remain authoritative.
+
+Both spells waive flat checks from Hidden/Concealed, not Undetected targeting uncertainty, and do not change detection states. True Target applies only to the designated creature. Circumstance attack penalties are not cover AC bonuses. Mirror Image is a separate spell defense and remains in the resolution sequence after a targeting waiver. Flat dice use plain independent Roll instances, not native attack fortune; no natural-1/20 degree adjustment is applied. The audited feature/item reduction cases retain their individual prerequisites and use the best applicable DC rather than adding reductions.
+
+Non-targeting checks (including recovery, persistent damage, stupefied spell disruption, grabbed/manipulate and deafened/auditory checks) are not replaced by this adapter. Reviewed-provider isolation suppresses only duplicate targeting handling and retains the original domains for other consumers. Unknown providers remain responsible for their own behavior. Existing reroll paths explicitly require manual targeting/Mirror Image resolution; no automatic-reroll claim is made.

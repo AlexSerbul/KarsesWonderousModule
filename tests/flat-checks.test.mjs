@@ -38,6 +38,45 @@ test("active Sure Strike applies, but an expired effect or owning the spell does
   const a = actor([], ["spell-effect-sure-strike"]); a.itemTypes.effect[0].isExpired = true;
   assert.equal(targetingFlatDC({actor: a, context: {options: ["target:condition:hidden"]}}).dc, 11);
 });
+for (const state of ["concealed", "hidden", "undetected", "unnoticed"]) test(`True Target applies only to its designated creature (${state})`, () => {
+  const a = actor([], ["spell-effect-true-target"]);
+  const benefit = a.itemTypes.effect[0];
+  benefit.system = {rules: [{key: "TokenMark", slug: "true-target", uuid: "Scene.test.Token.marked"}]};
+  const context = {options: [`target:condition:${state}`, "target:mark:true-target"], target: {token: {uuid: "Scene.test.Token.marked"}}};
+  const result = targetingFlatDC({actor: a, context});
+  assert.equal(result.dc, ["concealed", "hidden"].includes(state) ? 0 : 11);
+  assert.equal(result.state, state, "waiving a check never discovers a creature");
+  context.target.token.uuid = "Scene.test.Token.other";
+  assert.equal(targetingFlatDC({actor: a, context}).dc, state === "concealed" ? 5 : 11, "stale mark options cannot override an explicit different token");
+});
+test("True Target requires an active effect, and accepts native contextual mark options", () => {
+  const context = {options: ["target:condition:hidden", "target:mark:true-target"]};
+  assert.equal(targetingFlatDC({actor: actor(), context}).dc, 11);
+  const a = actor([], ["spell-effect-true-target"]);
+  assert.equal(targetingFlatDC({actor: a, context}).dc, 0);
+  a.itemTypes.effect[0].isExpired = true;
+  assert.equal(targetingFlatDC({actor: a, context}).dc, 11);
+});
+for (const [id, mark] of [["fpGDAz2v5PG0zUSl", false], ["HuvucQ5nfpuVWNrw", true]])
+  test(`native spell benefit survives renamed actor copies (${id}) but not consumed rules`, () => {
+    const a = actor([], ["renamed-benefit"]), item = a.itemTypes.effect[0];
+    item._stats = {compendiumSource: `Compendium.pf2e.spell-effects.Item.${id}`};
+    const context = {options: ["target:condition:hidden", ...(mark ? ["target:mark:true-target"] : [])]};
+    assert.equal(targetingFlatDC({actor: a, context}).dc, 0);
+    item.rules = [{ignored: true}];
+    assert.equal(targetingFlatDC({actor: a, context}).dc, 11);
+  });
+test("True Target's marked token is carried through the shared flat-check bridge without rolling dice", async () => {
+  gameFixture(); globalThis.Roll = class {constructor() {assert.fail("waived checks do not roll dice");}};
+  const a = actor([], ["spell-effect-true-target"]);
+  a.itemTypes.effect[0].system = {rules: [{key: "TokenMark", slug: "true-target", uuid: "marked"}]};
+  const live = {type: "attack-roll", outcome: "criticalSuccess", options: [], origin: {token: {actor: a}},
+    target: {token: {actor: actor(), uuid: "marked"}}};
+  const native = {options: {degreeOfSuccess: 3, damaging: true}};
+  const result = await prepareTargetingFlat({flags: {pf2e: {context: {options: ["target:condition:hidden"]}}}}, live, native);
+  assert.equal(result.snapshot.dc, 0); assert.equal(result.die, null);
+  assert.equal(live.outcome, "criticalSuccess"); assert.equal(native.options.damaging, true);
+});
 test("Cat's Eye requires an active effect and measured 30-foot range", () => {
   assert.equal(check({effects: ["effect-cats-eye-elixir"], distance: 30}).dc, 5);
   assert.equal(check({effects: ["effect-cats-eye-elixir"], distance: 31}).dc, 11);

@@ -6,6 +6,11 @@ const has = (actor, slug) => actor?.hasCondition?.(slug) || actor?.statuses?.has
 const items = actor => Array.from(actor?.items?.values?.() ?? Object.values(actor?.itemTypes ?? {}).flat());
 const owns = (actor, slug) => items(actor).some(item => active(item) && (item.slug ?? item.system?.slug) === slug);
 const effect = (actor, slug) => (actor?.itemTypes?.effect ?? []).some(item => active(item) && (item.slug ?? item.system?.slug) === slug);
+const spellBenefit = (actor, slugs, sourceId) => (actor?.itemTypes?.effect ?? []).filter(item => active(item)
+  && (slugs.includes(item.slug ?? item.system?.slug)
+    || [item.sourceId, item.flags?.core?.sourceId, item._stats?.compendiumSource].some(source => source === `Compendium.pf2e.spell-effects.Item.${sourceId}`))
+  // Native RollTwice can consume a benefit before deleting its effect document.
+  && !(item.rules?.length && item.rules.every(rule => rule.ignored)));
 let providerReady = false;
 // Both audited providers use context.domains only for their duplicate targeting
 // checks; their unrelated pre-create handlers must continue to run.
@@ -45,7 +50,16 @@ export function targetingFlatDC({actor, target, context = {}, distance = null, s
     if (!has(actor, "deafened") && !silent) reduce(concealed ? 3 : 9, "Whisper Elf (audible target assumed)");
     if (!has(actor, "deafened") && !silent && !options.has("target:audible")) review.push("Whisper Elf: confirm target can make sound");
   }
-  if ((effect(actor, "spell-effect-sure-strike") || effect(actor, "spell-effect-true-strike")) && (concealed || hidden)) reduce(0, "Sure Strike / True Strike");
+  if (concealed || hidden) {
+    if (spellBenefit(actor, ["spell-effect-sure-strike", "spell-effect-true-strike"], "fpGDAz2v5PG0zUSl").length)
+      reduce(0, "Sure Strike / True Strike");
+    const marked = spellBenefit(actor, ["spell-effect-true-target"], "HuvucQ5nfpuVWNrw").some(item => {
+      const marks = (item.system?.rules ?? []).filter(rule => rule.key === "TokenMark" && rule.slug === "true-target" && rule.uuid);
+      return marks.length ? marks.some(rule => rule.uuid === context.target?.token?.uuid)
+        : options.has("target:mark:true-target");
+    });
+    if (marked) reduce(0, "True Target (designated creature)");
+  }
   if (effect(actor, "effect-cats-eye-elixir") || effect(actor, "cats-eye-elixir")) {
     if (Number.isFinite(distance) && distance <= 30 && (concealed || hidden)) reduce(concealed ? 0 : 5, "Cat's Eye Elixir (within 30 feet)");
     else if (!Number.isFinite(distance)) review.push("Cat's Eye Elixir: range unavailable");
@@ -154,7 +168,7 @@ export async function prepareTargetingFlat(data, live, roll) {
   // Mirror Image/flat-check attempt may still hold the pre-detection context.
   const finalContext=data.flags?.pf2e?.context??{},attack=finalContext.kwmStealthAttack??live.kwmStealthAttack;
   const resolvedContext={...live,options:finalContext.options??live.options,domains:finalContext.domains??live.domains,
-    kwmStealthAttack:attack,kwmFlatNonvisual:live.kwmFlatNonvisual===true||nonvisual};
+    target:live.target,kwmStealthAttack:attack,kwmFlatNonvisual:live.kwmFlatNonvisual===true||nonvisual};
   const result = targetingFlatDC({actor: origin.actor, target: target.actor, context:resolvedContext, distance});
   const suppressLegacy = nonvisual && (has(origin.actor, "blinded") || has(origin.actor, "dazzled")
     || (origin.actor.perception?.hasVision ?? origin.actor.system?.perception?.vision) === false)

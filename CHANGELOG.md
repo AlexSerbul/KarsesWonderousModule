@@ -1,3 +1,11 @@
+# 1.8.4 — 2026-12-05
+
+- Apply True Target’s Hidden/Concealed flat-check waiver only against its designated native TokenMark target. A stale mark option cannot waive checks against another token.
+- Recognize Sure Strike and True Target by native compendium source as well as effect slug, preserving renamed copies. Ignore expired effects and effects whose native rules have already been consumed. Merely owning the spell grants no benefit.
+- Preserve native fortune/misfortune, attack modifiers, effect lifecycle and reroll restrictions. These benefits do not remove cover AC, reveal creatures, waive Undetected targeting uncertainty or bypass Mirror Image.
+- Audit the shared targeting-flat path and reviewed provider isolation: successful public flat checks preserve attacks, failed checks prevent damage, waivers roll no die, and unrelated spell/action flat checks remain with their existing provider. Rerolled attacks retain the existing explicit manual-resolution warning; this release does not claim automatic reroll reconciliation.
+- Validation: syntax checks, all 490 Stealth & Cover tests, all 87 companion Automations tests, and the package build pass. Live Foundry verification remains pending.
+
 # 1.8.3 — 2026-12-05
 
 - Make targeting flat-check cards public for success and failure, explicitly overriding inherited whisper/blind roll settings for that separate card.
