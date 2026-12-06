@@ -107,7 +107,7 @@ test('cone sends only the listener-side directional anchor, privately, with fres
 test('directional native pulse draws open 60-degree arcs expanding toward the listener, without dots or radial edges',async()=>{
  const saved={CONFIG:globalThis.CONFIG,canvas:globalThis.canvas};const arcs=[],moves=[],styles=[];let destroyed=0;
  const graphics={lineStyle:s=>styles.push(s),moveTo:(x,y)=>moves.push({x,y}),arc:(x,y,r,start,end)=>arcs.push({x,y,r,start,end})};
- class Pulse{constructor(point,options){this.options=options;this.point=point;}async animate(){for(const r of [10,50,150])this._drawShape(graphics,0x78c8ff,.7,r);return true;}destroy(){this.destroyed=true;destroyed++;}}
+ class Pulse{constructor(point,options){assert.equal(options.rings,6);this.options=options;this.point=point;}async animate(){for(const r of [10,50,150])this._drawShape(graphics,0x78c8ff,.7,r);return true;}destroy(){this.destroyed=true;destroyed++;}}
  globalThis.CONFIG={Canvas:{pings:{styles:{pulse:{class:Pulse}}}}};globalThis.canvas={stage:{addChild(){}},dimensions:{uiScale:1}};
  try{
   await drawHearingRipple({x:0,y:0},5000,{}, {shape:'cone',listener:{x:100,y:0}});

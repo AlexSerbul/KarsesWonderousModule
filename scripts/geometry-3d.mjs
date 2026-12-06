@@ -98,8 +98,8 @@ export function sampleVisibility(origins, targets, blocked, {rules = DEFAULT_COV
   const b = bounds(); return result(b, percentageCategory(b.min, rules));
 }
 /** Segment/vertical-wall intersection, including sealed endpoint contacts and collinear overlaps. */
-export function wallIntersection3D(a, b, wall) {
-  if(wall.ranges){const {ranges,...base}=wall;const hits=ranges.map(range=>wallIntersection3D(a,b,{...base,...range})).filter(t=>t!==null);return hits.length?Math.min(...hits):null;}
+export function wallIntersection3D(a, b, wall, {includeTargetContact=false}={}) {
+  if(wall.ranges){const {ranges,...base}=wall;const hits=ranges.map(range=>wallIntersection3D(a,b,{...base,...range},{includeTargetContact})).filter(t=>t!==null);return hits.length?Math.min(...hits):null;}
   const [x1, y1, x2, y2] = wall.c, dx = b.x - a.x, dy = b.y - a.y, wx = x2 - x1, wy = y2 - y1;
   const cross = (x, y, u, v) => x * v - y * u, denominator = cross(dx, dy, wx, wy), eps = 1e-9;
   let start, end;
@@ -107,10 +107,10 @@ export function wallIntersection3D(a, b, wall) {
     if (Math.abs(cross(x1 - a.x, y1 - a.y, dx, dy)) > eps) return null;
     const length = dx * dx + dy * dy;
     if (!length) {if (Math.hypot(a.x - x1, a.y - y1) + Math.hypot(a.x - x2, a.y - y2) > Math.hypot(wx, wy) + eps) return null; start = 0; end = 1;}
-    else {const t1 = ((x1 - a.x) * dx + (y1 - a.y) * dy) / length, t2 = ((x2 - a.x) * dx + (y2 - a.y) * dy) / length; start = Math.max(eps, Math.min(t1, t2)); end = Math.min(1 - eps, Math.max(t1, t2));}
+    else {const t1 = ((x1 - a.x) * dx + (y1 - a.y) * dy) / length, t2 = ((x2 - a.x) * dx + (y2 - a.y) * dy) / length; start = Math.max(eps, Math.min(t1, t2)); end = Math.min(includeTargetContact?1:1-eps, Math.max(t1, t2));}
   } else {
     const t = cross(x1 - a.x, y1 - a.y, wx, wy) / denominator, u = cross(x1 - a.x, y1 - a.y, dx, dy) / denominator;
-    if (t <= eps || t >= 1 - eps || u < -eps || u > 1 + eps) return null; start = end = t;
+    if (t <= eps || (includeTargetContact?t>1+eps:t>=1-eps) || u < -eps || u > 1 + eps) return null; start = end = Math.min(t,1);
   }
   if (start > end) return null;
   const bottom = wall.bottom ?? -Infinity, top = wall.top ?? Infinity, dz = b.elevation - a.elevation;

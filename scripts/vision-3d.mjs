@@ -81,15 +81,15 @@ export class Geometry3DSystem {
     if (![0, 10, 20].includes(d[type] ?? 20)) throw Error('Native proximity/window inclusion API unavailable');
     return true;
   }
-  blocked(a, b, observer, profile = null, type = 'sight', candidates = null) {
-    const d = doc(observer), cacheKey = [d.parent?.id, d.level?.id ?? d.level, this.wallEpoch, type, externalRadius(observer), pointKey3D(a), pointKey3D(b)].join('|');
+  blocked(a, b, observer, profile = null, type = 'sight', candidates = null, includeTargetContact = false) {
+    const d = doc(observer), cacheKey = [d.parent?.id, d.level?.id ?? d.level, this.wallEpoch, type, externalRadius(observer), pointKey3D(a), pointKey3D(b),includeTargetContact].join('|');
     if (this.rays.has(cacheKey)) {this.stats.hits++; cacheSample('3d-rays', true); return profileRay(profile, a, b, this.rays.get(cacheKey), '3d');}
     cacheSample('3d-rays', false); this.stats.rays++;
     const c = this.canvasOf();
     let blocked = surfaceCollision(c,a,b,type);
     const limited = new Set();
     for (const wall of blocked ? [] : candidates ?? this.query(a, [b])) {
-      const t = wallIntersection3D(a, b, wall); if (t === null || !this.applies(wall, a, observer, type)) continue;
+      const t = wallIntersection3D(a, b, wall,{includeTargetContact}); if (t === null || !this.applies(wall, a, observer, type)) continue;
       if (wall.document[type] === (globalThis.CONST?.WALL_SENSE_TYPES?.LIMITED ?? 10)) {limited.add(t.toFixed(9)); if (limited.size < 2) continue;}
       blocked = true; break;
     }
@@ -173,7 +173,9 @@ export class Geometry3DSystem {
   visible(observer, target, {testPoint=null}={}) {
     const a = this.prepareGeometry(observer), t = this.prepareGeometry(target), profile = beginProfile('3d-vision');
     const allowed=testPoint?new Map():null,canSee=point=>{if(!testPoint)return true;const key=pointKey3D(point);if(!allowed.has(key))allowed.set(key,testPoint(point));return allowed.get(key);};
-    const result = sampleVisibility(this.safeOrigins(a, observer), t.points, (a, b) => !inVisionAngle(a, b, observer) || !canSee(b) || this.blocked(a, b, observer, profile), {any: true, zScale: this.scale()});
+    // A cube corner touching an opaque wall is not a visible sliver of its body.
+    // Keep this strict endpoint test separate from cover/origin-safety ray caches.
+    const result = sampleVisibility(this.safeOrigins(a, observer), t.points, (a, b) => !inVisionAngle(a, b, observer) || !canSee(b) || this.blocked(a, b, observer, profile,'sight',null,true), {any: true, zScale: this.scale()});
     if (profile) profile.points = [...a.origins, ...t.points]; finishProfile(profile, result);
     return result.visible === true;
   }

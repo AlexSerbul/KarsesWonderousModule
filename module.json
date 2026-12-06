@@ -2,10 +2,10 @@
   "id": "multi-point-token-vision",
   "title": "KarsesPF2eStealth&Cover",
   "description": "Five-point vision, 3D detection and cover, observer-specific stealth, Seek/Search and door interactions for PF2e.",
-  "version": "1.9.8",
+  "version": "1.9.9",
   "url": "https://github.com/AlexSerbul/KarsesWonderousModule",
   "manifest": "https://raw.githubusercontent.com/AlexSerbul/KarsesWonderousModule/main/module.json",
-  "download": "https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.9.8/multi-point-token-vision-1.9.8.zip",
+  "download": "https://github.com/AlexSerbul/KarsesWonderousModule/releases/download/v1.9.9/multi-point-token-vision-1.9.9.zip",
   "authors": [
     {
       "name": "Custom module"

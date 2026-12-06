@@ -614,3 +614,5 @@ Version 1.9.6: Hearing-only Seek respects its sensory ceiling. Hearing markers r
 Version 1.9.7 separates passive detection from active Stealth effects. Valid native visual detections render before background sensory updates. Special senses first use native PF2e token distance, then test a single center-to-center path; ordinary hearing defaults to 30 feet, with longer range requiring an explicit hearing sense.
 
 Version 1.9.8 adds directional hearing arcs (or selectable round ripples), a numeric 0–5 ft origin-error field, and a collapsed Advanced door editor. The editor groups door/lock overrides and separate Broken, Door discovered and Trap discovered controls; hazard DCs remain unchanged.
+
+Hotfix 1.9.9 fixes hearing-only Seek falsely seeing target cube corners touching a closed door. Directional hearing cones now emit six waves within the same duration.

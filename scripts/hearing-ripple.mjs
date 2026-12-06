@@ -72,7 +72,7 @@ export async function drawHearingRipple(point,duration,author,{shape='round',lis
     const distance=directional?Math.hypot(listener.x-point.x,listener.y-point.y):0;
     if(directional&&distance<.01)return;
     const Class=directional?conePingClass(Ping):Ping;
-    const ping=new Class(point,{duration,size:directional?distance*2:canvas.grid?.size??100,rings:3,color:'#78c8ff',color2:'#ffffff',
+    const ping=new Class(point,{duration,size:directional?distance*2:canvas.grid?.size??100,rings:directional?6:3,color:'#78c8ff',color2:'#ffffff',
       ...(directional?{bearing:Math.atan2(listener.y-point.y,listener.x-point.x),maxRadius:distance}:{})});
     ping.zIndex=1000000;layer.addChild(ping);try{return await ping.animate();}finally{if(!ping.destroyed)ping.destroy({children:true});}
   }

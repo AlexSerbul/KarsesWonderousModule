@@ -278,3 +278,14 @@ test('native surface collision is retained and hierarchy cannot certify an empty
   settings.geometry3DHierarchy = true; const optimized = engine.cover(observer, target);
   assert.ok(calls > 0); assert.equal(reference.coverType, optimized.coverType);
 });
+
+
+test('visual rays count opaque wall contacts at target cube boundaries without changing cover endpoint rules',()=>{
+ const wall={c:[100,-500,100,500],sight:20,move:1,door:1,ds:0};
+ const {engine}=system([wall]),observer=token('observer',150,50),target=token('target',50,50);
+ const a={x:150,y:50,elevation:4.5},b={x:100,y:50,elevation:5};
+ assert.equal(engine.blocked(a,b,observer),false,'legacy cover endpoint convention is retained');
+ assert.equal(engine.blocked(a,b,observer,null,'sight',null,true),true,'visual endpoint contacts use their own collision cache');
+ assert.equal(engine.visible(observer,target),false);
+ wall.ds=1;engine.clear();assert.equal(engine.visible(observer,target),true);
+});

@@ -94,7 +94,7 @@ export async function migrateCoverPercentages(settings) {
 export function registerWorldSettings(settings, isGM, onVisionChange, onStealthChange = () => {}) {
   const register = (key, data) => settings.register(MODULE_ID, key,
     {scope: "world", config: !!isGM, restricted: true, ...data});
-  register('hearingRippleShape',{name:'Hearing detection ripple style',hint:'Cone: three expanding 60-degree arcs travel toward the listener from at most 15 feet away. Round: the original circular location ripple.',type:String,choices:{cone:'Directional cone',round:'Round ripple'},default:'cone'});
+  register('hearingRippleShape',{name:'Hearing detection ripple style',hint:'Cone: six expanding 60-degree arcs travel toward the listener from at most 15 feet away. Round: the original circular location ripple.',type:String,choices:{cone:'Directional cone',round:'Round ripple'},default:'cone'});
   register('hearingRippleOriginError',{name:'Hearing cone origin error (feet)',hint:'Maximum random origin offset, from 0 to 5 feet. A fresh point is chosen for each triggered cone; only the approximate directional indicator is sent to the listener.',type:Number,default:1});
   register("hearingRippleDuration", {name: "Hearing detection ripple duration (seconds)",
     hint: "How long a hearing-only Seek/Search location ripple stays visible. Does not reveal the creature or terrain. Changes apply to the next ripple. Set to 0 to disable ripples.",

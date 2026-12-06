@@ -407,3 +407,15 @@ test('ordinary hearing is capped at 30 feet; an explicit hearing sense can exten
  await prepareScentObserver(f.observer,[f.target],{includeHearing:true});assert.equal(lookupHearing(f.observer,f.target).reachable,true);
  distance=61;f.target.x++;await prepareScentObserver(f.observer,[f.target],{includeHearing:true});assert.equal(lookupHearing(f.observer,f.target).reachable,false);
 });
+
+
+test('a creature touching the far side of a closed door is heard, not visually observed through cube boundary points',async()=>{
+ const f=fixture();f.observer.actor.perception.senses.clear();
+ f.observer.x=400;f.target.x=300;
+ f.observer.object.vision.los={contains:()=>false};
+ f.walls.push({id:'closed-door',c:[400,0,400,1200],door:1,ds:0,sight:20,move:1,parent:f.scene});
+ f.settings.scentDoorMode='penalty';f.settings.scentDoorPenalty=0;
+ geometry3D.clear();await prepareScentObserver(f.observer,[f.target],{includeHearing:true});
+ const reach=seekReach(f.observer,f.target,{body3D:true});
+ assert.equal(reach.hearing,true);assert.equal(reach.visualLOS,false);assert.equal(reach.ceiling,'hidden');
+});

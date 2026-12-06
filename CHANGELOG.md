@@ -1,3 +1,10 @@
+## 1.9.9 — 2026-12-06
+
+- Fix false visual detection when a target cube touches the far side of a closed door/wall. Visibility rays now count opaque target-endpoint wall contacts, so hearing-only Seek remains Hidden and emits its ripple instead of becoming Observed.
+- Strict visual endpoint tests use separate collision cache keys. Existing cover endpoint conventions and origin-safety checks remain unchanged; open doors and transparent/nonblocking walls retain their behavior.
+- Double the directional hearing cone from three to six animated waves without changing its duration, origin error, private delivery or trigger rules. Round mode retains its original three rings.
+- Validation: 570 automated tests and syntax checks passed, including a closed-door success/critical-success Seek integration test with cone delivery, followed by open-door visual observation. Live rendering remains to be verified in-world.
+
 ## 1.9.8 — 2026-12-06
 
 - Hearing markers now offer a directional cone (default) or the original round ripple. The cone reuses native pulse animation to draw three open 60-degree arcs expanding toward the listener, without a center dot or radial edges.
