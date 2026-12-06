@@ -102,3 +102,7 @@ The 1.9.7 native-distance range gate, ordinary-hearing 30-foot default and singl
 ## Complete sense audit — 2026-12-06
 
 The native acuity catalog, applicable sense ceilings, physical prerequisites and reviewed exceptions are documented in [SENSES.md](SENSES.md). The user explicitly chose the existing directional ripple for vague senses as a table cue; it does not upgrade Undetected to Hidden or render the token. Precise scent through a valid physical path no longer requires visual LOS. Ordinary Seek success from Undetected still produces Hidden even with a precise sense; critical success or a later appropriate observation can produce Observed.
+
+## 3D cover weighting repair — 2026-12-06
+
+The configurable five-point cover mapping is a table geometry option. For a full-height obstacle, each top/bottom corner pair must have the same combined weight as the center sample: eight corner samples at weight one plus the center at weight two per column. This avoids interpreting two visible planar corners as 44.4% rather than 40%, silently changing the configured cover category. Cover endpoints are clamped just inside the outer footprint so wall-boundary contacts do not represent exposed body. This does not change native PF2e Hide prerequisites or increase cover merely because Hide succeeded.

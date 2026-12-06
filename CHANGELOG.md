@@ -1,3 +1,10 @@
+## 1.10.2 — 2026-12-06
+
+- Reproduce the supplied wall-corner debug coordinates: 3D cover was counting two exposed vertical corner pairs as 4/9 (44.4%), promoting the configured Standard category to Lesser. Give the central sample the same combined weight as a top/bottom corner pair, preserving the five-point mapping for full-height walls (4/10, 40%). Thresholds and margin settings are unchanged.
+- Clamp cover endpoints just inside the outer body footprint so points lying exactly on an opaque wall cannot count as exposed body. Internal grid seams and vertical samples remain intact; rendered vision is unchanged.
+- Fix the debug window opening twice per click by registering only the native onChange button callback.
+- Validation: 595 tests and syntax checks pass. The reported coordinates/margin produce Standard cover and +2 attack AC with hierarchy enabled/disabled and exhaustive/optimized evaluation. Closed-wall contact and both scene-control layouts have regressions. Live Foundry acceptance remains separate.
+
 ## 1.10.1 — 2026-12-06
 
 - Fixed inconsistent cover between Hide/Stealth and attacks: both now use the selected 3D or planar service, including the same margin and mapping. Lesser cover cannot qualify for Hide through a conflicting planar result; concealment and feat exceptions remain applicable.

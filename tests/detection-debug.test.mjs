@@ -22,3 +22,23 @@ test("disabled instrumentation does not read the profiling clock", () => {
   try {assert.equal(beginProfile("disabled"), null); finishProfile(null); cacheSample("disabled", true);}
   finally {globalThis.performance = previous;}
 });
+
+test('one debug tool click opens one dialog on controls that invoke both callback names',async()=>{
+  const previous={game:globalThis.game,Hooks:globalThis.Hooks,foundry:globalThis.foundry,canvas:globalThis.canvas};
+  const handlers=new Map();let dialogs=0;
+  globalThis.game={user:{isGM:true},settings:{get:()=>true},modules:new Map([['multi-point-token-vision',{api:{}}]])};
+  globalThis.canvas={scene:{id:'scene',tokens:[]}};
+  globalThis.Hooks={once:(n,fn)=>handlers.set(n,fn),on:(n,fn)=>handlers.set(n,fn)};
+  globalThis.foundry={applications:{api:{DialogV2:class {constructor(){dialogs++;}async render(){}}}}};
+  try{
+    const {installDebugger}=await import('../scripts/detection-debug.mjs');
+    installDebugger();handlers.get('ready')();
+    for(const controls of [{tokens:{tools:{}}},[{name:'token',tools:[]}]]){
+      handlers.get('getSceneControlButtons')(controls);
+      const tool=Array.isArray(controls)?controls[0].tools[0]:controls.tokens.tools['kwm-debug'];
+      const before=dialogs;
+      await tool.onChange?.();await tool.onClick?.();
+      assert.equal(dialogs-before,1);
+    }
+  }finally{Object.assign(globalThis,previous);setDebugMode(false);}
+});

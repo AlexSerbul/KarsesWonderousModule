@@ -620,3 +620,5 @@ Hotfix 1.9.9 fixes hearing-only Seek falsely seeing target cube corners touching
 Version 1.10.0 audits the native sense catalog. See [SENSES.md](SENSES.md) for supported acuities, physical prerequisites, GM review limits and regression coverage. Vague cues leave creatures Undetected, imprecise contacts cap at Hidden, and precise contacts can permit Observed. Precise scent no longer depends on visual LOS after a valid physical path.
 
 Hide eligibility and observer-relative Stealth bonuses use the same selected cover calculation as attack AC (including 3D geometry and cover margin). A past successful Hide does not itself increase cover.
+
+Hotfix 1.10.2 corrects 3D cover weighting around full-height wall corners and samples inside the body boundary. Vertical corner pairs and the central sample now retain equal combined weight, matching the five-point cover mapping for full-height obstacles. Debug controls open one window per click.

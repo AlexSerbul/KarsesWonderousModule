@@ -73,7 +73,7 @@ export function installDebugger() {
     if (!game.user.isGM || !active) return;
     const token = Array.isArray(controls) ? controls.find(control => control.name === "token") : controls.tokens ?? controls.token;
     if (!token) return;
-    const tool = {name: "kwm-debug", title: "Detection debugging & profiling", icon: "fa-solid fa-bug", button: true, onChange: openDebugger, onClick: openDebugger};
+    const tool = {name: "kwm-debug", title: "Detection debugging & profiling", icon: "fa-solid fa-bug", button: true, onChange: openDebugger};
     if (Array.isArray(token.tools)) token.tools.push(tool); else (token.tools ??= {})[tool.name] = tool;
   });
   game.modules.get(ID).api = {...game.modules.get(ID).api, openDebugger, detectionDebug: debugSnapshot};

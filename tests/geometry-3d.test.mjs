@@ -289,3 +289,24 @@ test('visual rays count opaque wall contacts at target cube boundaries without c
  assert.equal(engine.visible(observer,target),false);
  wall.ds=1;engine.clear();assert.equal(engine.visible(observer,target),true);
 });
+
+test('reported wall corner retains five-point cover weighting in 3D with the configured margin', () => {
+  // Coordinates and 60% margin reconstructed from the supplied debug report.
+  const walls=[{c:[4500,3200,4800,3200],sight:20},{c:[4800,3200,4800,3500],sight:20}];
+  for (const hierarchy of [false,true]) for (const margin of [60,100]) {
+    const {engine}=system(walls,{geometry3DHierarchy:hierarchy,coverMarginPercent:margin});
+    const attacker=token('attacker',4250,2950), target=token('target',4850,3250);
+    const exact=engine.cover(attacker,target,{exhaustive:true});
+    const fast=engine.cover(attacker,target);
+    assert.equal(exact.coverType,'standard');
+    assert.equal(exact.percentage,40,'two exposed vertical corner pairs have the same weight as two of five planar points');
+    assert.equal(fast.coverType,exact.coverType);
+    const roll=preRollCover({original:(_check,context)=>context,enabled:()=>true,automatic:()=>true,
+      resolveTokens:()=>({attacker,target}),calculate:(a,t)=>engine.cover(a,t),report:e=>{throw e;}});
+    assert.equal(roll({}, {type:'attack-roll',dc:{slug:'ac',value:17,statistic:{modifiers:[]}}}).dc.value,19);
+  }
+});
+test('3D cover does not count a body face touching an opaque wall as exposed',()=>{
+  const {engine}=system([{c:[150,-1000,150,1000],sight:20}],{coverMarginPercent:0});
+  assert.equal(engine.cover(token('a'),token('t',200,50),{exhaustive:true}).coverType,'blocked');
+});
