@@ -123,7 +123,8 @@ export function secretEffectTotal(effect) {
   const actor=effect.actor??effect.parent;
   const scene=globalThis.canvas?.scene?.id;
   const pointer=search?(actor?.getFlag?.(ID,'explorationChecks')?.[scene]?.search??actor?.getFlag?.(ID,'searchRoll')):null;
-  if(search&&pointer?.scene&&pointer.scene!==scene)return null;
+  if(search&&(pointer?.active===false||pointer?.scene&&pointer.scene!==scene))return null;
+  if(!search&&effect.getFlag?.(ID,'explorationActivity')==='avoid-notice' && actor?.getFlag?.(ID,'explorationChecks')?.[scene]?.['avoid-notice']?.active===false)return null;
   const report=search?pointer?.message:effect.getFlag(ID,'report');
   const message = game.messages.get(report);
   const total = message?.rolls?.[0]?.total ?? message?.getFlag(ID, "stealthReport")?.total;
@@ -150,8 +151,9 @@ export function renderEffectResults(app, html, context = {}) {
     const effect = actor?.items?.get?.(entry.dataset.itemId)
       ?? (entry.dataset.itemUuid ? fromUuidSync(entry.dataset.itemUuid) : null);
     effectRerollButton(entry,effect);
-    if (entry.querySelector('.kwm-effect-result')) continue;
+    const badge=entry.querySelector('.kwm-effect-result');
     const total = secretEffectTotal(effect);
+    if(badge){if(total===null){badge.remove?.();entry.removeAttribute?.('title');}else{const text=badge.querySelector?.('strong');if(text)text.textContent=String(total);entry.title=`${effectDisplayName(effect)}: ${total} (GM only)`;}continue;}
     if (total === null) continue;
     const name = effectDisplayName(effect);
     if (entry.classList.contains("effect-item")) {

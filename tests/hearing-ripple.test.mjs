@@ -52,3 +52,9 @@ test('authorized local hearing markers use the native pulse class directly and c
  await drawHearingRipple({x:4,y:5},5000,{});assert.deepEqual(events,[['create',{x:4,y:5},5000],'attach','animate','destroy']);
  delete globalThis.CONFIG;delete globalThis.canvas;
 });
+
+test('hearing pulse attaches above canvas masks and does not double-destroy native self-cleaning animations',async()=>{
+ let destroyed=0,attached=0;class Pulse{constructor(_point,options){assert.equal(options.class,undefined);}async animate(){this.destroy();return true;}destroy(){this.destroyed=true;destroyed++;}}
+ globalThis.CONFIG={Canvas:{pings:{styles:{pulse:{class:Pulse}}}}};globalThis.canvas={stage:{addChild:()=>attached++},controls:{pings:{addChild:()=>assert.fail('do not inherit layer masks')}}};
+ await drawHearingRipple({x:5,y:6},5000,{});assert.equal(attached,1);assert.equal(destroyed,1);delete globalThis.CONFIG;delete globalThis.canvas;
+});

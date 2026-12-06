@@ -7,21 +7,29 @@ const originOf = item => item.system?.context?.origin?.actor ?? null;
 function enabled() {return game.settings.get(ID, "stealthEnabled");}
 const searchStarts=new WeakMap();
 const installations=new WeakSet();
-const isSearchEffect=item=>item.getFlag?.(ID,'explorationActivity')==='search'
-  || ['kwm-activity-search','action-effect-search'].includes(slugOf(item))
-  || sourceOf(item)==='Compendium.pf2e-automations.effects.Item.XiVLHjg5lQVMX8Fj';
-export async function deduplicateSearchEffects(actor) {
-  const effects=(actor.itemTypes?.effect??[]).filter(isSearchEffect);
-  if(effects.length>1)await actor.deleteEmbeddedDocuments('Item',effects.slice(1).map(item=>item.id),{kwmExplorationPreserve:true,kwmSearchInternal:true});
-  return effects[0];
+export function activityForEffect(item) {
+ if(item?.type!=='effect')return null;
+ const own=item.getFlag?.(ID,'explorationActivity');if(['search','avoid-notice'].includes(own))return own;
+ const slug=slugOf(item),source=sourceOf(item);
+ for(const [action,id] of [['search','XiVLHjg5lQVMX8Fj'],['avoid-notice','N8vpuGy4TzU10y8E']])
+  if(['action-effect-'+action,'kwm-activity-'+action].includes(slug)||source==='Compendium.pf2e-automations.effects.Item.'+id)return action;
+ return null;
 }
+export async function deduplicateActivityEffects(actor,action) {
+ const effects=(actor.itemTypes?.effect??[]).filter(item=>activityForEffect(item)===action);
+ const keep=effects.find(item=>item.getFlag?.(ID,'stealthToken'))??effects[0];
+ const obsolete=effects.filter(item=>item!==keep);
+ if(obsolete.length)await actor.deleteEmbeddedDocuments('Item',obsolete.map(item=>item.id),{kwmExplorationPreserve:true,kwmSearchInternal:true,kwmStealthInternal:true});
+ return keep;
+}
+export const deduplicateSearchEffects=actor=>deduplicateActivityEffects(actor,'search');
 /** One marker producer per activity; provider emissions are blocked before creation. */
 export async function ensureActivityEffect(actor,action){
   let jobs=searchStarts.get(actor);if(!jobs)searchStarts.set(actor,jobs=new Map());
   if(jobs.has(action))return jobs.get(action);
   const job=(async()=>{
     const slug='kwm-activity-'+action;
-    let existing=action==='search'?await deduplicateSearchEffects(actor):(actor.itemTypes?.effect??[]).find(i=>i.getFlag?.(ID,'explorationActivity')===action||[slug,'action-effect-'+action].includes(slugOf(i)));
+    let existing=await deduplicateActivityEffects(actor,action);
     if(!existing){
       const source='Compendium.pf2e-automations.effects.Item.'+(action==='search'?'XiVLHjg5lQVMX8Fj':'N8vpuGy4TzU10y8E');
       let template;if(game.modules.get('pf2e-automations')?.active)try{template=await fromUuid(source);}catch{}
@@ -31,6 +39,8 @@ export async function ensureActivityEffect(actor,action){
         system:{...system,slug},flags:{[ID]:{explorationActivity:action,searchMarker:action==='search',explorationSource:source}}}],{kwmSearchInternal:true});
       existing=items?.[0];
     }
+    if(existing?.getFlag?.('pf2e-automations','roll')!=null)
+      await existing.update({'flags.pf2e-automations.-=roll':null},{kwmSearchInternal:true,kwmStealthInternal:true});
     const uuid='Compendium.pf2e.actionspf2e.Item.'+(action==='search'?'TiNDYUGlMmxzxBYU':'IE2nThCmoyhQA0Jn');
     let activity=(actor.itemTypes?.action??[]).find(i=>slugOf(i)===action);
     if(!activity){
@@ -66,7 +76,7 @@ export function installExplorationCompatibility() {
     return statistic?.check?.roll?.({token,title:'Avoid Notice',extraRollOptions:['action:avoid-notice'],traits:['exploration','secret'],rollMode:'blindroll',messageMode:'blind',skipDialog:false});
   };
   const adoption = (source, action) => ({"system.slug": "kwm-activity-" + action,
-    "_stats.compendiumSource": null, "flags.core.-=sourceId": null,
+    "_stats.compendiumSource": null, "flags.core.-=sourceId": null, "flags.pf2e-automations.-=roll":null,
     [`flags.${ID}.explorationSource`]: source, [`flags.${ID}.explorationActivity`]: action});
   Hooks.once("ready", async () => {
     if (!enabled() || !authority()) return;
@@ -75,16 +85,19 @@ export function installExplorationCompatibility() {
       if (supported() && action && (action !== "search" || game.settings.get(ID, "searchEnabled") !== false && game.settings.get(ID, "seekEnabled") !== false)
         && source.startsWith("Compendium.pf2e-automations.effects.")) await effect.update(adoption(source, action));
     }
-    for(const actor of game.actors??[])await deduplicateSearchEffects(actor);
+    for(const actor of game.actors??[])for(const action of ['search','avoid-notice'])await deduplicateActivityEffects(actor,action);
     await game.modules.get(ID).api.refreshStealth?.();
   });
-  Hooks.on("preCreateItem", item => {
+  Hooks.on("preCreateItem", (item,_data,options={}) => {
     if (!enabled() || !supported() || item.type !== "effect" || !item.parent) return;
     const source = sourceOf(item), slug = slugOf(item);
     const automationActivity = source.startsWith("Compendium.pf2e-automations.effects.") && slug?.startsWith("action-effect-");
-    const action=managed.get(slug);
+    const action=activityForEffect(item);
     const selected=(item.parent.system?.exploration??[]).some(id=>slugOf(item.parent.items?.get?.(id))===action);
-    if(automationActivity && action && selected && (action!=='search'||game.settings.get(ID,'searchEnabled')!==false&&game.settings.get(ID,'seekEnabled')!==false))return false;
+    if(action && (action!=='search'||game.settings.get(ID,'searchEnabled')!==false&&game.settings.get(ID,'seekEnabled')!==false)) {
+      const exists=(item.parent.itemTypes?.effect??[]).some(effect=>activityForEffect(effect)===action);
+      if(exists || !options.kwmSearchInternal && (selected||searchStarts.get(item.parent)?.has(action)))return false;
+    }
     const scout = source === "Compendium.pf2e.other-effects.Item.EMqGwUi3VMhCjTlF";
     if (!automationActivity && !scout) return;
     // The same activity may be emitted again when another activity is selected.
@@ -100,7 +113,7 @@ export function installExplorationCompatibility() {
       || !Object.hasOwn(change, "system.exploration") && !Object.hasOwn(change.system ?? {}, "exploration")) return;
     const active = new Set((actor.system?.exploration ?? []).map(id => slugOf(actor.items.get(id))));
     const removed = (actor.itemTypes?.effect ?? []).filter(effect => {
-      const activity = effect.getFlag?.(ID, "explorationActivity");
+      const activity = activityForEffect(effect);
       return activity && !active.has(activity);
     });
     return (async()=>{
@@ -144,7 +157,7 @@ export function installExplorationCompatibility() {
     const key=(item.parent?.uuid??item.actor?.uuid)+':'+item.id;
     if(created.has(key))return;
     created.add(key);if(created.size>1000)created.delete(created.values().next().value);
-    if(action==='search')await deduplicateSearchEffects(item.actor??item.parent);
+    await deduplicateActivityEffects(item.actor??item.parent,action);
     return start(item.actor??item.parent,action);
   });
   Hooks.on('canvasReady',async()=>{

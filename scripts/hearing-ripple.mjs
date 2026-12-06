@@ -26,10 +26,10 @@ export async function sendHearingRipple(observer, target) {
 export async function drawHearingRipple(point,duration,author) {
   const style=globalThis.CONFIG?.Canvas?.pings?.styles?.pulse;
   const Ping=style?.class??globalThis.foundry?.canvas?.interaction?.PulsePing;
-  const layer=canvas.controls?.pings;
+  const layer=canvas.stage??canvas.controls?.pings;
   if(typeof Ping==='function'&&typeof layer?.addChild==='function'){
-    const ping=new Ping(point,{...style,duration,size:canvas.grid?.size??100,rings:3,color:'#78c8ff',color2:'#ffffff'});
-    layer.addChild(ping);try{return await ping.animate();}finally{ping.destroy({children:true});}
+    const ping=new Ping(point,{duration,size:canvas.grid?.size??100,rings:3,color:'#78c8ff',color2:'#ffffff'});
+    ping.zIndex=1000000;layer.addChild(ping);try{return await ping.animate();}finally{if(!ping.destroyed)ping.destroy({children:true});}
   }
   return canvas.controls?.drawPing?.(point,{style:'pulse',duration,user:author});
 }

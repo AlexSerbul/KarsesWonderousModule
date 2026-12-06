@@ -35,7 +35,7 @@ for(const useLibWrapper of [false,true])test(`peeking adapter (${useLibWrapper?'
   }};
   const peek=installPeeking(),grant={wall:wall.uuid,token:token.uuid,stamp:doorStamp(wall)};
   await peek.start(grant);assert.equal(casts,1);assert.equal(wall.ds,0);assert.equal(token.x,0);
-  const source=sources[0];assert.ok(source.x>100);assert.equal(source.data.elevation,4.5);assert.equal(source.data.angle,60);
+  const source=sources[0];assert.ok(source.x>100);assert.equal(source.data.elevation,4.5);assert.equal(source.data.angle,360);
   assert.deepEqual(token.object.vision._kwmPeekSources,[source],'local roof mask includes the clipped doorway source');
   assert.equal(CONFIG.Canvas.detectionModes.scent.testVisibility(source),false);
   assert.equal(CONFIG.Canvas.detectionModes.scent.testVisibility({}),true);

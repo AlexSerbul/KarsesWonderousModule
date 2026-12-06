@@ -132,3 +132,11 @@ test('removing a combined Avoid Notice effect deactivates the sheet activity eve
  f.actor.update=async change=>{if(change['system.exploration'])f.actor.system.exploration=change['system.exploration'];};
  await f.hooks.get('deleteItem')(item,{},'gm');assert.deepEqual(f.actor.system.exploration,[]);
 });
+
+test('reactivation rejects provider copies of already-adopted Search and Avoid Notice, not only native slugs',()=>{
+ const f=fixture();for(const action of ['search','avoid-notice']){
+ f.actor.items.set(action,{slug:action});f.actor.system.exploration=[action];
+ const copy=f.effect('kwm-activity-'+action,'cached-copy');copy.flags[ID]={explorationActivity:action,report:'obsolete'};
+ assert.equal(f.hooks.get('preCreateItem')(copy,{},{}),false);
+ }
+});

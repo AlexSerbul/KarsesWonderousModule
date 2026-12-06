@@ -92,3 +92,7 @@ The user explicitly requested a new Search check after deactivation/reactivation
 ## Peek notice and client ownership — 2026-12-06
 
 Peeking failure being treated as a successful hearing-based Seek is an explicit user-requested table rule, not an alteration to native Hide/Sneak degrees. It locates the peeker as Hidden when hearing can reach, never supplying vision through a closed door. A precise visual path retains its own rules. Reusing Avoid Notice during an explicit peek is a new action assessment with the same cached die, not an automatic restoration of obsolete Stealth during passive movement. Native prompts run on the activating user’s client; only adjudication and private result projection run on the active GM. Both Search and Avoid Notice deactivation end their cached activation, without erasing discoveries.
+
+## Runtime compatibility audit — 2026-12-06
+
+The public runtime served by the reported world identifies PF2e 7.12.2 and Foundry 13. Native angle-ignoring detection recasts collisions for sources whose angle is below 360; doorway sources instead keep a 360 metadata angle with an explicitly clipped cached polygon. Levels receives the actual doorway vision source. This is an implementation correction, not a change to Stealth/Seek degrees, senses, lighting or GM overrides. Hearing pulses are authorized location indicators above scene masks, never visual access to a creature.

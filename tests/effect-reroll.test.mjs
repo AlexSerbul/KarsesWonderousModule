@@ -29,3 +29,8 @@ test('Search badge reads the current private scene result only on the GM client'
  game.user.isGM=true;game.messages=new Map([['private',{rolls:[{total:28}]}]]);assert.equal(secretEffectTotal(f.effect),28);
  canvas.scene.id='other';assert.equal(secretEffectTotal(f.effect),null,'do not display another scene result');
 });
+
+test('stopped exploration results are not displayed while a fresh activation awaits its roll',()=>{
+ const f=setup();game.user.isGM=true;f.actor.getFlag=()=>({scene:{search:{message:'old',active:false}}});
+ game.messages={get:()=>assert.fail('inactive Search must not read its obsolete result')};assert.equal(secretEffectTotal(f.effect),null);
+});

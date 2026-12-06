@@ -640,3 +640,10 @@ test('a doorway source participates in ordinary visual token rendering despite n
  const run=sightFirst({original:()=>false,enabled:()=>true,parents:()=>[peek],modes:()=>({basicSight:{testVisibility:source=>{seen=source;return true;}}}),isToken:o=>o===target,report:e=>{throw e;}});
  assert.equal(run.call({tokenVision:true,_createVisibilityTestConfig:()=>({tests:[]})},[],{object:target}),true);assert.equal(seen,peek);
 });
+
+test('Levels uses the doorway source instead of the creature center for a live peek',()=>{
+ const token={vision:{x:0,_kwmPeekSources:[]}};const peek={x:100,active:true,_kwmPeekDoor:'Wall.door',object:token};token.vision._kwmPeekSources=[peek];
+ const wrapped=levelsCornerLOS(source=>source.vision.x,()=>false);
+ assert.equal(wrapped(token,null,{config:{source:peek}}),100);
+ token.vision._kwmPeekSources=[];assert.equal(wrapped(token,null,{config:{source:peek}}),0);
+});

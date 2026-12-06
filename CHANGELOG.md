@@ -1,3 +1,11 @@
+# 1.9.5 — 2026-12-06
+
+- Unify Search/Avoid Notice marker identification across native, adopted and cached copies. Reject duplicates before creation even when a copied effect already carries this module's slug/flags; reconcile both activity types immediately rather than waiting for another activity change.
+- Hide stopped Search and Avoid Notice results during a fresh pending roll, detach obsolete Stealth-report links, update existing DOM badges in place, and clear superseded provider roll badges on takeover. Preserve discovery records and unrelated effects.
+- Adapt Levels LOS to the active doorway source as well as corner sources. Keep native vision angle metadata at 360 because the cached LOS polygon already carries the 60-degree peek clip, avoiding redundant full raycasts by angle-ignoring native visual modes.
+- Place authorized local hearing pulses directly above canvas layers/masks, pass only supported ping options, and avoid destroying a native self-cleaning ping twice. This changes location-marker rendering only, never token or fog visibility.
+- Compared the public Foundry/PF2e runtime served by the reported world and the pre-split implementation. 549 regression checks pass; no live logged-in world/GPU acceptance is claimed.
+
 # 1.9.4 — 2026-12-06
 
 - Run exploration activation checks on the activating owner's client, with native roll prompts and blind-GM results. Scene entry chooses one connected owner rather than sending PC prompts to the GM. Explicitly stopping either Search or Avoid Notice ends its activation cache.

@@ -79,7 +79,9 @@ export function installPeeking() {
       if (!valid()) {stop(); return;}
       source._kwmBearing = Math.atan2(point.y - origin.y, point.x - origin.x) * 180 / Math.PI;
       source.blinded = {...parent.blinded}; source.suppression = {...parent.suppression};
-      source.initialize(data, {reset: true}); source.data.angle = 60; source.data.rotation = source._kwmBearing - 90;
+      // The LOS polygon already contains the 60-degree clip. Keep native angle at
+      // 360 so angle-ignoring PF2e modes reuse it instead of recasting a full ray.
+      source.initialize(data, {reset: true}); source.data.rotation = source._kwmBearing - 90;
       source.add();
       if (!(parent._kwmPeekSources ?? []).includes(source)) (parent._kwmPeekSources ??= []).push(source);
       canvas.perception.update({refreshVision: true, refreshLighting: true, refreshOcclusionMask: true});

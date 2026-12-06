@@ -49,7 +49,7 @@ export function inLevelsContext(levels, target, test) {
 export function levelsCornerLOS(original, isCorner) {
   return function (sourceToken, target, polygon, ...args) {
     const corner = polygon?.config?.source;
-    if (!isCorner(corner) || !corner.active || corner.object !== sourceToken) {
+    if (!(isCorner(corner)||corner?._kwmPeekDoor&&corner.object?.vision?._kwmPeekSources?.includes(corner)) || !corner.active || corner.object !== sourceToken) {
       return original.call(this, sourceToken, target, polygon, ...args);
     }
     // Synchronous view only: never replace token.vision or mutate a document.
@@ -481,6 +481,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
         function (wrapped, ...args) {
           const adapted = levelsCornerLOS(wrapped, corner => {
             const parent = cornerParents.get(corner);
+            if(corner?._kwmPeekDoor)return !!corner.active && corner.object?.vision?._kwmPeekSources?.includes(corner);
             return !!parent?.active && parent.object?.vision === parent
               && parent._mpvChildren?.includes(corner);
           });

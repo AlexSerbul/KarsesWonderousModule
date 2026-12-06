@@ -192,7 +192,12 @@ async function syncEffect(subject, report) {
     scenes: game.scenes, manager: game.pf2e.ConditionManager});
   let effects = (actor.itemTypes.effect ?? []).filter(item => item.getFlag(ID, "stealthToken") === subject.uuid);
   const session = stateData(subject);
-  const tracking = session.active === true && ['hide','sneak','avoid-notice'].includes(session.activity);
+  const pendingAvoid=session.activity==='avoid-notice' && explorationCheck(actor,subject.parent?.id,'avoid-notice')?.active===false;
+  const tracking = !pendingAvoid && session.active === true && ['hide','sneak','avoid-notice'].includes(session.activity);
+  if(pendingAvoid){
+    for(const effect of effects)await effect.update({[`flags.${ID}.-=stealthToken`]:null,[`flags.${ID}.-=report`]:null},{[INTERNAL_CHANGE]:true});
+    return;
+  }
   if (!get("stealthEnabled") || !get("stealthEffect") || !tracking) {
     if (effects.length) await actor.deleteEmbeddedDocuments("Item", effects.map(item => item.id), {[INTERNAL_CHANGE]: true});
     return;
