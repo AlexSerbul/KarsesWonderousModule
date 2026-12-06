@@ -10,7 +10,7 @@ There are no separate Listen or Inspect buttons. Existing Seek/Search handles he
 
 Select door walls and open wall configuration. **Door setup** contains:
 
-- **Peekable / Soundproof**: enable peeking or prevent closed-door hearing propagation. Mixed selections remain unchanged unless edited. Soundproof does not affect scent.
+- **Advanced** (collapsed by default): grouped lock checks, lock state, door behavior and discovery. Peekable and Soundproof are here; Soundproof does not affect scent. Mixed selections remain unchanged unless edited.
 - **Door Stealth DC**: used for secret-door discovery. Blank ignores the secret door. Edit it and press Save, or submit the native wall form. Mixed values stay unchanged until edited.
 - **Hazard drop box**: drop a PF2e hazard Actor. Its Stealth DC and supported disabling details configure the trap. Removing the assignment removes that trap setup.
 - **Keys drop box**: drop existing Items or use Generate Key. Multiple keys are supported.
@@ -18,7 +18,7 @@ Select door walls and open wall configuration. **Door setup** contains:
 
 Dropped documents appear as clickable links below their boxes. Assignments/removals save immediately for the selected doors; Save changes only edited DC/toggle values. Removing one assignment from a mixed selection preserves different documents on the other doors. Existing unlinked trap/lock setups remain listed and removable. Opening this panel never rewrites unrelated settings or old peeking/soundproof choices.
 
-Lock success adds one picking success and critical success two; failure preserves progress but never unlocks. Relocking resets progress. A usable native thieves' toolkit is required in inventory. **Force Open always uses Lock DC**, ignoring old Force Open overrides. Success opens and breaks the door; critical success can avoid breaking it. Broken doors have a distinct icon and cannot close or lock. The GM can press **Mark repaired** in Door setup after resolving repairs. Critical failure jams the door, applying the native −2 circumstance penalty on later attempts.
+Lock success adds one picking success and critical success two; failure preserves progress but never unlocks. Relocking resets progress. A usable native thieves' toolkit is required in inventory. **Force Open uses Lock DC by default**; Advanced can supply a separate Force Open DC. Leaving that override blank dynamically follows Lock DC. Success opens and breaks the door; critical success can avoid breaking it. Broken doors have a distinct icon and cannot close or lock. The GM can clear **Broken** in Advanced after resolving repairs. Critical failure jams the door, applying the native −2 circumstance penalty on later attempts.
 
 The interaction menu displays only applicable actions, with icons, short descriptions and live door state. No private DC is included in player menu responses.
 
@@ -63,3 +63,11 @@ Twenty-seven current browser DOM checks cover the one-field/three-box editor, di
 Rules: [Pick a Lock](https://2e.aonprd.com/Actions.aspx?ID=2412), [Force Open](https://2e.aonprd.com/Actions.aspx?ID=2375), [Seek](https://2e.aonprd.com/Actions.aspx?ID=2301), and [Disable a Device](https://2e.aonprd.com/Actions.aspx?ID=2411). Peeking and configurable door acoustics are module/table options, not additional core PF2e actions.
 
 Peek Inside contributes its current clipped cone to the native roof vision mask on the peeking client. Turning or ending the peek updates the cutout without rebuilding doorway wall geometry. Native tile occlusion settings and elevation continue to apply. Discovered trap badges refresh on wall updates without requiring a door redraw, and retain their upper-right placement.
+
+## Advanced door and lock controls (1.9.8)
+
+Advanced starts collapsed. Lock checks contains Lock DC, optional Force Open DC and required picking successes. Lock state contains progress and jammed state. Door behavior contains Peekable, Soundproof and Broken. Discovery contains separate Door discovered and Trap discovered checkboxes; the existing Door Stealth DC field remains in simple setup above. Mixed checkboxes are indeterminate and stay unchanged unless edited.
+
+Door discovered converts a secret door to a regular door; clearing it makes the door secret again. This preserves wall restrictions, lock state, keys and configuration. Trap discovered controls the existing party marker without arming/disabling the hazard or changing its Stealth/Disable DCs. Broken opens the door and prevents closing/locking; clearing it repairs the door without forcing it closed. GM configuration changes do not fire the trap trigger.
+
+Only edited fields are saved across selected doors. Assigning a new lock loads its preset and clears its Force Open override; subsequent manual edits override the preset without editing the linked item. Hazard DCs and disable settings are absent from this editor and remain supplied by the hazard setup. Native wall geometry and open/closed/locked controls remain in their existing form.

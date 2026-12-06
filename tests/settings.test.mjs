@@ -8,7 +8,7 @@ for (const isGM of [true, false]) {
   test(`${isGM ? "GM" : "player"}: every setting is world-scoped, restricted, and only shown to a GM`, () => {
     const entries = [];
     registerWorldSettings({register: (id, key, config) => entries.push({id, key, config})}, isGM, () => {});
-    assert.equal(entries.length, 47);
+    assert.equal(entries.length, 49);
     for (const entry of entries) {
       assert.equal(entry.id, "multi-point-token-vision");
       assert.equal(entry.config.scope, "world"); assert.equal(entry.config.restricted, true);
@@ -21,6 +21,9 @@ for (const isGM of [true, false]) {
     assert.equal(entries.some(e=>e.key==="coverMode"),false);
     assert.equal(entries.find(e => e.key === "coverMarginPercent").config.default, 100);
     assert.equal(entries.find(e => e.key === "hearingRippleDuration").config.default, 5);
+    assert.equal(entries.find(e=>e.key==='hearingRippleShape').config.default,'cone');
+    const origin=entries.find(e=>e.key==='hearingRippleOriginError').config;
+    assert.equal(origin.default,1);assert.equal(origin.type,Number);assert.equal(origin.range,undefined,'numeric field, not a slider');
     assert.equal(entries.find(e => e.key === "seekMode").config.default, "relaxed");
     assert.equal(entries.find(e => e.key === "scentOnMovement").config.default, false);
     assert.equal(entries.find(e => e.key === "stealthUpdateOnMovement").config.default, false);
@@ -63,7 +66,7 @@ test("settings grouping moves native rows once and preserves all form values and
   try {
     groupSettingsRows(root); groupSettingsRows(root);
     assert.equal(parent.children.length, 8); assert.equal(parent.children[0], other);
-    assert.equal(parent.children.slice(1).flatMap(section => section.children.slice(1)).length, 47);
+    assert.equal(parent.children.slice(1).flatMap(section => section.children.slice(1)).length, 49);
     for (const [key, row] of rows) assert.equal(row.value, key + "-saved");
   } finally {globalThis.document = oldDocument;}
 });

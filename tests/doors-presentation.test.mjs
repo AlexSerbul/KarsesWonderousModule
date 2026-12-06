@@ -1,17 +1,18 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {doorConfig,configPatch,lockPreset} from '../scripts/doors/rules.mjs';
-import {doorConfigHTML} from '../scripts/doors/config-ui.mjs';
+import {doorConfigHTML,doorEditorPatch} from '../scripts/doors/config-ui.mjs';
 import {doorSummary} from '../scripts/doors/detection.mjs';
 import {doorActionsHTML,doorMenuHTML} from '../scripts/doors/presentation.mjs';
 import {resolveStealth} from '../scripts/stealth-rules.mjs';
 
 test('compact door editor exposes one DC and three typed drop zones, retains key generation and mixed values',()=>{
   const html=doorConfigHTML([doorConfig({secretDC:20}),doorConfig({secretDC:30})],2);
-  assert.equal((html.match(/type="number"/g)??[]).length,1);
+  assert.equal((html.split('<details')[0].match(/type="number"/g)??[]).length,1);
+  assert.match(html,/<details class="kwm-door-advanced">/);assert.ok(!html.includes('<details class="kwm-door-advanced" open'));
   assert.equal((html.match(/data-door-drop=/g)??[]).length,3);
   assert.match(html,/Mixed — unchanged/);assert.match(html,/data-generate-key/);
-  for(const field of ['forceDC','trapDC','complexity','progress'])assert.ok(!html.includes(`data-door-field="${field}"`));
+  for(const field of ['trapDC','disableDC','disableComplexity'])assert.ok(!html.includes(`data-door-field="${field}"`));
   assert.equal(configPatch({lockUuid:'Compendium.pf2e.equipment-srd.Item.JZXCTwoIWoGKjMX6'}).lockUuid,'Compendium.pf2e.equipment-srd.Item.JZXCTwoIWoGKjMX6');
   assert.throws(()=>configPatch({lockUuid:'javascript:bad'}));
   assert.deepEqual(lockPreset({system:{slug:'lock-good'}}),{lockDC:30,complexity:5});
@@ -64,5 +65,29 @@ test('authority validates dropped documents, preserves bulk differences and remo
   await request('clear-lock',{item:'Item.lock'});assert.equal((await store.get(walls[0])).lockUuid,'');assert.equal((await store.get(walls[1])).lockDC,40);
   await request('clear-hazard',{item:'Actor.trap'});assert.equal((await store.get(walls[0])).trapDC,null);
   await request('save',{patch:{secretDC:28}});assert.equal((await store.get(walls[1])).lockDC,40);assert.equal((await store.get(walls[0])).secretDC,28);
+  const traps=await Promise.all(walls.map(w=>store.get(w)));
+  await request('save',{patch:{lockDC:33,forceDC:38,broken:true,doorDiscovered:false,trapDiscovered:true}});
+  for(let i=0;i<walls.length;i++){
+    const current=await store.get(walls[i]);assert.equal(current.lockDC,33);assert.equal(current.forceDC,38);assert.equal(current.broken,true);
+    assert.equal(current.trapDC,traps[i].trapDC);assert.equal(current.disableDC,traps[i].disableDC);assert.deepEqual(current.keys,traps[i].keys);
+    assert.equal(walls[i].door,2);assert.equal(walls[i].ds,1);assert.equal(walls[i][`flags.${ID}.doorPublic.trapDiscovered`],true);
+  }
+  await request('save',{patch:{broken:false,doorDiscovered:true,trapDiscovered:false}});
+  for(const wall of walls){assert.equal(wall.door,1);assert.equal((await store.get(wall)).broken,false);assert.equal(wall[`flags.${ID}.doorPublic.trapDiscovered`],false);}
+  await assert.rejects(request('save',{patch:{doorDiscovered:'false'}}),/Invalid discovery/);
   for(const key of ['game','Hooks','CONFIG','fromUuid'])delete globalThis[key];
+});
+
+
+test('advanced patch accepts only explicitly edited door/lock settings and keeps hazard DCs out',()=>{
+ const patch=doorEditorPatch([{key:'lockDC',value:'29'},{key:'forceDC',value:''},{key:'broken',value:true},{key:'doorDiscovered',value:false},{key:'trapDiscovered',value:true}]);
+ assert.deepEqual(patch,{lockDC:29,forceDC:null,broken:true,doorDiscovered:false,trapDiscovered:true});
+ assert.equal(Object.hasOwn(patch,'complexity'),false,'untouched bulk values stay individual');
+ assert.throws(()=>doorEditorPatch([{key:'trapDC',value:99}]),/Not an editable/);
+ assert.throws(()=>doorEditorPatch([{key:'lockDC',value:''}]),/Enter a value/);
+ assert.throws(()=>doorEditorPatch([{key:'complexity',value:'0'}]),/Invalid/);
+ const html=doorConfigHTML([{...doorConfig(),broken:true,doorDiscovered:false,trapDiscovered:true}],1);
+ for(const name of ['Lock checks','Lock state','Door behavior','Discovery'])assert.ok(html.includes('<legend>'+name+'</legend>'));
+ for(const key of ['broken','doorDiscovered','trapDiscovered'])assert.match(html,new RegExp('type="checkbox" data-door-field="'+key+'"'));
+ assert.ok(!html.includes('data-repair-door'),'repair uses the same Broken checkbox');
 });

@@ -32,7 +32,7 @@ export function installDoors() {
       if (!['config','save','assign-key','generate-key','remove-key','assign-lock','assign-hazard','clear-lock','clear-hazard'].includes(request?.op) || !Array.isArray(request.walls) || request.walls.length > 200) throw Error('Invalid door configuration request');
       let walls = await Promise.all([...new Set(request.walls)].map(uuid => fromUuid(uuid)));
       if (!walls.length || walls.some(w => w?.documentName !== 'Wall' || !w.door)) throw Error('Choose valid doors');
-      if (request.op === 'config') return {configs: await Promise.all(walls.map(w => store.get(w)))};
+      if (request.op === 'config') return {configs: await Promise.all(walls.map(async w => ({...await store.get(w),doorDiscovered:w.door!==2,trapDiscovered:!!w.flags?.[ID]?.doorPublic?.trapDiscovered})))};
       if (request.op === 'assign-key') return assignKey(await fromUuid(request.item), walls, store);
       if (request.op === 'generate-key') return createKey(request.input, walls, store);
       if (request.op === 'remove-key') {await store.patch(walls, {keys: request.keys}, {removeKeys:true});return {ok:true};}
@@ -48,12 +48,17 @@ export function installDoors() {
         request={...request,patch:kind==='lock'?{lockUuid:'',lockDC:DEFAULTS.lockDC,complexity:DEFAULTS.complexity,progress:0,forceDC:null}
           :{hazardUuid:'',trapDC:null,disableDC:null,disableComplexity:1,disableProgress:0,trapDisabled:false}};
       }
-      const records = await store.patch(walls, request.patch);
+      const {doorDiscovered,trapDiscovered,...configPatch}=request.patch??{};
+      for(const value of [doorDiscovered,trapDiscovered])if(value!==undefined&&typeof value!=='boolean')throw Error('Invalid discovery state');
+      const records = await store.patch(walls, configPatch);
       for (let i = 0; i < walls.length; i++) {
         const updates = {};
-        for (const name of ['peekable','soundproof','broken']) if (Object.hasOwn(request.patch,name)) updates[`flags.${ID}.doorPublic.${name}`] = records[i].config[name];
-        if (Object.hasOwn(request.patch,'trapDC') || records[i].config.trapDisabled) updates[`flags.${ID}.doorPublic.trapDiscovered`]=false;
-        if (Object.keys(updates).length) await walls[i].update(updates);
+        for (const name of ['peekable','soundproof','broken']) if (Object.hasOwn(configPatch,name)) updates[`flags.${ID}.doorPublic.${name}`] = records[i].config[name];
+        if (Object.hasOwn(configPatch,'trapDC') || records[i].config.trapDisabled) updates[`flags.${ID}.doorPublic.trapDiscovered`]=false;
+        if(doorDiscovered!==undefined)updates.door=doorDiscovered?1:2;
+        if(trapDiscovered!==undefined)updates[`flags.${ID}.doorPublic.trapDiscovered`]=trapDiscovered;
+        if(configPatch.broken===true)updates.ds=1;
+        if (Object.keys(updates).length) await walls[i].update(updates,{[ID]:{trapHandled:true}});
       }
       return {ok:true};
     });

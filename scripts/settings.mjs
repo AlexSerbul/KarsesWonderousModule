@@ -14,7 +14,7 @@ export const SETTINGS_CATEGORIES = Object.freeze([
   {label: "Vision", keys: ["visionEnabled", "singleWindowCone", "geometryMode", "geometry3DHierarchy"]},
   {label: "Cover", keys: ["coverEnabled", "coverMarginPercent", "applyCoverAC", "takeCoverEnabled", ...[100, 80, 60, 40, 20, 0].map(n => `coverPercent${n}`), ...[5, 4, 3, 2, 1, 0].map(n => `coverPoints${n}`), "coverPercentageMigration"]},
   {label: "Stealth & Detection", keys: ["stealthEnabled", "stealthUpdateOnMovement", "detectionDebugEnabled", "stealthApplyResults", "stealthCoverBonuses", "stealthBlockedCover", "stealthSenseReview", "stealthSensePrecautions", "stealthSenseEnvironment", "stealthOffGuard", "stealthNativeConditions", "stealthEffect"]},
-  {label: "Seek & Search", keys: ["seekEnabled", "seekMode", "seekBurstRadius", "searchEnabled", "searchRadius", "hearingRippleDuration"]},
+  {label: "Seek & Search", keys: ["seekEnabled", "seekMode", "seekBurstRadius", "searchEnabled", "searchRadius", "hearingRippleShape", "hearingRippleOriginError", "hearingRippleDuration"]},
   {label: "Scent", keys: ["scentOnMovement", "scentDoorMode", "scentDoorPenalty", "scentIgnoreAdjacentDoors"]},
   {label: "Door interactions", keys: ["doorsEnabled", "doorClick"]},
   {label: "Targeting Flat Checks", keys: ["mirrorImageEnabled", "flatCheckEnabled"]}
@@ -37,7 +37,10 @@ export function groupSettingsRows(root) {
 export function installSettingsCategories() {
   Hooks.on("renderSettingsConfig", (_app, html) => {
     if (!game.user.isGM) return;
-    groupSettingsRows(html instanceof HTMLElement ? html : html?.[0]);
+    const root=html instanceof HTMLElement ? html : html?.[0];
+    groupSettingsRows(root);
+    const error=root?.querySelector(`[name="${MODULE_ID}.hearingRippleOriginError"], [name="settings.${MODULE_ID}.hearingRippleOriginError"]`);
+    if(error){error.min='0';error.max='5';error.step='0.1';}
   });
   Hooks.on('renderControlsConfig',(_app,html)=>renderDoorControls(html?.nodeType===1?html:html?.[0],game.settings,game.user.isGM));
 }
@@ -91,6 +94,8 @@ export async function migrateCoverPercentages(settings) {
 export function registerWorldSettings(settings, isGM, onVisionChange, onStealthChange = () => {}) {
   const register = (key, data) => settings.register(MODULE_ID, key,
     {scope: "world", config: !!isGM, restricted: true, ...data});
+  register('hearingRippleShape',{name:'Hearing detection ripple style',hint:'Cone: three expanding 60-degree arcs travel toward the listener from at most 15 feet away. Round: the original circular location ripple.',type:String,choices:{cone:'Directional cone',round:'Round ripple'},default:'cone'});
+  register('hearingRippleOriginError',{name:'Hearing cone origin error (feet)',hint:'Maximum random origin offset, from 0 to 5 feet. A fresh point is chosen for each triggered cone; only the approximate directional indicator is sent to the listener.',type:Number,default:1});
   register("hearingRippleDuration", {name: "Hearing detection ripple duration (seconds)",
     hint: "How long a hearing-only Seek/Search location ripple stays visible. Does not reveal the creature or terrain. Changes apply to the next ripple. Set to 0 to disable ripples.",
     type: Number, default: 5, range: {min: 0, max: 30, step: 1}});

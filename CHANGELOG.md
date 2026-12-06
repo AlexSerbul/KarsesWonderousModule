@@ -1,3 +1,12 @@
+## 1.9.8 — 2026-12-06
+
+- Hearing markers now offer a directional cone (default) or the original round ripple. The cone reuses native pulse animation to draw three open 60-degree arcs expanding toward the listener, without a center dot or radial edges.
+- A new numeric origin-error field defaults to 1 foot and is bounded to 0–5 feet. Each trigger samples a fresh uniform random origin. The visual anchor is at most 15 feet from the listener toward that origin; cone packets carry the approximate anchor instead of the target's exact coordinates. Existing duration, private recipients and Seek/Search trigger rules are retained.
+- Door setup has a collapsed Advanced section grouped into lock checks, lock state, door behavior and discovery. It supports manual lock/Force Open DCs, required successes, progress, jammed state, peeking and soundproofing. A blank Force Open DC follows the current Lock DC.
+- Separate Broken, Door discovered and Trap discovered checkboxes let the GM break/repair doors, reveal/hide secret doors and control the party trap marker. Manual configuration changes do not trigger traps or change hazard DCs. Breaking leaves a door open; repairing allows native closing/locking again.
+- Bulk configuration saves only edited fields and preserves unrelated keys, hazard data and individual values. Assigning a lock loads its preset; manual advanced edits override it.
+- Validation: 567 automated tests plus syntax checks passed. Live Foundry animation and UI rendering require in-world verification.
+
 ## 1.9.7 — 2026-12-06
 
 - Passive Seek/hearing detection updates observer records without enabling or resurrecting a Stealth tracker. Active Hide, Sneak and Avoid Notice keep their tracking effects.

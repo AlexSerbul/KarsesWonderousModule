@@ -67,6 +67,10 @@
 .kwm-door-result {margin:10px 0;}
 
 .kwm-door-options {display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px;}
+.kwm-door-advanced {margin:12px 0;border:1px solid var(--color-border-light-primary,#888);border-radius:7px;padding:9px;}
+.kwm-door-advanced>summary {cursor:pointer;font-weight:bold;}
+.kwm-door-advanced fieldset {min-width:0;margin:10px 0;padding:9px;}
+.kwm-door-advanced .hint {font-size:11px;opacity:.75;margin:4px 0;}
 
 .effect-item > .icon {position:relative;}
 .effect-item .kwm-effect-reroll {position:absolute;top:0;left:0;z-index:3;width:22px;height:22px;min-height:0;padding:0;margin:0;border:1px solid #c9b887;border-radius:4px;background:#171717;color:#f5e5c2;line-height:20px;opacity:0;pointer-events:none;}

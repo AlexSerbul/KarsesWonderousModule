@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {rippleMilliseconds, installHearingRipples, hearingRippleEligible,hearingLocation,hearingLocationChanged,sendHearingRipple,drawHearingRipple} from '../scripts/hearing-ripple.mjs';
+import {rippleMilliseconds,hearingOriginError,hearingConeGeometry, installHearingRipples, hearingRippleEligible,hearingLocation,hearingLocationChanged,sendHearingRipple,drawHearingRipple} from '../scripts/hearing-ripple.mjs';
 
 test('ripple duration defaults to five seconds, can be disabled and is bounded', () => {
   assert.equal(rippleMilliseconds(undefined),5000);
@@ -72,4 +72,46 @@ test('hearing location signature ignores listener movement and includes elevatio
  assert.equal(hearingLocationChanged(before,{...target,x:11}),true);
  assert.equal(hearingLocationChanged(before,{...target,elevation:5}),true);
  assert.equal(hearingLocationChanged(undefined,target),false);
+});
+
+
+test('cone anchors 15 feet from the listener, or at a closer randomized source',()=>{
+ const listener={x:0,y:0};
+ const distant=hearingConeGeometry({x:600,y:0},listener,20,0,()=>0);
+ assert.deepEqual(distant,{x:300,y:0,listener});
+ assert.deepEqual(hearingConeGeometry({x:100,y:0},listener,20,0,()=>0),{x:100,y:0,listener});
+ const jitter=hearingConeGeometry({x:100,y:0},listener,20,1,()=>.25);
+ assert.ok(Math.abs(jitter.x-100)<1e-8);assert.ok(Math.abs(jitter.y-10)<1e-8);
+ assert.equal(hearingOriginError(undefined),1);assert.equal(hearingOriginError(99),5);assert.equal(hearingOriginError(-1),0);
+ assert.equal(hearingConeGeometry(listener,listener,20,0,()=>0),null);
+});
+
+test('cone sends only the listener-side directional anchor, privately, with fresh random sampling',async()=>{
+ const saved={game:globalThis.game,canvas:globalThis.canvas,ChatMessage:globalThis.ChatMessage,random:Math.random};
+ const users=[{id:'gm',isGM:true},{id:'owner'},{id:'other'}];users.activeGM=users[0];const packets=[];let randomCalls=0;
+ globalThis.game={user:users[0],users,settings:{get:(_id,key)=>({hearingRippleDuration:5,hearingRippleShape:'cone',hearingRippleOriginError:1}[key])}};
+ globalThis.canvas={dimensions:{distancePixels:20}};
+ globalThis.ChatMessage={create:async packet=>{packets.push(packet);return null;}};
+ Math.random=()=>{randomCalls++;return randomCalls<3?.25:.75;};
+ try{
+  const observer={parent:{id:'scene'},object:{center:{x:0,y:0}},actor:{testUserPermission:user=>user.id==='owner'}};
+  const target={uuid:'Secret.target',object:{center:{x:600,y:0}}};
+  await sendHearingRipple(observer,target,{action:'seek'});await sendHearingRipple(observer,target,{action:'seek'});
+  assert.equal(randomCalls,4);assert.equal(packets.length,2);assert.deepEqual(packets[0].whisper,['gm','owner']);
+  const a=packets[0].flags['multi-point-token-vision'].hearingRipple,b=packets[1].flags['multi-point-token-vision'].hearingRipple;
+  assert.equal(a.shape,'cone');assert.ok(Math.abs(Math.hypot(a.x,a.y)-300)<1e-8);assert.notEqual(a.y,b.y);
+  assert.ok(!JSON.stringify(packets).includes('Secret.target'));assert.ok(!JSON.stringify(packets).includes('600'));
+ }finally{globalThis.game=saved.game;globalThis.canvas=saved.canvas;globalThis.ChatMessage=saved.ChatMessage;Math.random=saved.random;}
+});
+
+test('directional native pulse draws open 60-degree arcs expanding toward the listener, without dots or radial edges',async()=>{
+ const saved={CONFIG:globalThis.CONFIG,canvas:globalThis.canvas};const arcs=[],moves=[],styles=[];let destroyed=0;
+ const graphics={lineStyle:s=>styles.push(s),moveTo:(x,y)=>moves.push({x,y}),arc:(x,y,r,start,end)=>arcs.push({x,y,r,start,end})};
+ class Pulse{constructor(point,options){this.options=options;this.point=point;}async animate(){for(const r of [10,50,150])this._drawShape(graphics,0x78c8ff,.7,r);return true;}destroy(){this.destroyed=true;destroyed++;}}
+ globalThis.CONFIG={Canvas:{pings:{styles:{pulse:{class:Pulse}}}}};globalThis.canvas={stage:{addChild(){}},dimensions:{uiScale:1}};
+ try{
+  await drawHearingRipple({x:0,y:0},5000,{}, {shape:'cone',listener:{x:100,y:0}});
+  assert.equal(arcs.length,3);assert.deepEqual(arcs.map(a=>a.r),[10,50,100]);assert.equal(destroyed,1);
+  for(let i=0;i<arcs.length;i++){assert.ok(Math.abs(arcs[i].end-arcs[i].start-Math.PI/3)<1e-8);assert.ok(moves[i].x>0);assert.equal(styles[i].cap,'round');}
+ }finally{globalThis.CONFIG=saved.CONFIG;globalThis.canvas=saved.canvas;}
 });
