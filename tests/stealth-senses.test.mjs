@@ -153,3 +153,19 @@ test('out-of-range echolocation performs no sound path query',()=>{
  const prior=globalThis.CONFIG;globalThis.CONFIG={Canvas:{polygonBackends:{sound:{testCollision:()=>assert.fail('range must be checked first')}}}};
  try{assert.equal(auditSenses(observer,subject)[0].inRange,false);}finally{globalThis.CONFIG=prior;}
 });
+
+
+test('target-specific senses exclude incompatible minds and spirits without equating Bleed immunity with bloodlessness',()=>{
+ const {observer,subject}=pair([{type:'thoughtsense',acuity:'vague',range:30},{type:'bloodsense',acuity:'imprecise',range:30},{type:'spiritsense',acuity:'precise',range:30}]);
+ subject.actor.system.attributes={immunities:[{type:'mental'},{type:'bleed'}]};subject.actor.modeOfBeing='construct';
+ const initial=auditSenses(observer,subject);assert.equal(initial[0].applicable,false);assert.equal(initial[1].uncertain,true);assert.equal(initial[2].applicable,false);
+ subject.actor.system.attributes.immunities=[];subject.actor.modeOfBeing='undead';subject.actor.system.traits.value=['mindless'];
+ const result=auditSenses(observer,subject);assert.equal(result[0].applicable,false);assert.equal(result[2].applicable,false);
+});
+
+
+test('native flying/hovering statuses exclude tremorsense even with assumed environmental requirements',()=>{
+ const {observer,subject}=pair([{type:'tremorsense',acuity:'imprecise',range:30}]);const saved=globalThis.CONFIG;
+ globalThis.CONFIG={specialStatusEffects:{FLY:'flying',HOVER:'hovering'}};
+ try{subject.hasStatusEffect=status=>status==='flying';assert.equal(auditSenses(observer,subject,{assumeEnvironment:true})[0].applicable,false);}finally{globalThis.CONFIG=saved;}
+});

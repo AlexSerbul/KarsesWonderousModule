@@ -115,3 +115,12 @@ test('directional native pulse draws open 60-degree arcs expanding toward the li
   for(let i=0;i<arcs.length;i++){assert.ok(Math.abs(arcs[i].end-arcs[i].start-Math.PI/3)<1e-8);assert.ok(moves[i].x>0);assert.equal(styles[i].cap,'round');}
  }finally{globalThis.CONFIG=saved.CONFIG;globalThis.canvas=saved.canvas;}
 });
+
+
+test('vague contacts cue Undetected presence without upgrading location, and imprecise non-hearing contacts share the cue',()=>{
+ const base={apply:true,degree:2,visualLOS:false,computed:'undetected',state:'undetected',vague:true};
+ assert.equal(hearingRippleEligible(base),true);
+ for(const change of [{degree:1},{state:'observed'},{visualLOS:true},{override:'hidden'},{recheck:true}])assert.equal(hearingRippleEligible({...base,...change}),false);
+ assert.equal(hearingRippleEligible({...base,recheck:true,targetMoved:true}),true);
+ assert.equal(hearingRippleEligible({...base,vague:false,nonvisualLocation:true,computed:'hidden',state:'hidden'}),true);
+});

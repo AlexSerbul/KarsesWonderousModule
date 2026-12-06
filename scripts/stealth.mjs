@@ -1,5 +1,6 @@
 import {ensureActivityEffect} from './exploration-compatibility.mjs';
 import {afterVisionFrame} from './detection-scheduling.mjs';
+import {sensoryPose as visualPose,sensoryContactKey as visualDiscoveryKey} from './sensory-path.mjs';
 import {chainMethod} from './wrappers.mjs';
 import {beginProfile, finishProfile} from "./detection-debug.mjs";
 import {calculateRecord, calculatedState, overrideState, overrideRecord, clearOverrideRecord, correctRecord, obsoleteStealth} from "./detection-records.mjs";
@@ -32,8 +33,7 @@ function visibilityFloor(state, subject, observer) {
   }
   const senses = sensesFor(observer, subject).filter(sense => sense.type === "scent" || get("stealthSenseReview"));
   const usable = senses.filter(sense => sense.inRange === true && sense.applicable === true && !sense.uncertain);
-  if (usable.some(sense => sense.acuity === "precise")) return usable.some(sense => sense.acuity === "precise"
-    && (sense.type !== "scent" || !sense.propagated || sense.visualLOS)) ? "observed" : "hidden";
+  if (usable.some(sense => sense.acuity === "precise")) return usable.some(s=>s.acuity==='precise'&&!s.conceals)?'observed':'concealed';
   if (invisible && seesInvisible(observer, subject)) return "concealed";
   return !has(observer?.actor, "deafened") || usable.some(sense => sense.acuity === "imprecise") ? "hidden" : "undetected";
 }
@@ -75,8 +75,6 @@ const assessmentKey = subject => `${subject.parent.id}:${subject.id}`;
 const actionDescriptions = new WeakMap();
 const pairAssessments=new Map();
 const nativeVisualStates=new WeakMap();
-const visualPose=token=>[token.x,token.y,token.elevation,token.width,token.height,token.rotation,token.level?.id??token.level].join(':');
-const visualDiscoveryKey=(subject,observer)=>[explorationEnvironment(),visualPose(subject),visualPose(observer)].join('/');
 /** Only sensory/geometry records may yield to current native sight, never Stealth or GM decisions. */
 function automaticVisualAllowed(subject,observer,entry) {
   return get('stealthApplyResults')!==false && canSeeInvisibleRecord(entry) && !entry?.appliedState && !entry?.manualVisibility
@@ -562,7 +560,8 @@ async function processStealth(message, calculateCover, {subject: selected, reche
       issues.push("Blinded: GM confirms whether the native Perception penalty applies with this other precise sense");
     }
     const result = resolveStealth({action, previous, total: adjusted.total, dc, natural, cover,
-      concealed: has(subject.actor, "concealed") || (has(observer.actor, "blinded")
+      concealed: has(subject.actor, "concealed") || senses.some(s=>s.conceals&&s.inRange===true&&s.applicable===true&&!s.uncertain)
+        && !senses.some(s=>s.acuity==='precise'&&!s.conceals&&s.inRange===true&&s.applicable===true&&!s.uncertain) && !visionObserves(observer,subject) || (has(observer.actor, "blinded")
         || (observer.actor?.perception?.hasVision ?? observer.actor?.system?.perception?.vision) === false)
           && !senses.some(sense => sense.acuity === "precise" && sense.inRange === true && sense.applicable === true && !sense.uncertain)
         || has(subject.actor, "invisible") && seesInvisible(observer, subject),

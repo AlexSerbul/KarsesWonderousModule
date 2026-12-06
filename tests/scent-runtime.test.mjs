@@ -1,3 +1,4 @@
+import {sensoryContactKey} from '../scripts/sensory-path.mjs';
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {installScent, prepareScentObserver, lookupScent, lookupHearing, scentTokenVisibility} from "../scripts/scent.mjs";
@@ -34,9 +35,10 @@ for (const acuity of ["precise", "imprecise"]) for (const protection of ["disapp
       assert.equal(lookupScent(f.observer, f.target).reachable, false);
       assert.equal(reach.reachable, false, "masked scent supplies no active Seek path");
     } else {
-      assert.equal(reach.ceiling, "hidden");
+      const ceiling=acuity==='precise'&&protection!=='disappearance'?'observed':'hidden';
+      assert.equal(reach.ceiling, ceiling);
       assert.equal(resolveSeek({previous: expected, current: expected, total: 30, dc: 20, natural: 12, ceiling: reach.ceiling}).state,
-        "hidden", "precautions do not grant immunity to a new successful Seek");
+        ceiling, "precautions do not grant immunity to a new successful Seek");
     }
   });
 }
@@ -91,7 +93,7 @@ function fixture({acuity = "imprecise", range = 30, visualLOS = false, nativeSig
   const dispatch = async (name, ...args) => {for (const handler of hooks.get(name) ?? []) await handler(...args); await install.idle();};
   return {observer, target, scene, settings, walls, hooks, dispatch, system: install.system, queries: () => queries, refreshes: () => refreshes};
 }
-for (const [acuity, los, expected] of [["precise", true, "observed"], ["precise", false, "hidden"], ["imprecise", true, "hidden"], ["vague", false, "undetected"]]) {
+for (const [acuity, los, expected] of [["precise", true, "observed"], ["precise", false, "observed"], ["imprecise", true, "hidden"], ["vague", false, "undetected"]]) {
   test(`${acuity} scent with geometric sight ${los} has the requested Seek ceiling ${expected}`, async () => {
     const f = fixture({acuity, visualLOS: los}); f.observer.actor.statuses.add("deafened");
     await prepareScentObserver(f.observer, [f.target]);
@@ -353,10 +355,10 @@ for (const acuity of ['precise', 'imprecise', 'vague']) for (const spell of ['in
   });
 }
 
-test('precise scent around a corner cannot promote an invisible creature to Observed', async () => {
+test('precise scent can observe an ordinarily invisible creature around a corner through a valid scent path', async () => {
   const f = fixture({acuity: 'precise', visualLOS: false, movement: true});
   f.target.actor.statuses.add('invisible'); await prepareScentObserver(f.observer, [f.target]);
-  assert.equal(seekReach(f.observer, f.target).ceiling, 'hidden'); assert.equal(detectionState(f.target, f.observer), 'hidden');
+  assert.equal(seekReach(f.observer, f.target).ceiling, 'observed'); assert.equal(detectionState(f.target, f.observer), 'observed');
 });
 
 test('spell creation/removal/expiry reject stale scent entries and reuse the observer area', async () => {
@@ -418,4 +420,12 @@ test('a creature touching the far side of a closed door is heard, not visually o
  geometry3D.clear();await prepareScentObserver(f.observer,[f.target],{includeHearing:true});
  const reach=seekReach(f.observer,f.target,{body3D:true});
  assert.equal(reach.hearing,true);assert.equal(reach.visualLOS,false);assert.equal(reach.ceiling,'hidden');
+});
+
+
+test('precise non-scent contacts reuse validated token markers without terrain vision or new path work',()=>{
+ const f=fixture();f.observer.actor.perception.senses.clear();
+ f.target.flags[ID]={stealth:{active:false,observers:{[f.observer.id]:{source:'seek',visualDiscoveryKey:sensoryContactKey(f.target,f.observer),calculated:{state:'observed',causes:[{type:'special-sense',sense:'lifesense',acuity:'precise'}]}}}}};
+ const before=f.queries();assert.deepEqual(scentTokenVisibility(f.target,[f.observer],()=> 'observed'),{state:'observed'});assert.equal(f.queries(),before);
+ f.target.x++;assert.equal(scentTokenVisibility(f.target,[f.observer],()=> 'observed'),null,'moving invalidates the contact until reassessed');
 });

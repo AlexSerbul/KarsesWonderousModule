@@ -616,3 +616,5 @@ Version 1.9.7 separates passive detection from active Stealth effects. Valid nat
 Version 1.9.8 adds directional hearing arcs (or selectable round ripples), a numeric 0–5 ft origin-error field, and a collapsed Advanced door editor. The editor groups door/lock overrides and separate Broken, Door discovered and Trap discovered controls; hazard DCs remain unchanged.
 
 Hotfix 1.9.9 fixes hearing-only Seek falsely seeing target cube corners touching a closed door. Directional hearing cones now emit six waves within the same duration.
+
+Version 1.10.0 audits the native sense catalog. See [SENSES.md](SENSES.md) for supported acuities, physical prerequisites, GM review limits and regression coverage. Vague cues leave creatures Undetected, imprecise contacts cap at Hidden, and precise contacts can permit Observed. Precise scent no longer depends on visual LOS after a valid physical path.

@@ -1612,3 +1612,26 @@ test('closed-door hearing Seek reports Hidden and emits cone ripples for success
  const open=f.roll('seek',26);await f.hooks.get('createChatMessage')[1](open);
  assert.equal(open.getFlag(ID,'seekReport').rows[0].state,'observed');assert.equal(packets.length,2,'visual discovery emits no hearing marker');
 });
+
+
+test('vague scent Seek emits a directional cue while keeping the creature Undetected and untracked',async()=>{
+ const f=detectionFixture();f.scene.tokens.splice(2);
+ Object.assign(f.settings,{scentDoorMode:'penalty',scentDoorPenalty:0,hearingRippleDuration:5,hearingRippleShape:'round',hearingRippleOriginError:0});
+ f.subject.actor.itemTypes.condition.push({slug:'deafened'});f.subject.actor.system.perception.senses=[{type:'scent',acuity:'vague',range:30}];
+ for(const [token,x] of [[f.subject,400],[f.first,300]]){
+  Object.assign(token,{x,y:200,width:1,height:1,elevation:0,level:'ground'});token.object.center={x:x+50,y:250};token.object.vision.origin=token.object.center;token.object.vision.los={contains:()=>false};
+ }
+ const wall={id:'closed-door',c:[400,0,400,1200],door:1,ds:0,sight:20,move:1,parent:f.scene};
+ canvas.dimensions={distancePixels:20,sceneRect:{x:0,y:0,width:1200,height:1200}};
+ Object.assign(canvas.grid,{isSquare:true,isGridless:false,getOffset:p=>({i:Math.floor(p.y/100),j:Math.floor(p.x/100)}),getCenterPoint:({i,j})=>({x:j*100+50,y:i*100+50})});
+ canvas.walls={quadtree:{getObjects:()=>new Set([wall])}};
+ globalThis.PIXI={Rectangle:class{constructor(x,y,width,height){Object.assign(this,{x,y,width,height});}}};
+ const packets=[];globalThis.ChatMessage.create=async data=>{packets.push(data);return null;};
+ installStealth({calculateCover:()=>({status:'calculated',coverType:'greater'})});installScent({});geometry3D.clear();
+ const message=f.roll('seek',40);await f.hooks.get('createChatMessage')[1](message);
+ assert.equal(message.getFlag(ID,'seekReport').rows[0].state,'undetected');assert.equal(f.first.getFlag(ID,'stealth').active,false);
+ assert.equal(f.first.actor.itemTypes.effect.length,0);assert.equal(packets.length,1);assert.equal(packets[0].flags[ID].hearingRipple.shape,'cone','vague cues never use a precise round location marker');
+ f.subject.actor.system.perception.senses=[{type:'wavesense',acuity:'precise',range:30}];
+ const review=f.roll('seek',50);await f.hooks.get('createChatMessage')[1](review);
+ const row=review.getFlag(ID,'seekReport').rows[0];assert.equal(row.status,'review');assert.equal(row.applied,false);assert.equal(row.state,'undetected');assert.equal(packets.length,1,'unconfirmed liquid contact cannot reveal a token or trigger a cue');
+});

@@ -20,12 +20,13 @@ export function hearingConeGeometry(target,listener,pixelsPerFoot,errorFeet=1,ra
   return {x:listener.x+dx/distance*offset,y:listener.y+dy/distance*offset,listener:{x:listener.x,y:listener.y}};
 }
 
-export function hearingRippleEligible({recheck,apply,degree,computed,state,hearing,visualLOS,override,activeSearch=false,targetMoved=false}) {
-  return (!recheck||targetMoved) && !!apply && degree>=2 && computed==='hidden' && state==='hidden' && hearing===true && !visualLOS && !override;
+export function hearingRippleEligible({recheck,apply,degree,computed,state,hearing,visualLOS,override,activeSearch=false,targetMoved=false,vague=false,nonvisualLocation=false}) {
+  const cue=vague?computed==='undetected'&&state==='undetected':computed==='hidden'&&state==='hidden'&&(hearing===true||nonvisualLocation);
+  return (!recheck||targetMoved) && !!apply && degree>=2 && cue && !visualLOS && !override;
 }
 
 /** Private, server-authorized delivery; canvas.ping would broadcast the location. */
-export async function sendHearingRipple(observer, target, {action,activeSearch=false}={}) {
+export async function sendHearingRipple(observer, target, {action,activeSearch=false,vague=false}={}) {
   if(action!=='seek'&&!(action==='search'&&activeSearch))return;
   if (!game.user.isGM || game.users.activeGM?.id !== game.user.id) return;
   if (!rippleMilliseconds(game.settings.get(ID, 'hearingRippleDuration'))) return;
@@ -33,7 +34,7 @@ export async function sendHearingRipple(observer, target, {action,activeSearch=f
   const point = target.object?.center;
   if (!point || !owners.length) return;
   const duration=rippleMilliseconds(game.settings.get(ID,'hearingRippleDuration'));
-  const shape=game.settings.get(ID,'hearingRippleShape')==='cone'?'cone':'round';
+  const shape=vague||game.settings.get(ID,'hearingRippleShape')==='cone'?'cone':'round';
   const scale=globalThis.canvas?.dimensions?.distancePixels??(globalThis.canvas?.grid?.size/globalThis.canvas?.grid?.distance);
   const geometry=shape==='cone'?hearingConeGeometry(point,observer.object?.center,scale,game.settings.get(ID,'hearingRippleOriginError')):{x:point.x,y:point.y};
   if(!geometry)return;

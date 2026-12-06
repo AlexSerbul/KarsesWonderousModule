@@ -94,10 +94,10 @@ export async function migrateCoverPercentages(settings) {
 export function registerWorldSettings(settings, isGM, onVisionChange, onStealthChange = () => {}) {
   const register = (key, data) => settings.register(MODULE_ID, key,
     {scope: "world", config: !!isGM, restricted: true, ...data});
-  register('hearingRippleShape',{name:'Hearing detection ripple style',hint:'Cone: six expanding 60-degree arcs travel toward the listener from at most 15 feet away. Round: the original circular location ripple.',type:String,choices:{cone:'Directional cone',round:'Round ripple'},default:'cone'});
-  register('hearingRippleOriginError',{name:'Hearing cone origin error (feet)',hint:'Maximum random origin offset, from 0 to 5 feet. A fresh point is chosen for each triggered cone; only the approximate directional indicator is sent to the listener.',type:Number,default:1});
-  register("hearingRippleDuration", {name: "Hearing detection ripple duration (seconds)",
-    hint: "How long a hearing-only Seek/Search location ripple stays visible. Does not reveal the creature or terrain. Changes apply to the next ripple. Set to 0 to disable ripples.",
+  register('hearingRippleShape',{name:'Sensory detection ripple style',hint:'Cone: six expanding 60-degree arcs travel toward the listener from at most 15 feet away. Round: the original circular location ripple. Vague contacts always use a directional cone, without revealing their token.',type:String,choices:{cone:'Directional cone',round:'Round ripple'},default:'cone'});
+  register('hearingRippleOriginError',{name:'Sensory cone origin error (feet)',hint:'Maximum random origin offset, from 0 to 5 feet. A fresh point is chosen for each triggered cone; only the approximate directional indicator is sent to the listener.',type:Number,default:1});
+  register("hearingRippleDuration", {name: "Sensory detection ripple duration (seconds)",
+    hint: "How long a nonvisual Seek/Search ripple stays visible. Does not reveal the creature or terrain. Changes apply to the next ripple. Set to 0 to disable ripples.",
     type: Number, default: 5, range: {min: 0, max: 30, step: 1}});
   register("doorsEnabled", {name: "Extended door interactions", hint: "Modifier-click a nearby door to peek, pick, force, use a key, or disable a discovered trap. Seek/Search handles hearing and discoveries. An active GM on this scene resolves private checks.", type: Boolean, default: true});
   register("doorClick", {name: "Door interaction click", hint: "Edit in Configure Controls → KarsesPF2eStealth&Cover.", type: String,

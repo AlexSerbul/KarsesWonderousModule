@@ -1,5 +1,6 @@
 import {MODULE_ID as ID} from "./settings.mjs";
 import {lookupScent} from "./scent.mjs";
+import {sensoryPath} from './sensory-path.mjs';
 
 /** Use the native generation's direction option without touching deprecated v14 getters. */
 export function reversedSoundDirection() {
@@ -60,6 +61,9 @@ export function hasDisappearance(actor) {
     && (item.getFlag?.(ID, "disappearanceSpell") || ["kwm-disappearance", "spell-effect-disappearance", "disappearance"].includes(item.slug ?? item.system?.slug)));
 }
 function trait(actor, value) {return actor?.traits?.has?.(value) || actor?.system?.traits?.value?.includes(value);}
+const immune=(actor,type)=>(actor?.system?.attributes?.immunities??[]).some(i=>(typeof i==='string'?i:i.type)===type&&!(i.exceptions?.length));
+const hasFeat=(actor,slug)=>(actor?.itemTypes?.feat??[]).some(item=>(item.slug??item.system?.slug)===slug);
+const essenceOverride=actor=>hasFeat(actor,'the-immortal-attains-the-summit')?'living':hasFeat(actor,'the-bitter-scholars-promotion')?'undead':null;
 
 /** Unknown range/physical applicability stays explicit. Never replace missing native distance with a guessed ray. */
 export function auditSenses(observer, subject, {assumeEnvironment = false} = {}) {
@@ -83,33 +87,41 @@ export function auditSenses(observer, subject, {assumeEnvironment = false} = {})
     else if (sense.type === "echolocation" && has(observer?.actor, "deafened")) applicable = false;
     else if (["infrared-vision", "truesight"].includes(sense.type) && has(observer?.actor, "blinded")) applicable = false;
     else if (sense.type === "lifesense") {
-      const mode = subject?.actor?.modeOfBeing;
+      const mode = essenceOverride(subject.actor)??subject?.actor?.modeOfBeing;
       if (mode === "construct") applicable = false;
       else if (!["living", "undead"].includes(mode)) {applicable = null; reasons.push("Life essence of target unavailable");}
+    } else if(sense.type==='thoughtsense'){
+      if(trait(subject.actor,'mindless')||immune(subject.actor,'mental'))applicable=false;
+      else if(subject.actor?.type==='hazard'){environmental=true;reasons.push('Confirm a thinking creature is present');}
+    } else if(sense.type==='bloodsense'){
+      environmental=true;reasons.push(immune(subject.actor,'bleed')?'Confirm blood presence; Bleed immunity alone does not establish whether a creature has blood':'Confirm that the target has blood');
+    } else if(sense.type==='spiritsense'){
+      if(essenceOverride(subject.actor))applicable=true;
+      else if(subject.actor?.modeOfBeing==='construct'||trait(subject.actor,'construct')||trait(subject.actor,'mindless'))applicable=false;
+      else if(subject.actor?.type==='hazard')applicable=!!trait(subject.actor,'haunt');
+      else if(!['living','undead'].includes(subject.actor?.modeOfBeing)){environmental=true;reasons.push('Confirm spiritual essence');}
     } else if (sense.type === "truesight") {
       const illusion = (subject?.actor?.itemTypes?.effect ?? []).some(item => !item.isExpired && trait(item, "illusion"));
       if (!has(subject?.actor, "invisible") && !hasDisappearance(subject?.actor) && !has(subject?.actor, "concealed") && !illusion) applicable = false;
       environmental = true; reasons.push("Truesight requires GM resolution of counteract and magical effects");
-    } else if (sense.type !== "scent" && sense.type !== "echolocation") {
+    } else if (sense.type !== "scent" && sense.type !== "echolocation" && sense.type!=='infrared-vision') {
       environmental = true;
       reasons.push(sense.type === "tremorsense" ? "Confirm moving on the same solid surface"
         : sense.type === "wavesense" ? "Confirm shared water and movement"
         : "Confirm this sense's target and environmental requirements");
     }
-    if (sense.type === "echolocation" && applicable !== false && inRange===true) {
-      const source = observer?.object?.vision, point = subject?.object?.center,origin=observer?.object?.center;
-      const backend = globalThis.CONFIG?.Canvas?.polygonBackends?.sound;
-      if (origin && point && typeof backend?.testCollision === "function") {
-        try {
-          const blocked = backend.testCollision(origin, point, {type: "sound", mode: "any", source, useThreshold: true,
-            ...reversedSoundDirection()});
-          if (blocked === true) applicable = false;
-          else if (blocked !== false) {environmental = true; reasons.push("Native sound path unavailable");}
-        } catch {environmental = true; reasons.push("Native sound path unavailable");}
-      } else {environmental = true; reasons.push("Confirm an unobstructed sound path");}
+    if(sense.type==='tremorsense'){
+      const airborne=[globalThis.CONFIG?.specialStatusEffects?.FLY,globalThis.CONFIG?.specialStatusEffects?.HOVER].filter(Boolean);
+      if(airborne.some(status=>observer.hasStatusEffect?.(status)||subject.hasStatusEffect?.(status)))applicable=false;
     }
     if (sense.type === "echolocation" && (effect(observer?.actor, "silence") || effect(subject?.actor, "silence"))) {
-      environmental = true; alwaysReview = true; reasons.push("Silence and sound propagation need GM review");
+      applicable=false;
+    }
+    const pathType=sense.type==='echolocation'?'sound':['infrared-vision','lifesense','spiritsense','thoughtsense','bloodsense','truesight'].includes(sense.type)?'sight':null;
+    if(pathType&&applicable!==false&&inRange===true){
+      const clear=sensoryPath(observer,subject,pathType,{direction:pathType==='sound'?reversedSoundDirection():{},visual:['infrared-vision','truesight'].includes(sense.type)});
+      if(clear===false)applicable=false;
+      else if(clear===null){environmental=true;alwaysReview=true;reasons.push(`Confirm an unobstructed ${pathType==='sound'?'sound':'physical'} path`);}
     }
     const suppressedBy = hasDisappearance(subject?.actor) && acuity === "precise" && sense.type !== "truesight" && applicable !== false ? "Disappearance" : null;
     if (suppressedBy) applicable = false;
@@ -119,9 +131,10 @@ export function auditSenses(observer, subject, {assumeEnvironment = false} = {})
     if (!KNOWN.has(sense.type)) reasons.push("Unrecognized special-sense rules need GM confirmation");
     const uncertain = alwaysReview || !KNOWN.has(sense.type) || applicable === null || inRange === null || acuity === null
       || environmental && (sense.type === "truesight" || !assumeEnvironment);
+    const eclipsed=sense.type==='lifesense'&&(subject.actor?.itemTypes?.feat??[]).some(item=>(item.slug??item.system?.slug)==='eclipsed-vitality');
     return {type: sense.type, label: typeof sense.label === "string" && sense.label ? sense.label : sense.type,
       ...(scent !== undefined ? {propagated: true, pathCost: scent?.cost ?? null, visualLOS: scent?.visualLOS ?? false} : {}),
-      acuity, range, unlimited, distance: scent !== undefined ? scent?.distance ?? distance : distance, inRange, applicable, uncertain, suppressedBy, seekPossible: !!suppressedBy && !uncertain && inRange === true, requiresPrecautions: sense.type !== "truesight",
+      acuity, range, unlimited, distance: scent !== undefined ? scent?.distance ?? distance : distance, inRange, applicable, uncertain, suppressedBy, seekPossible: !!suppressedBy && !uncertain && inRange === true, requiresPrecautions: sense.type !== "truesight"&&!eclipsed,conceals:eclipsed,
       reasons: applicable === false && !suppressedBy || inRange === false ? [] : reasons,
       environmentAssumed: environmental && assumeEnvironment && sense.type !== "truesight"};
   });

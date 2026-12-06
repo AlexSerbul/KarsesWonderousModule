@@ -213,16 +213,19 @@ export function seekReach(seeker, target, {nativeHearing = false, body3D = false
   const available = senses.filter(s => s.inRange === true && s.applicable === true && !s.uncertain);
   const uncertain = senses.filter(s => s.inRange !== false && (s.applicable !== false || s.suppressedBy) && s.uncertain);
   const hearing = nativeHearing ? nativeHearingReach(seeker, target, senseDistance(seeker.object, target.object)) : soundReach(seeker, target);
-  const precise = available.some(s => s.acuity === "precise" && (s.type !== "scent" || !s.propagated || s.visualLOS));
-  const imprecise = available.some(s => s.acuity === "imprecise" || s.type === "scent" && s.acuity === "precise") || senses.some(s => s.seekPossible) || hearing === true;
+  const precise = available.some(s => s.acuity === "precise");
+  const preciseObserved=available.some(s=>s.acuity==='precise'&&!s.conceals);
+  const imprecise = available.some(s => s.acuity === "imprecise") || senses.some(s => s.seekPossible) || hearing === true;
   const vague = available.some(s => s.acuity === "vague");
   for (const sense of uncertain) reasons.push(...sense.reasons.map(reason => sense.label + ": " + reason));
   const canObserve = precise || sight && !invisible;
-  const ceiling = canObserve ? concealed && !precise ? "concealed" : "observed" : sight && invisible && seesInvisible ? "concealed"
+  const ceiling = canObserve ? precise ? preciseObserved?'observed':'concealed' : concealed?'concealed':'observed' : sight && invisible && seesInvisible ? "concealed"
     : sight || imprecise ? "hidden" : vague ? "undetected" : null;
   // A confirmed sense is sufficient to attempt Seek; unknown stronger senses matter only for the resulting ceiling.
   const scentOnly = available.some(s => s.type === "scent") && !sight && hearing !== true && !available.some(s => s.type !== "scent" && s.acuity !== "vague");
   return {reachable: ceiling !== null ? true : reasons.length ? null : false, ceiling, senses, reasons, scentOnly, visualLOS: sight, hearing,
+    vagueOnly:vague&&!precise&&!imprecise&&!sight,
+    nonvisualLocation:!sight&&(precise||imprecise),
     nativeVisualState: sight && !invisible ? concealed ? "concealed" : "observed" : sight && seesInvisible ? "concealed" : null,
     review: !canObserve && uncertain.some(s => !s.acuity || s.acuity === "precise") || ceiling === null && reasons.length > 0};
 }

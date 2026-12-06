@@ -64,7 +64,7 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
       const previous = recheck && prior ? prior.previous : creature ? actual : "undetected";
       // A dialog may have stayed open across movement or a door change: use the prepared current cache.
       const reach = seekReach(seeker, target, {body3D: true});
-      if (reach.reachable !== true) continue;
+      if (reach.reachable === false) continue;
       const issues = membership === null ? ["Search-area membership unavailable"] : [];
       if (reach.review || reach.reachable === null) issues.push(...reach.reasons);
       let dc;
@@ -83,14 +83,15 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
       if (relief) issues.push("Native Blinded penalty recalculated for a precise nonvisual sense; other status penalties retained");
       const total = contextualCheckTotal(seeker.actor, 'perception', target, roll, context) + relief;
       const result = resolveSeek({previous, current, total, dc, natural: naturalResult(roll), ceiling: reach.ceiling, issues,degreeAdjustments:context.dosAdjustments});
-      if(!creature&&result.degree>=2)result.state='observed';
+      const locatesHazard=!creature&&result.degree>=2&&reach.ceiling!=='undetected';
+      if(locatesHazard)result.state='observed';
       const computed = result.proposedState ?? result.state;
       const calculated = result.status === "resolved" || Number.isInteger(result.degree) && result.proposedState != null;
       // Seek updates the calculated state beneath an independent GM override.
       const preserveManual = recheck && target.getFlag?.(ID, "stealth")?.observers?.[seeker.id]?.manual;
       if (preserveManual) result.reasons = [...(result.reasons ?? []), "GM override retained during saved Search update"];
       const apply = calculated && get("stealthApplyResults") !== false;
-      if(!creature&&apply&&result.degree>=2&&!target.getFlag?.(ID,'hazardDiscovered'))
+      if(locatesHazard&&apply&&!target.getFlag?.(ID,'hazardDiscovered'))
         await target.update({hidden:false,[`flags.${ID}.hazardDiscovered`]:true});
       let pair;
       if (creature && calculated) pair = await applyState(target, seeker, computed, {apply, review: result.status === "review",
@@ -99,7 +100,7 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
           ...(target.actor.hasCondition?.("invisible") ? [{type: "invisibility"}] : []),
           ...(!reach.visualLOS ? [{type: "geometry", visualReach: false}] : [{type: "visual-observation"}]),
           ...(reach.hearing ? [{type: "sensory-limitation", sense: "hearing", acuity: "imprecise"}] : []),
-          ...(reach.senses ?? []).filter(sense => sense.inRange === true && sense.applicable !== false).map(sense =>
+          ...(reach.senses ?? []).filter(sense => sense.inRange === true && sense.applicable === true&&!sense.uncertain).map(sense =>
             ({type: sense.acuity === "precise" ? "special-sense" : "sensory-limitation", sense: sense.type, acuity: sense.acuity, range: sense.range, distance: sense.distance}))
         ]});
       pair ??= target.getFlag?.(ID, "stealth")?.observers?.[seeker.id];
@@ -107,11 +108,11 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
       const hearingKey=seeker.uuid+':'+target.uuid;
       const located=heard.get(hearingKey);
       const targetMoved=located?.message===message.id&&hearingLocationChanged(located.position,target);
-      if (hearingRippleEligible({recheck,apply,activeSearch,targetMoved,degree:result.degree,computed,state:stateOf(target,seeker),
+      if (hearingRippleEligible({recheck,apply,activeSearch,targetMoved,vague:reach.vagueOnly,nonvisualLocation:reach.nonvisualLocation,degree:result.degree,computed,state:creature?stateOf(target,seeker):target.getFlag?.(ID,'hazardDiscovered')?'observed':'undetected',
         hearing:reach.hearing,visualLOS:!!reach.nativeVisualState,override:overrideState(pair)}))
-        {await sendHearingRipple(seeker, target,{action,activeSearch});
+        {await sendHearingRipple(seeker, target,{action,activeSearch,vague:reach.vagueOnly});
           heard.set(hearingKey,{message:message.id,position:hearingLocation(target),seeker,target,action});}
-      rows.push({...result, gmOverride: !!overrideState(pair), status: pair?.review === false ? "resolved" : result.status, state: creature?stateOf(target, seeker):target.getFlag?.(ID,'hazardDiscovered')?'observed':'undetected', calculatedState: pair ? calculatedState(pair) : computed, pairRevision: pair?.revision ?? 0, applied: apply, review: (pair ? pair.review : result.status === "review") || !apply && !preserveManual, observer: target.id, uuid: target.uuid, name: target.name,
+      rows.push({...result, gmOverride: !!overrideState(pair), status: calculated&&pair?.review === false ? "resolved" : result.status, state: creature?stateOf(target, seeker):target.getFlag?.(ID,'hazardDiscovered')?'observed':'undetected', calculatedState: pair ? calculatedState(pair) : computed, pairRevision: pair?.revision ?? 0, applied: apply, review: (pair ? pair.review : result.status === "review") || !apply && !preserveManual, observer: target.id, uuid: target.uuid, name: target.name,
         previous, dc, dcLabel: "Stealth DC", total, senses: reach.senses, reasons: [...(result.reasons ?? []), ...reach.reasons]});
     }
     const doors = onlyTarget?[]:await game.modules.get(ID)?.api?.doors?.discover?.({seeker, roll, area,context}) ?? [];

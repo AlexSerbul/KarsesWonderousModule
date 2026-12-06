@@ -1,6 +1,7 @@
 import {cacheSample,beginProfile,finishProfile} from "./detection-debug.mjs";
 import {afterVisionFrame} from './detection-scheduling.mjs';
 import {hearingSense,senseDistance} from './stealth-senses.mjs';
+import {sensoryContactKey} from './sensory-path.mjs';
 import {MODULE_ID as ID} from "./settings.mjs";
 import {roundScentDistance} from "./scent-path.mjs";
 import {ScentGraph3D,scentReach3D,distance3D} from './scent-3d.mjs';
@@ -162,7 +163,7 @@ export class ScentSystem {
       try {nativeSight = this.nativeSight(record.observer, target);} catch { /* Retain conservative scent-only detection. */ }
     }
     record.targets.set(target.id, {...result,cost:Number.isFinite(result.cost)?Math.max(0,result.cost-allowance):result.cost,distance, signature: sig, visualLOS, nativeSight,
-      ceiling: record.sense.acuity === "vague" ? "undetected" : record.sense.acuity === "precise" && visualLOS && !disappearance(target.actor) ? "observed" : "hidden"});
+      ceiling: record.sense.acuity === "vague" ? "undetected" : record.sense.acuity === "precise" && !disappearance(target.actor) ? "observed" : "hidden"});
     this.stats.targets++;
   }
   lookup(observer, target, sense = null) {
@@ -206,9 +207,15 @@ export function scentDetection(subject, observer, state, entry, tracked) {
 export function scentTokenVisibility(subject, observers, stateOf) {
   subject = doc(subject); if (!system || subject?.hidden) return null;
   for (const observer of observers) {
+    const data = subject.getFlag?.(ID, "stealth") ?? {}, entry = data.observers?.[doc(observer)?.id];
+    // Reuse an event-time precise contact for other senses too. Never raycast
+    // here, and never reuse the contact after movement or environment changes.
+    if(entry?.source==='seek'&&entry.visualDiscoveryKey===sensoryContactKey(subject,observer)
+      &&entry.calculated?.causes?.some(c=>c.type==='special-sense'&&c.acuity==='precise')){
+      const state=stateOf(subject,observer);if(['observed','concealed'].includes(state))return{state};
+    }
     const result = system.lookup(observer, subject);
     if (!result?.reachable || result.ceiling === "undetected") continue;
-    const data = subject.getFlag?.(ID, "stealth") ?? {}, entry = data.observers?.[doc(observer)?.id];
     if (!get("scentOnMovement") && !entry && !subject.actor?.hasCondition?.("hidden")) continue;
     const state = stateOf(subject, observer);
     if (["observed", "concealed", "hidden"].includes(state)) return {state};

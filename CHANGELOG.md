@@ -1,3 +1,13 @@
+## 1.10.0 — 2026-12-06
+
+- Audit the complete native sense catalog against prepared PF2e acuities and the current detection rules; see SENSES.md for each sense and remaining GM-adjudicated prerequisites.
+- Vague-only successful Seek/Search can emit the approved directional cue while keeping the creature Undetected and its token unrevealed. Vague cues never substitute a precise round location marker. Imprecise contacts remain capped at Hidden; precise contacts can permit Observed, subject to normal Seek outcomes, Stealth, barriers and specific effects.
+- Precise scent no longer requires visual LOS after a valid scent path. Ordinary invisibility does not defeat nonvisual precise senses; Disappearance still suppresses precise sensory observation and indirect Seek remains capped at Hidden.
+- Add shared cached center paths for echolocation and physical special-sense barriers. Native range/target applicability gate queries; repeated reads and multiple compatible senses reuse the same channel. Strict closed-wall endpoint handling is retained. Rendered precise contact markers reuse valid saved contacts and never create terrain vision or new path queries.
+- Check thinking/spiritual target exclusions, native flying/hovering restrictions for tremorsense, Silence/deafness for echolocation, Eclipsed Vitality and native essence-registration feats. Blood presence is reviewed rather than guessed from Bleed immunity.
+- Unknown physical requirements now appear in GM-only Seek review rows without applying speculative states or cues. Truesight counteract and unmodeled surface/liquid/energy requirements stay explicit. GM overrides and valid Stealth remain independent.
+- Validation: 591 automated tests and syntax checks passed, including acuity matrices, range-before-path checks, closed-door regression, zero extra queries on warm reads, vague-cue integration and read-only contact rendering. Live Foundry/Levels/GPU acceptance is still separate.
+
 ## 1.9.9 — 2026-12-06
 
 - Fix false visual detection when a target cube touches the far side of a closed door/wall. Visibility rays now count opaque target-endpoint wall contacts, so hearing-only Seek remains Hidden and emits its ripple instead of becoming Observed.

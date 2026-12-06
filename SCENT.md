@@ -4,7 +4,7 @@ All settings are GM-only world settings under the Scent category. Seek always pr
 
 ## Rules and controls
 
-Precise scent with geometric visual line of sight permits Observed; without visual line of sight it permits Hidden. Imprecise scent permits Hidden; vague scent never reveals location. These are detection ceilings: successful Stealth and manual per-observer overrides still apply. Foil Senses supplies scent precautions while using Stealth; it is not permanent scent immunity. Seek still compares against the target's Stealth DC. Existing supported aroma suppression, Disappearance and incorporeal exclusions remain active.
+Precise scent permits Observed through a valid physical scent path, independently of visual LOS. Imprecise scent permits Hidden; vague scent never reveals location. These are detection ceilings: successful Stealth and manual per-observer overrides still apply. Foil Senses supplies scent precautions while using Stealth; it is not permanent scent immunity. Seek still compares against the target's Stealth DC. Existing supported aroma suppression, Disappearance and incorporeal exclusions remain active.
 
 Propagation ignores darkness, invisibility and visual concealment. Scent and Seek/Search hearing now propagate across elevations and native scene levels using their physical barriers. Scent additionally respects sight-blocking floor/roof tiles and native sight-restricting surfaces. Hearing uses sound-restricting surfaces instead. Roof cutout/fade rendering does not remove a physical barrier. Physical movement-blocking walls block air by default. Open doors pass; closed/locked doors default to blocking. Alternative door modes charge a fixed distance penalty (default 10 feet per crossed door), or halve the remaining range at each crossing. The optional adjacent-door exemption uses observer footprint distance within 5 feet and waives penalties only: it never opens a blocking door. Distances and configured penalties round down to multiples of 5 feet.
 
@@ -45,7 +45,7 @@ Seek and Search also prepare a separate 30-foot imprecise hearing area with the 
 
 ## Invisibility and Disappearance hotfix (1.2.1)
 
-Ordinary Invisibility does not block scent propagation. Within range, precise scent can permit Observed when the geometric sight path is clear, and Hidden when that path is obstructed. Imprecise scent caps awareness at Hidden; vague scent does not disclose location. Blinded observers can still use their nonvisual senses. This module's precise-scent geometry rule is retained as a table rule.
+Ordinary Invisibility does not block scent propagation. Within range, precise scent can permit Observed through a valid physical scent path even when sight is obstructed. Imprecise scent caps awareness at Hidden; vague scent does not disclose location. Blinded observers can still use their nonvisual senses. Physical scent barriers still apply; precision is no longer downgraded merely because a visual path is absent.
 
 Disappearance applies invisibility against precise senses. The physical scent-path cache remains available for an active Seek to find indirect signs, with a Hidden ceiling. It does not let precise scent automatically observe the target. See the Unseen retains its visual exception within its prepared range; Truesight counteract requires GM judgment. This follows the current [Paizo errata clarification](https://paizo.com/pathfinder/faq) rather than treating Disappearance as permanent immunity to Seek.
 
@@ -76,3 +76,7 @@ Configure Hearing detection ripple style in Seek & Search: Directional cone (def
 The existing duration setting and private owner/GM delivery remain. The trigger rules are unchanged: a successful Seek/Search roll or movement of an already located target, not listener movement, door changes or passive updates. Animations add no vision, fog, token visibility or detection-state changes. Cone transport contains only the visual anchor and listener endpoint, not the exact target position or target identity. Native pulse timing, photosensitivity behavior and cleanup are reused.
 
 Hotfix 1.9.9 treats a target cube corner touching an opaque wall as blocked for visual detection. Closed-door hearing stays Hidden and emits a ripple; opening the door permits normal visual detection. Visual and cover endpoint conventions have separate cache entries.
+
+## Shared special-sense audit (1.10.0)
+
+See [SENSES.md](SENSES.md). Ripple settings now use sensory labels while keeping existing setting keys/values. A confirmed vague-only contact can emit the user-approved directional cue after a successful Seek/Search or tracked target movement, while remaining Undetected and without rendering the target token. Vague cues always use the cone. Confirmed imprecise nonvisual contacts also share the cue service; precise contacts use the appropriate detection state and validated native filtered token marker rather than a vague cue. No passive update generates these pulses.

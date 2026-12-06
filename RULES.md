@@ -98,3 +98,7 @@ Peeking failure being treated as a successful hearing-based Seek is an explicit 
 The public runtime served by the reported world identifies PF2e 7.12.2 and Foundry 13. Native angle-ignoring detection recasts collisions for sources whose angle is below 360; doorway sources instead keep a 360 metadata angle with an explicitly clipped cached polygon. Levels receives the actual doorway vision source. This is an implementation correction, not a change to Stealth/Seek degrees, senses, lighting or GM overrides. Hearing pulses are authorized location indicators above scene masks, never visual access to a creature.
 
 The 1.9.7 native-distance range gate, ordinary-hearing 30-foot default and single-center sensory propagation are module/table geometry choices. The visual-first render path preserves the Seek degree matrix and does not bypass valid Stealth, invisibility or authoritative GM decisions. Passive detection never counts as a new Stealth action.
+
+## Complete sense audit — 2026-12-06
+
+The native acuity catalog, applicable sense ceilings, physical prerequisites and reviewed exceptions are documented in [SENSES.md](SENSES.md). The user explicitly chose the existing directional ripple for vague senses as a table cue; it does not upgrade Undetected to Hidden or render the token. Precise scent through a valid physical path no longer requires visual LOS. Ordinary Seek success from Undetected still produces Hidden even with a precise sense; critical success or a later appropriate observation can produce Observed.
