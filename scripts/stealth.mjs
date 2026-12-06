@@ -1,4 +1,3 @@
-import {sendHearingRipple} from './hearing-ripple.mjs';
 import {ensureActivityEffect} from './exploration-compatibility.mjs';
 import {chainMethod} from './wrappers.mjs';
 import {beginProfile, finishProfile} from "./detection-debug.mjs";
@@ -240,12 +239,12 @@ async function syncEffect(subject, report) {
   }
 }
 
-export function refreshStealth() {
+export function refreshStealth({syncEffects=true}={}) {
   if (!canvas?.ready) return;
   canvas.perception.update({refreshVision: true});
   for (const token of canvas.tokens?.placeables ?? []) {
     clearLegacyTokenBadge(token);
-    if (authority()) enqueue(() => {
+    if (syncEffects && authority()) enqueue(() => {
       const combat = encounterFor(token.document);
       return combat && stateData(token).phase === "exploration" ? enterEncounter(token.document, combat) : syncEffect(token.document);
     });
@@ -443,7 +442,7 @@ async function processStealth(message, calculateCover, {subject: selected, reche
   const origin = context.origin?.token ? fromUuidSync(context.origin.token) : null;
   const scene = selected?.parent ?? origin?.parent ?? game.scenes.get(message.speaker?.scene);
   const subject = selected ?? origin ?? scene?.tokens.get(message.speaker?.token);
-  if(!peekWall&&context?.kwmDoorInteraction?.action==='peek')peekWall=fromUuidSync(context.kwmDoorInteraction.wall);
+  if(!recheck&&!peekWall&&context?.kwmDoorInteraction?.action==='peek')peekWall=fromUuidSync(context.kwmDoorInteraction.wall);
   const roll = message.rolls?.[0];
   if (!subject?.actor || !Number.isFinite(roll?.total)) {
     ui.notifications.warn("KarsesPF2eStealth&Cover: select the character's scene token before rolling Hide, Sneak, or Avoid Notice.");
@@ -598,7 +597,6 @@ async function processStealth(message, calculateCover, {subject: selected, reche
     if (!row.review && row.status === "review") row.status = "resolved";
     row.calculatedState = calculation.state; row.pairRevision = observers[row.observer].revision;
     row.gmOverride = !!overrideState(observers[row.observer]);
-    if(row.peekHeard && row.state==='hidden' && !row.gmOverride)await sendHearingRipple(observer,subject);
 
     if (!apply) row.reasons = [...(row.reasons ?? []), calculated ? "Automatic application is disabled; current state retained" : "No computable check outcome; current state retained"];
   }

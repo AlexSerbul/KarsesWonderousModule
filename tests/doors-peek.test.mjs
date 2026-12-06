@@ -1,3 +1,4 @@
+import {peekPointVisible} from '../scripts/doors/rules.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {installPeeking} from '../scripts/doors/peek.mjs';
@@ -69,4 +70,10 @@ test('native Seek result discovers only configured reachable secret doors and pr
   assert.equal(ignored.door,2);assert.equal(failed.door,2);
   game.user.isGM=false;assert.deepEqual(await discoverSecretDoors({seeker,roll:{total:50}}),[]);
   connectSecretDoorStore(null);delete globalThis.game;delete globalThis.canvas;
+});
+
+test('peek direction excludes tokens outside the cone even with an overly broad native LOS cache',()=>{
+ const source={x:0,y:0,_kwmBearing:0,los:{contains:()=>true}};
+ assert.equal(peekPointVisible(source,{x:10,y:0}),true);assert.equal(peekPointVisible(source,{x:-10,y:0}),false);assert.equal(peekPointVisible(source,{x:10,y:10}),false);
+ source._kwmBearing=180;assert.equal(peekPointVisible(source,{x:10,y:0}),false);assert.equal(peekPointVisible(source,{x:-10,y:0}),true);
 });

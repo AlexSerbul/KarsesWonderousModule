@@ -1,3 +1,7 @@
+## 1.9.6 — 2026-12-06
+
+Hearing-only Seek respects its sensory ceiling. Hearing markers repeat only for a new Seek/Search roll or movement of a previously located target; listener movement, doors and passive updates do not repeat them. Peek visibility explicitly enforces its cone. Adopted exploration effects survive provider reroll cleanup and cross-client duplicates are reconciled. Local wall changes rebuild only affected scent observers, and automatic scene refresh avoids a redundant effect synchronization pass.
+
 # 1.9.5 — 2026-12-06
 
 - Unify Search/Avoid Notice marker identification across native, adopted and cached copies. Reject duplicates before creation even when a copied effect already carries this module's slug/flags; reconcile both activity types immediately rather than waiting for another activity change.

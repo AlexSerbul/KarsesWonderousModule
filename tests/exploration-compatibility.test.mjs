@@ -140,3 +140,10 @@ test('reactivation rejects provider copies of already-adopted Search and Avoid N
  assert.equal(f.hooks.get('preCreateItem')(copy,{},{}),false);
  }
 });
+
+test('provider reroll cleanup preserves canonical activity markers but retains unrelated cleanup',()=>{
+ const f=fixture(),marker=f.effect('kwm-activity-search','marker'),other=f.effect('unrelated','other');marker.flags[ID]={explorationActivity:'search'};
+ f.actor.items.set('marker',marker);f.actor.items.set('other',other);let changes;
+ const message={actor:f.actor,flags:{pf2e:{context:{isReroll:true},'pf2e-automations':{addedItems:['marker','other']}}},updateSource:data=>{changes=data;}};
+ f.hooks.get('preCreateChatMessage')(message);assert.deepEqual(changes['flags.pf2e.pf2e-automations.addedItems'],['other']);
+});

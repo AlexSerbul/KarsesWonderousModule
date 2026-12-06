@@ -128,3 +128,13 @@ export function nativeLevelDC(level, adjustment, api) {
   const offsets = {'incredibly-easy': -10, 'very-easy': -5, easy: -2, normal: 0, hard: 2, 'very-hard': 5, 'incredibly-hard': 10};
   return table[Number(level) + 1] - (api?.pwol ? Math.max(0, Number(level)) : 0) + offsets[adjustment];
 }
+
+/** The explicit cone is authoritative even if native LOS caches are broader. */
+export function peekPointVisible(source,point){
+ if(!source.los?.contains(point.x,point.y))return false;
+ if(!Number.isFinite(source._kwmBearing))return true;
+ const dx=point.x-source.x,dy=point.y-source.y,r=Math.hypot(dx,dy);
+ if(r<.01)return true;
+ const angle=source._kwmBearing*Math.PI/180;
+ return (dx*Math.cos(angle)+dy*Math.sin(angle))/r >= Math.cos(Math.PI/6)-1e-8;
+}

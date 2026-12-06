@@ -1,6 +1,6 @@
 import {chainMethod} from '../wrappers.mjs';
 import {MODULE_ID as ID} from '../settings.mjs';
-import {adjacent, farOrigin} from './rules.mjs';
+import {adjacent, farOrigin,peekPointVisible} from './rules.mjs';
 import {doorStamp} from './service.mjs';
 export function conePoints(origin, radius, bearing, degrees = 60, steps = 24) {
   const points = [origin.x, origin.y];
@@ -37,7 +37,7 @@ export function installPeeking() {
     const mode=CONFIG.Canvas.detectionModes[id];if(!mode?.testVisibility)continue;
     chainMethod(mode,'testVisibility',`CONFIG.Canvas.detectionModes[${JSON.stringify(id)}].testVisibility`,test=>function(source,modeConfig,config){
       if(!source?._kwmPeekDoor)return test.call(this,source,modeConfig,config);
-      const tests=(config?.tests ?? []).filter(t=>source.los?.contains(t.point.x,t.point.y));
+      const tests=(config?.tests ?? []).filter(t=>peekPointVisible(source,t.point));
       return tests.length>0 && test.call(this,source,modeConfig,{...config,tests});
     });
   }

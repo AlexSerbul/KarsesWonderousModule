@@ -207,7 +207,9 @@ export function installScent(options) {
   const tokens = () => canvas.ready ? Array.from(canvas.scene.tokens).filter(token => token.actor && !token.object?.isPreview) : [];
   let rebuilding = false;
   const rebuildTargets = new Set(), previousWalls = new Map();
+  let rebuildAll=false;
   const rebuild = (rect = null) => {
+    if(!rect)rebuildAll=true;
     hearingSystem?.invalidate(rect);
     for (const id of system.invalidate(rect)) rebuildTargets.add(id);
     if (rebuilding) return;
@@ -217,10 +219,10 @@ export function installScent(options) {
         let epoch;
         do {
           epoch = system.epoch; const list = tokens();
-          for (const observer of list) if (get("scentOnMovement") || rebuildTargets.has(observer.id)) await prepareScentObserver(observer, list);
+          for (const observer of list) if (rebuildTargets.has(observer.id) || rebuildAll && get("scentOnMovement")) await prepareScentObserver(observer, list);
         } while (epoch !== system.epoch);
         refresh();
-      } finally {rebuilding = false; rebuildTargets.clear();}
+      } finally {rebuilding = false; rebuildTargets.clear(); rebuildAll=false;}
     });
   };
   Hooks.on("canvasReady", () => schedule(async () => {system.invalidate(); hearingSystem?.invalidate(); if (get("scentOnMovement")) for (const observer of tokens()) await prepareScentObserver(observer, tokens()); refresh();}));

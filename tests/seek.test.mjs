@@ -215,3 +215,8 @@ test('PF2e Seek keeps its degree transitions even with vision, and respects sens
     assert.equal(imprecise.state, degree < 2 ? previous : 'hidden');
   }
 });
+
+test('successful hearing-only Seek respects Hidden ceiling even if the observer previously saw the creature',()=>{
+ for(const total of [25,35])assert.equal(resolveSeek({previous:'undetected',current:'observed',total,dc:20,natural:12,ceiling:'hidden'}).state,'hidden');
+ assert.equal(resolveSeek({previous:'undetected',current:'observed',total:25,dc:20,natural:12,ceiling:'observed'}).state,'observed');
+});

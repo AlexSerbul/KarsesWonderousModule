@@ -1,3 +1,4 @@
+import {peekPointVisible} from './doors/rules.mjs';
 import {beginProfile, finishProfile, cacheSample} from "./detection-debug.mjs";
 import {geometry3D} from "./vision-3d.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
@@ -233,6 +234,8 @@ export function resolveSeek({previous, current = previous, total, dc, natural, c
   if (ranks[state] < ranks[ceiling]) state = ceiling;
   // A weaker sense can never make an already better-known target harder to perceive.
   if (ranks[state] > ranks[current]) state = current;
+  // Awareness is remembered separately; a precise observation still requires a precise sense now.
+  if (ranks[state] < ranks[ceiling]) state = ceiling;
   return {state, degree, status: "resolved"};
 }
 export async function prepareSeekRoll(context) {
@@ -267,7 +270,7 @@ export function peekObserves(observer,target) {
  if(!sources.length || has(observer.actor,'blinded'))return false;
  const modes=Object.entries(observer.detectionModes??observer.object?.detectionModes??{}).map(([id,mode])=>({...mode,id:mode.id??id})).filter(m=>m.enabled&&['basicSight','lightPerception'].includes(m.id));
  return sources.some(source=>source.active&&targetPoints(target).some(point=>{
-  if(!source.los?.contains(point.x,point.y))return false;
+  if(!peekPointVisible(source,point))return false;
   return modes.some(mode=>{try{const elevation=point.elevation??target.elevation??0;
     return CONFIG.Canvas.detectionModes[mode.id]?._testPoint(source,mode,null,{point:{...point,elevation},elevation,los:new Map([[source,true]]),level:target.level??canvas.level});
   }catch{return false;}});

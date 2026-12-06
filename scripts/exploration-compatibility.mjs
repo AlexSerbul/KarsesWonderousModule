@@ -10,6 +10,9 @@ const installations=new WeakSet();
 export function activityForEffect(item) {
  if(item?.type!=='effect')return null;
  const own=item.getFlag?.(ID,'explorationActivity');if(['search','avoid-notice'].includes(own))return own;
+ if(item.getFlag?.(ID,'searchMarker'))return 'search';
+ const tokenId=item.getFlag?.(ID,'stealthToken'),token=tokenId?globalThis.fromUuidSync?.(tokenId):null;
+ if(token?.getFlag?.(ID,'stealth')?.activity==='avoid-notice')return 'avoid-notice';
  const slug=slugOf(item),source=sourceOf(item);
  for(const [action,id] of [['search','XiVLHjg5lQVMX8Fj'],['avoid-notice','N8vpuGy4TzU10y8E']])
   if(['action-effect-'+action,'kwm-activity-'+action].includes(slug)||source==='Compendium.pf2e-automations.effects.Item.'+id)return action;
@@ -60,7 +63,14 @@ export function installExplorationCompatibility() {
   if(installations.has(Hooks))return;
   installations.add(Hooks);
   const authority=()=>game.user.isGM&&game.users.activeGM?.id===game.user.id;
-  const created=new Set();
+  const created=new Set(),reconcile=new WeakMap();
+  const reconcileActor=actor=>{
+    if(!authority()||!actor)return;
+    if(reconcile.has(actor)){const pending=reconcile.get(actor);pending.dirty=true;return pending.job;}
+    const state={dirty:true};state.job=Promise.resolve().then(async()=>{while(state.dirty){state.dirty=false;for(const action of ['search','avoid-notice'])await deduplicateActivityEffects(actor,action);}}).finally(()=>reconcile.delete(actor));
+    reconcile.set(actor,state);return state.job;
+  };
+  for(const hook of ['createItem','updateItem'])Hooks.on(hook,item=>{if(activityForEffect(item))return reconcileActor(item.actor??item.parent);});
   const reviewed = new Set(["1.3.11", "1.4.13"]);
   const supported = () => reviewed.has(game.modules.get("pf2e-automations")?.version);
   const start = (actor,action) => {
@@ -78,6 +88,13 @@ export function installExplorationCompatibility() {
   const adoption = (source, action) => ({"system.slug": "kwm-activity-" + action,
     "_stats.compendiumSource": null, "flags.core.-=sourceId": null, "flags.pf2e-automations.-=roll":null,
     [`flags.${ID}.explorationSource`]: source, [`flags.${ID}.explorationActivity`]: action});
+  Hooks.on('preCreateChatMessage',message=>{
+    if(!supported()||!message.flags?.pf2e?.context?.isReroll)return;
+    const path='flags.pf2e.pf2e-automations.addedItems',ids=message.flags?.pf2e?.['pf2e-automations']?.addedItems;
+    if(!Array.isArray(ids))return;
+    const actor=message.actor??message.speakerActor??game.actors?.get?.(message.speaker?.actor),kept=ids.filter(id=>!activityForEffect(actor?.items?.get?.(id)));
+    if(kept.length!==ids.length)message.updateSource({[path]:kept});
+  });
   Hooks.once("ready", async () => {
     if (!enabled() || !authority()) return;
     for (const actor of game.actors ?? []) for (const effect of actor.itemTypes?.effect ?? []) {
