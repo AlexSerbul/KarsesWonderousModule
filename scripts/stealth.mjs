@@ -1,10 +1,11 @@
 import {ensureActivityEffect} from './exploration-compatibility.mjs';
+import {afterVisionFrame} from './detection-scheduling.mjs';
 import {chainMethod} from './wrappers.mjs';
 import {beginProfile, finishProfile} from "./detection-debug.mjs";
 import {calculateRecord, calculatedState, overrideState, overrideRecord, clearOverrideRecord, correctRecord, obsoleteStealth} from "./detection-records.mjs";
 import {applyTakeCover, takeCoverEffects, isNativeCover, coverSelection} from "./take-cover.mjs";
 import {prepareScentObserver, scentDetection, scentRules} from "./scent.mjs";
-import {prepareVisualSeek, visualSeekReach, peekObserves, visionObserves, prepareSeekRoll, seekAction, seekReach} from "./seek.mjs";
+import {visualSeekReach, peekObserves, visionObserves, prepareSeekRoll, seekAction, seekReach} from "./seek.mjs";
 import {installDetectionTools} from "./detection-tools.mjs";
 import {auditSenses, preparedSenses, formatSense, senseDistance, hasDisappearance, blindedPenaltyRelief, seesInvisibleSense} from "./stealth-senses.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
@@ -73,6 +74,27 @@ const managementDialogs = new Map();
 const assessmentKey = subject => `${subject.parent.id}:${subject.id}`;
 const actionDescriptions = new WeakMap();
 const pairAssessments=new Map();
+const nativeVisualStates=new WeakMap();
+const visualPose=token=>[token.x,token.y,token.elevation,token.width,token.height,token.rotation,token.level?.id??token.level].join(':');
+const visualDiscoveryKey=(subject,observer)=>[explorationEnvironment(),visualPose(subject),visualPose(observer)].join('/');
+/** Only sensory/geometry records may yield to current native sight, never Stealth or GM decisions. */
+function automaticVisualAllowed(subject,observer,entry) {
+  return get('stealthApplyResults')!==false && canSeeInvisibleRecord(entry) && !entry?.appliedState && !entry?.manualVisibility
+    && !(entry?.visualDiscoveryKey===visualDiscoveryKey(subject,observer)&&isUnseen(calculatedState(entry)))
+    && !subject.hidden && !has(subject.actor,'invisible') && !hasDisappearance(subject.actor)
+    && !subject.hasStatusEffect?.(globalThis.CONFIG?.specialStatusEffects?.BURROW)
+    && !has(subject.actor,'burrowing') && !has(observer.actor,'blinded')
+    && (observer.actor?.perception?.hasVision??observer.actor?.system?.perception?.vision)!==false
+    && !['hidden','undetected','unnoticed'].some(slug=>hasExternalCondition(subject.actor,slug));
+}
+function currentNativeVisual(subject,observer,entry) {
+  const hit=nativeVisualStates.get(subject)?.get(observer);
+  if(!hit||hit.entry!==entry||hit.environment!==explorationEnvironment()
+    ||hit.source.active===false||hit.source.destroyed||hit.los!==hit.source.los
+    ||hit.source._kwmPeekDoor&&!(observer.object?.vision?._kwmPeekSources??[]).includes(hit.source)
+    ||hit.pose!==visualPose(subject)+'/'+visualPose(observer)||!automaticVisualAllowed(subject,observer,entry))return null;
+  return has(subject.actor,'concealed')||has(observer.actor,'dazzled')?'concealed':'observed';
+}
 const pairSignature=(subject,observer,message)=>JSON.stringify([explorationEnvironment(),message.id,message.rolls?.[0]?.total,
   stateData(subject).observers?.[observer.id]?.revision,...[subject,observer].map(t=>[
     t.x??t.object?.center?.x,t.y??t.object?.center?.y,t.elevation,t.width,t.height,t.rotation,t.level?.id??t.level,
@@ -128,6 +150,7 @@ export function detectionState(subject, observer) {
   subject = documentOf(subject); observer = documentOf(observer);
   const entry = stateData(subject).observers?.[observer?.id];
   const override = overrideState(entry); if (override) return override;
+  const visual=currentNativeVisual(subject,observer,entry);if(visual)return visual;
   // Spell-only invisibility is not a successful Hide/Sneak. A stale sensory
   // record must not veto native See Invisibility's filter or attack options.
   if (canSeeInvisibleRecord(entry) && !["hidden", "undetected", "unnoticed"].some(slug => hasExternalCondition(subject.actor, slug))
@@ -263,8 +286,9 @@ export async function setDetection(subject, observer, state, {manual = true, sou
   const entry = manual ? overrideRecord(previous ?? {state: baseDetectionState(subject, observer)}, state) : calculateRecord(previous, state, {source: source ?? "calculation",
     apply, review, reviewFingerprint, invalidateStealth: source === "seek" && state === "observed", causes: causes ?? detectionCauses(subject, observer, state)});
   const observers = {...current.observers, [observer.id]: entry};
+  if(!manual&&source==='seek')entry.visualDiscoveryKey=visualDiscoveryKey(subject,observer);
   await subject.setFlag(ID, "stealth", {...current,
-    active: current.active === true || Object.values(observers).some(entry => isUnseen(entry.state)), observers});
+    active: current.active === true && ['hide','sneak','avoid-notice'].includes(current.activity), observers});
   await syncEffect(subject);
   return entry;
 }
@@ -879,6 +903,22 @@ export function installStealth({calculateCover}) {
       if (get("stealthEnabled") && has(source?.object?.actor, "blinded")
         && ["basicSight", "lightPerception", "seeInvisibility"].includes(id)) return false;
       if (get("stealthEnabled") && source?.object?.actor && test?.object?.actor) {
+        const subject=documentOf(test.object),observer=documentOf(source.object);
+        const entry=stateData(subject).observers?.[observer.id];
+        if(entry && (isUnseen(calculatedState(entry))||['hidden','undetected','unnoticed'].some(slug=>has(subject.actor,slug)))
+          && ['basicSight','lightPerception'].includes(id) && modeConfig?.enabled && test.tests?.length
+          && source.los && automaticVisualAllowed(subject,observer,entry)) {
+          // Reuse native points/LOS/light/range/Levels checks. Only our stale
+          // target-condition veto is omitted; no rays, cover or sensory graphs here.
+          const visible=original.call(this,source,modeConfig,{...test,object:null});
+          if(visible){
+            let entries=nativeVisualStates.get(subject);if(!entries)nativeVisualStates.set(subject,entries=new WeakMap());
+            entries.set(observer,{entry,source,los:source.los,environment:explorationEnvironment(),pose:visualPose(subject)+'/'+visualPose(observer)});
+            return true;
+          }
+          nativeVisualStates.get(subject)?.delete(observer);
+          return false;
+        }
         const state = detectionState(test.object, source.object);
         if (["undetected", "unnoticed"].includes(state) || state === "hidden" && ["basicSight", "lightPerception", "seeInvisibility"].includes(id)) return false;
         if(source._kwmPeekDoor && ['observed','concealed'].includes(state) && ['basicSight','lightPerception','seeInvisibility'].includes(id)) {
@@ -902,8 +942,31 @@ export function installStealth({calculateCover}) {
   installDetectionTools({stateOf: detectionState, applyState: (subject, observer, state, options = {}) => enqueue(() => setDetection(subject, observer, state, {manual: false, source: "seek", ...options})), refresh: refreshStealth,
     describe: nativeActionDescription, naturalResult, recheckScene: ({force=false}={}) => enqueue(async () => {
       if (!game.user.isGM || !canvas.ready || !get("stealthEnabled")) return;
-      const tokens = Array.from(canvas.scene.tokens);
-      for (const observer of tokens) if (creature(observer.actor)) prepareVisualSeek(observer);
+      const scene=canvas.scene,tokens = Array.from(scene.tokens);
+      const currentScene=()=>canvas.ready&&canvas.scene===scene;
+      await afterVisionFrame();
+      if(!currentScene())return;
+      // Commit clear visual discoveries first. No sound/scent graph or cover
+      // sampling is needed for an ordinary, exposed creature in native sight.
+      const visualPairs=new Map();let work=0;
+      for(const token of tokens){
+        if(!creature(token.actor))continue;
+        const data=stateData(token),observers={...data.observers},seen=new Set();let changed=false;
+        for(const observer of tokens){
+          if(observer===token||!creature(observer.actor))continue;
+          if(++work%32===0){await afterVisionFrame();if(!currentScene())return;}
+          const previous=observers[observer.id];
+          if(!automaticVisualAllowed(token,observer,previous)||!visionObserves(observer,token))continue;
+          seen.add(observer.id);
+          if(previous && calculatedState(previous)==='observed' && previous.stealth?.valid!==true)continue;
+          observers[observer.id]=calculateRecord(previous,'observed',{source:'scene-update',naturalObserved:true,causes:[{type:'visual-observation'}]});changed=true;
+        }
+        visualPairs.set(token.id,seen);
+        if(changed){await token.setFlag(ID,'stealth',{...data,observers});await syncEffect(token);}
+      }
+      canvas.perception.update({refreshVision:true});
+      await afterVisionFrame();
+      if(!currentScene())return;
       for (const token of tokens) {
         if (!creature(token.actor)) continue;
         let data = stateData(token);
@@ -919,6 +982,8 @@ export function installStealth({calculateCover}) {
           const observers = {...data.observers}; let changed = false;
           for (const [id, previous] of Object.entries(observers)) {
             const observer = canvas.scene.tokens.get(id); if (!observer?.actor || !creature(observer.actor)) continue;
+            if(visualPairs.get(token.id)?.has(id))continue;
+            if(++work%32===0){await afterVisionFrame();if(!currentScene())return;}
             await prepareScentObserver(observer,[token],{includeHearing:true});
             const reach=seekReach(observer,token,{body3D:true});
             let cover = null;

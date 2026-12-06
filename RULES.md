@@ -96,3 +96,5 @@ Peeking failure being treated as a successful hearing-based Seek is an explicit 
 ## Runtime compatibility audit — 2026-12-06
 
 The public runtime served by the reported world identifies PF2e 7.12.2 and Foundry 13. Native angle-ignoring detection recasts collisions for sources whose angle is below 360; doorway sources instead keep a 360 metadata angle with an explicitly clipped cached polygon. Levels receives the actual doorway vision source. This is an implementation correction, not a change to Stealth/Seek degrees, senses, lighting or GM overrides. Hearing pulses are authorized location indicators above scene masks, never visual access to a creature.
+
+The 1.9.7 native-distance range gate, ordinary-hearing 30-foot default and single-center sensory propagation are module/table geometry choices. The visual-first render path preserves the Seek degree matrix and does not bypass valid Stealth, invisibility or authoritative GM decisions. Passive detection never counts as a new Stealth action.

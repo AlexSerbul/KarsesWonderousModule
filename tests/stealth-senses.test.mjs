@@ -145,3 +145,11 @@ test('Truesight recognizes Disappearance effects before the native Invisible gra
   assert.equal(sense.applicable, true); assert.equal(sense.uncertain, true); assert.equal(sense.requiresPrecautions, false);
   assert.equal(resolveStealth({...check, specialSenses: [sense]}).status, 'review');
 });
+
+
+test('out-of-range echolocation performs no sound path query',()=>{
+ const {observer,subject}=pair([{type:'echolocation',acuity:'precise',range:30}],31);
+ observer.object.center={x:0,y:0};subject.object.center={x:100,y:0};observer.object.vision={origin:{x:0,y:0}};
+ const prior=globalThis.CONFIG;globalThis.CONFIG={Canvas:{polygonBackends:{sound:{testCollision:()=>assert.fail('range must be checked first')}}}};
+ try{assert.equal(auditSenses(observer,subject)[0].inRange,false);}finally{globalThis.CONFIG=prior;}
+});

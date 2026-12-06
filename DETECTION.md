@@ -47,3 +47,11 @@ In a test world, reload all clients and check:
 Synthetic benchmark (Node 22.16, 60×60 scene, 561 walls, four observers, 100 target cells, median of five): repeated wall-correct searches took about 496 ms / 400 area builds; cached searches about 9.0 ms / four builds with matching detections. 40,000 warm cell lookups took about 6.5 ms with zero extra builds/wall queries. The faster legacy straight-distance check is incorrect around walls and is not an equivalent reference. This is a synthetic CPU benchmark, not browser FPS or a promise for every scene.
 
 Native token rendering, center vision, corner safety, wall/window geometry and fog remain the integration path. Special environmental assumptions, linked-token actor-wide conditions and third-party adapters retain their documented limitations. Reviews are advisory; automatic results are still approximations where a feat or environment needs GM judgment.
+
+## Visual rendering and passive records (1.9.7)
+
+An observer record saying Hidden or Undetected does not mean its subject is actively using Stealth. Only Hide, Sneak and Avoid Notice start tracking effects. Passive detection and GM state changes do not activate a Stealth session. Native unanimous condition projection remains separate from the tracking effect.
+
+The render path reuses native visual point tests for ordinary sensory/geometry records. It does not run cover sampling, sound propagation, new geometry sampling or document writes. A short-lived observer-specific visual result is invalidated by environment, token pose, source polygon or saved-record changes. Active overrides, GM corrections, valid Stealth, external unseen conditions and invisibility are not bypassed. A successful ordinary Seek remains subject to the normal degree matrix; refreshing the same geometry is not a second success.
+
+Background updates prioritize visual discoveries, skip their sensory checks and yield between bounded batches so native vision can paint before slower calculations and saved-record updates. This reduces blocking but is not a guarantee of a particular latency on every scene.

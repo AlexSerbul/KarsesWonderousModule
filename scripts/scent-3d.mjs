@@ -5,7 +5,7 @@ import {cacheSample,profileRay} from './detection-debug.mjs';
 const EPS=1e-7,key=(i,j,k,p)=>`${i},${j},${k},${p}`;
 /** Cached volumetric connections, retaining the shared door policy and wall index. */
 export class ScentGraph3D extends ScentGraph {
-  constructor(options){super(options);this.z=options.z??0;this.surface=options.surface??(()=>false);this.stats.direct=0;this.stats.searches=0;}
+  constructor(options){super(options);this.z=options.z??0;this.gridless=!!options.gridless;this.surface=options.surface??(()=>false);this.stats.direct=0;this.stats.searches=0;}
   point(i,j,k){return {...this.centerOf(i,j),elevation:this.z+k*this.feet};}
   cell(p){return {...this.cellOf(p),k:Math.round((p.elevation-this.z)/this.feet)};}
   segment(a,b){
@@ -38,7 +38,7 @@ export const distance3D=(a,b,size,feet,{gridless=false}={})=>{
   const axes=[Math.abs(a.x-b.x)/size,Math.abs(a.y-b.y)/size,Math.abs(a.elevation-b.elevation)/feet].sort((a,b)=>b-a);
   return (axes[0]+Math.floor((axes[1]+EPS)/2))*feet;
 };
-const length=(graph,a,b)=>distance3D(a,b,graph.size,graph.feet);
+const length=(graph,a,b)=>distance3D(a,b,graph.size,graph.feet,{gridless:graph.gridless});
 /** Goal-directed bounded search. No work occurs in token rendering or cache reads. */
 export function scentReach3D(graph,origins,targets,range,policy,{maxStates=20000,profile=null,cache=null}={}) {
   const limit=range+5-EPS*10,heap=new MinHeap(),distances=new Map();

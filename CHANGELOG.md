@@ -1,3 +1,11 @@
+## 1.9.7 — 2026-12-06
+
+- Passive Seek/hearing detection updates observer records without enabling or resurrecting a Stealth tracker. Active Hide, Sneak and Avoid Notice keep their tracking effects.
+- Native visual point tests can render ordinary exposed creatures before GM record saves. Lighting, walls, range, elevation, hidden tokens, invisibility, successful Stealth and GM decisions still gate visibility. Local visual results expire on geometry, pose or record changes.
+- Scene updates resolve clear visual pairs first and skip their sensory graphs. Background calculations yield to rendering in bounded batches; ordinary Seek success is not treated as another success on refresh.
+- Hearing defaults to a 30-foot native token-distance range. Only an explicit ranged hearing sense extends it. Scent/hearing reject out-of-range targets before path queries and use one mid-height center origin and endpoint, retaining walls, roofs and door policies. Native size-aware range is retained for large creatures; gridless paths use Euclidean lengths.
+- Validation: 563 automated tests and syntax checks passed. Live Foundry/GPU door latency remains to be verified in-world.
+
 ## 1.9.6 — 2026-12-06
 
 Hearing-only Seek respects its sensory ceiling. Hearing markers repeat only for a new Seek/Search roll or movement of a previously located target; listener movement, doors and passive updates do not repeat them. Peek visibility explicitly enforces its cone. Adopted exploration effects survive provider reroll cleanup and cross-client duplicates are reconciled. Local wall changes rebuild only affected scent observers, and automatic scene refresh avoids a redundant effect synchronization pass.

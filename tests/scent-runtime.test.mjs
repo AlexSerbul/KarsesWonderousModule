@@ -66,7 +66,9 @@ function fixture({acuity = "imprecise", range = 30, visualLOS = false, nativeSig
       actor: actor(id), detectionModes: [{id: "basicSight", enabled: true, range: 120}], getFlag(namespace, key) {return this.flags[namespace]?.[key];}};
     const object = {document: d, actor: d.actor, isPreview: false, get center() {return this.animatedCenter ?? {x: d.x + d.width * 50, y: d.y + d.height * 50};},
       get w() {return d.width * 100;}, get h() {return d.height * 100;}, get detectionModes() {return d.detectionModes;},
-      distanceTo(target) {const dx = Math.abs(this.center.x - target.center.x) / 100, dy = Math.abs(this.center.y - target.center.y) / 100;
+      // Native PF2e measures mechanical document bounds, not animated sprite centers.
+      distanceTo(target) {const center=d=>({x:d.x+d.width*50,y:d.y+d.height*50});
+        const a=center(this.document),b=center(target.document),dx = Math.abs(a.x - b.x) / 100, dy = Math.abs(a.y - b.y) / 100;
         return (Math.max(dx, dy) + Math.floor(Math.min(dx, dy) / 2)) * 5;}};
     object.vision = {active: true, object, origin: object.center}; d.object = object; scene.tokens.push(d); return d;
   };
@@ -380,4 +382,28 @@ test('Disappearance does not bypass scent range or physical masking and Foil Sen
   assert.equal(result.state, 'undetected'); assert.equal(result.status, 'resolved');
   f.target.actor.itemTypes.effect.push({slug: 'spell-effect-negate-aroma'}); await prepareScentObserver(f.observer, [f.target]);
   assert.equal(lookupScent(f.observer, f.target).reachable, false);
+});
+
+
+test('native sense range rejects targets before collision work and propagation has one origin and endpoint',async()=>{
+ const f=fixture();let distance=31,calls=0;
+ f.observer.object.distanceTo=()=>{calls++;return distance;};
+ await prepareScentObserver(f.observer,[f.target],{includeHearing:true});
+ assert.equal(f.queries(),0,'out-of-range targets perform no wall queries');
+ assert.equal(lookupScent(f.observer,f.target).reachable,false);assert.equal(lookupHearing(f.observer,f.target).reachable,false);
+ assert.ok(calls>=2,'both sense channels use native token distance');
+ distance=30;f.target.x++;await prepareScentObserver(f.observer,[f.target],{includeHearing:true});
+ assert.equal(f.system.observers.get(f.observer.id).area.origins.length,1);
+ assert.equal(f.queries(),2,'one direct center connection per sense channel, rather than corner-pair paths');
+ const result=lookupScent(f.observer,f.target);assert.equal(result.distance,30);
+ assert.equal(result.reachable,true);
+});
+
+test('ordinary hearing is capped at 30 feet; an explicit hearing sense can extend its native range',async()=>{
+ const f=fixture();f.observer.actor.perception.senses.clear();let distance=35;
+ f.observer.object.distanceTo=()=>distance;f.target.x=900;
+ await prepareScentObserver(f.observer,[f.target],{includeHearing:true});assert.equal(lookupHearing(f.observer,f.target).reachable,false);
+ f.observer.actor.perception.senses.set('hearing',{type:'hearing',acuity:'imprecise',range:60});
+ await prepareScentObserver(f.observer,[f.target],{includeHearing:true});assert.equal(lookupHearing(f.observer,f.target).reachable,true);
+ distance=61;f.target.x++;await prepareScentObserver(f.observer,[f.target],{includeHearing:true});assert.equal(lookupHearing(f.observer,f.target).reachable,false);
 });

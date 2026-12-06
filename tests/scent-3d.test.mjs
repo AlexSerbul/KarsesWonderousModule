@@ -65,3 +65,10 @@ test('native wall level intervals constrain the occupied height without sealing 
   assert.equal(g.segment(point(250,250,15),point(350,250,15)).length,1);
   assert.equal(g.segment(point(250,250,25),point(350,250,25)).length,0);
 });
+
+
+test('gridless sensory paths retain Euclidean lengths rather than square-grid diagonal costs',()=>{
+ const g=graph();g.gridless=true;
+ const result=scentReach3D(g,[point(50,50)],[point(250,250)],30,policy);
+ assert.equal(result.reachable,true);assert.equal(result.cost,10,'14.14 feet rounds down to 10; square-grid distance would be 15');
+});

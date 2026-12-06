@@ -1,7 +1,9 @@
 import {cacheSample,beginProfile,finishProfile} from "./detection-debug.mjs";
+import {afterVisionFrame} from './detection-scheduling.mjs';
+import {hearingSense,senseDistance} from './stealth-senses.mjs';
 import {MODULE_ID as ID} from "./settings.mjs";
-import {traverseScent, roundScentDistance} from "./scent-path.mjs";
-import {ScentGraph3D,scentReach3D} from './scent-3d.mjs';
+import {roundScentDistance} from "./scent-path.mjs";
+import {ScentGraph3D,scentReach3D,distance3D} from './scent-3d.mjs';
 import {surfaceCollision} from './surface-collision.mjs';
 import {dimensions3D} from './geometry-3d.mjs';
 const doc = token => token?.document ?? token;
@@ -27,8 +29,7 @@ export function scentPoints(token) {
   const center = committed ? {x: d.x + w / 2, y: d.y + h / 2} : object?.center;
   if (!center || ![center.x, center.y].every(Number.isFinite)) return [];
   if (![w, h].every(Number.isFinite) || Math.min(w, h) < 8) return [center];
-  const inset = Math.min(Math.min(w, h) / 4, Math.max(2, Math.min(w, h) * .04));
-  return [center, ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => ({x: center.x + x * (w / 2 - inset), y: center.y + y * (h / 2 - inset)}))];
+  return [center];
 }
 export function scentRules(actor) {
   const effects = (actor?.itemTypes?.effect ?? []).filter(item => !item.isExpired && !item.system?.expired)
@@ -84,7 +85,7 @@ export class ScentSystem {
     if (!(size > 0 && feet > 0)) throw Error("Scent grid scale unavailable");
     const z=elevatedScentPoints(observer,canvas)[0]?.elevation;
     const id = [this.ignoreMask ? '3d-hearing' : '3d-scent', canvas.scene.id, size, feet,z,this.epoch].join(":");
-    if (!this.graphs.has(id)) this.graphs.set(id, new ScentGraph3D({size, feet,z,bounds: rect,
+    if (!this.graphs.has(id)) this.graphs.set(id, new ScentGraph3D({size, feet,z,bounds: rect,gridless:grid.isGridless,
       surface:(a,b)=>surfaceCollision(canvas,a,b,this.ignoreMask?'sound':'sight'),
       ...(grid.isSquare ? {cellOf: point => grid.getOffset(point), centerOf: (i, j) => grid.getCenterPoint({i, j})} : {}),
       queryWalls: r => {
@@ -117,15 +118,13 @@ export class ScentSystem {
         }};
       // Infinity remains infinite after a finite penalty/halving. Bound only the scene traversal.
       if (unlimited && policy.mode !== "block") {policy.mode = "penalty"; policy.penalty = 0;}
-      // Only physically checked token-corner seeds; never seed across a solid wall/door.
-      const origins = points.map(p => ({...p, freeSeed: true,
-        cost: p === points[0] ? 0 : traverseScent(graph.segment(points[0], p), 0, 0, range, policy)})).filter(p => Number.isFinite(p.cost));
+      const origins = [{...points[0],freeSeed:true,cost:0}];
       const area = {graph,origins,range,policy};
       const radius = (range + 5) / graph.feet * graph.size + graph.size * 2;
       const xs = points.map(p => p.x), ys = points.map(p => p.y);
       const influence = {x: Math.min(...xs) - radius, y: Math.min(...ys) - radius,
         width: Math.max(...xs) - Math.min(...xs) + radius * 2, height: Math.max(...ys) - Math.min(...ys) + radius * 2};
-      record = {observer, signature, sense: {type: "scent", range: sense.range, acuity: sense.acuity}, area, influence, targets: new Map()};
+      record = {observer, signature, sense: {type: sense.type, range: sense.range, acuity: sense.acuity}, area, influence, targets: new Map()};
       this.observers.set(observer.id, record); this.stats.builds++;
     }
     const rules = scentRules(observer.actor); this.actorRules.set(observer.actor.uuid ?? observer.actor.id, rules);
@@ -138,9 +137,22 @@ export class ScentSystem {
     const sig = targetSignature(target), old = record.targets.get(target.id);
     if (old?.signature === sig) return;
     this.actorRules.set(target.actor.uuid ?? target.actor.id, scentRules(target.actor));
+    const distance=senseDistance(record.observer,target),unlimited=record.sense.range===Infinity||record.sense.range===null;
+    // Native PF2e distance includes occupied size/elevation. Reject before any
+    // target path/raycast work; missing native distance cannot grant detection.
+    if(distance===null||!unlimited&&distance>record.sense.range){
+      record.targets.set(target.id,{signature:sig,reachable:false,cost:null,distance,visualLOS:false,nativeSight:false});
+      this.stats.targets++;return;
+    }
     const points=elevatedScentPoints(target,this.canvasOf()),profile=beginProfile(this.ignoreMask?'3d-hearing':'3d-scent',{observer:record.observer.id,target:target.id});
-    const range=record.sense.range===Infinity || record.sense.range===null
-      ? record.area.range+Math.abs(points[0].elevation-record.area.origins[0].elevation) : record.area.range;
+    const graph=record.area.graph,centerDistance=distance3D(record.area.origins[0],points[0],graph.size,graph.feet,{gridless:this.canvasOf().grid.isGridless});
+    // Center paths must not silently replace native size-aware range with a
+    // stricter center-distance gate. Only detours/door penalties add distance.
+    const allowance=Math.max(0,centerDistance-distance);
+    const range=unlimited ? record.area.range+Math.abs(points[0].elevation-record.area.origins[0].elevation) : record.area.range+allowance;
+    const radius=(range+5)/graph.feet*graph.size+graph.size*2,origin=record.area.origins[0],r=record.influence;
+    const left=Math.min(r.x,origin.x-radius),top=Math.min(r.y,origin.y-radius);
+    record.influence={x:left,y:top,width:Math.max(r.x+r.width,origin.x+radius)-left,height:Math.max(r.y+r.height,origin.y+radius)-top};
     const result = (!this.ignoreMask || target.actor.emitsSound !== false && !silent(target.actor)) && (this.ignoreMask || !scentMask(target.actor))
       ? scentReach3D(record.area.graph,record.area.origins,points,range,record.area.policy,{profile,cache:record.area.reachCache??= {}}) : {reachable: false, cost: null};
     if(profile)profile.points=[...record.area.origins,...points];finishProfile(profile,result);
@@ -149,7 +161,7 @@ export class ScentSystem {
       try {visualLOS = this.visualLOS(record.observer, target);} catch { /* Missing native visual context cannot grant Observed. */ }
       try {nativeSight = this.nativeSight(record.observer, target);} catch { /* Retain conservative scent-only detection. */ }
     }
-    record.targets.set(target.id, {...result, signature: sig, visualLOS, nativeSight,
+    record.targets.set(target.id, {...result,cost:Number.isFinite(result.cost)?Math.max(0,result.cost-allowance):result.cost,distance, signature: sig, visualLOS, nativeSight,
       ceiling: record.sense.acuity === "vague" ? "undetected" : record.sense.acuity === "precise" && visualLOS && !disappearance(target.actor) ? "observed" : "hidden"});
     this.stats.targets++;
   }
@@ -171,8 +183,14 @@ export async function prepareScentObserver(observer, targets = [], {includeHeari
   try {
     await Promise.all([observer, ...targets].map(t => doc(t)?.object?.movementAnimationPromise).filter(Boolean));
     if (doc(observer)?.object?.isPreview || doc(observer)?.object?.isDragged) return null;
-    if (includeHearing) hearingSystem?.prepare(observer, targets);
-    return system.prepare(observer, targets);
+    let result;
+    for(let offset=0;offset<Math.max(1,targets.length);offset+=8){
+      if(offset)await afterVisionFrame();
+      const batch=targets.slice(offset,offset+8);
+      if(includeHearing)hearingSystem?.prepare(observer,batch);
+      result=system.prepare(observer,batch);
+    }
+    return result;
   }
   catch (error) {console.warn(`${ID} | Scent unavailable`, error.message); return null;}
 }
@@ -199,7 +217,7 @@ export function scentTokenVisibility(subject, observers, stateOf) {
 }
 export function installScent(options) {
   system = new ScentSystem(options);
-  hearingSystem = new ScentSystem({...options, ignoreMask: true, senseOf: actor => actor?.hasCondition?.("deafened") || actor?.statuses?.has?.("deafened") || actor?.perception?.hasHearing === false || silent(actor) ? null : {type: "hearing", acuity: "imprecise", range: 30}});
+  hearingSystem = new ScentSystem({...options, ignoreMask: true, senseOf: actor => silent(actor)?null:hearingSense(actor)});
   hearingSystem.graphs = system.graphs; // One pool; channel keys preserve distinct sight/sound surface and soundproof-door rules.
   let queue = Promise.resolve();
   const schedule = task => {queue = queue.then(task).catch(error => console.error(ID + " | Scent update", error));};
@@ -216,6 +234,7 @@ export function installScent(options) {
     rebuilding = true;
     schedule(async () => {
       try {
+        await afterVisionFrame();
         let epoch;
         do {
           epoch = system.epoch; const list = tokens();

@@ -2,9 +2,9 @@ import {peekPointVisible} from './doors/rules.mjs';
 import {beginProfile, finishProfile, cacheSample} from "./detection-debug.mjs";
 import {geometry3D} from "./vision-3d.mjs";
 import {MODULE_ID as ID} from "./settings.mjs";
-import {reversedSoundDirection, auditSenses, senseDistance, hasDisappearance, seesInvisibleSense} from "./stealth-senses.mjs";
+import {reversedSoundDirection, auditSenses, senseDistance, hasDisappearance, seesInvisibleSense,hearingSense} from "./stealth-senses.mjs";
 import {degreeOfSuccess} from "./stealth-rules.mjs";
-import {lookupHearing, prepareScentObserver} from "./scent.mjs";
+import {lookupHearing, prepareScentObserver,elevatedScentPoints} from "./scent.mjs";
 import {dimensions3D} from './geometry-3d.mjs';
 import {distance3D} from './scent-3d.mjs';
 import {explorationBase,explorationEnvironment} from './exploration-session.mjs';
@@ -97,14 +97,18 @@ async function placeSeekArea(radius) {
 export function nativeHearingReach(seeker, target, distance) {
   const modes = Object.entries(doc(seeker)?.detectionModes ?? []);
   const mode = modes.find(([key, value]) => (value.id ?? key) === "hearing" && value.enabled)?.[1];
-  if (has(seeker.actor, "deafened") || target.actor?.emitsSound === false || !mode) return false;
+  const hearing=hearingSense(seeker.actor);
+  if (!hearing || target.actor?.emitsSound === false || !mode) return false;
+  if(distance===null||distance>hearing.range)return false;
   if (Number.isFinite(mode.range) && distance !== null && distance > mode.range) return false;
   if (distance === null && Number.isFinite(mode.range)) return null;
   const source = seeker.object?.vision, backend = globalThis.CONFIG?.Canvas?.polygonBackends?.sound;
-  if (!source?.origin || !backend?.testCollision || !targetPoints(target).length) return null;
-  try {return targetPoints(target).some(point => backend.testCollision(source.origin, point,
+  if (!source || !backend?.testCollision) return null;
+  try {const origin=elevatedScentPoints(seeker)[0],point=elevatedScentPoints(target)[0];
+    if(!origin||!point)return null;
+    return backend.testCollision(origin, point,
     {type: "sound", mode: "any", source, useThreshold: true,
-      ...reversedSoundDirection()}) === false);
+      ...reversedSoundDirection()}) === false;
   } catch {return null;}
 }
 function soundReach(seeker, target) {

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {seekAction, resolveSeek, seekReach, prepareSeekRoll, inSeekArea} from "../scripts/seek.mjs";
+import {seekAction, resolveSeek, seekReach, prepareSeekRoll, inSeekArea,nativeHearingReach} from "../scripts/seek.mjs";
 const ID = "multi-point-token-vision";
 function setup() {
   const settings = {seekEnabled: true, searchEnabled: true, seekMode: "relaxed", seekBurstRadius: 30, searchRadius: 30, stealthSenseReview: true};
@@ -219,4 +219,15 @@ test('PF2e Seek keeps its degree transitions even with vision, and respects sens
 test('successful hearing-only Seek respects Hidden ceiling even if the observer previously saw the creature',()=>{
  for(const total of [25,35])assert.equal(resolveSeek({previous:'undetected',current:'observed',total,dc:20,natural:12,ceiling:'hidden'}).state,'hidden');
  assert.equal(resolveSeek({previous:'undetected',current:'observed',total:25,dc:20,natural:12,ceiling:'observed'}).state,'observed');
+});
+
+
+test('native hearing uses the ordinary 30-foot cap before one center-path test, unless explicitly extended',()=>{
+ const {seeker,target}=setup();let calls=0;
+ seeker.detectionModes=[{id:'hearing',enabled:true,range:Infinity}];
+ CONFIG.Canvas.polygonBackends.sound.testCollision=(a,b)=>{calls++;assert.equal(a.x,seeker.object.center.x);assert.equal(b.x,target.object.center.x);return false;};
+ assert.equal(nativeHearingReach(seeker,target,31),false);assert.equal(calls,0);
+ seeker.actor.system.perception.senses=[{type:'hearing',acuity:'imprecise',range:60}];
+ assert.equal(nativeHearingReach(seeker,target,31),true);assert.equal(calls,1);
+ assert.equal(nativeHearingReach(seeker,target,61),false);assert.equal(calls,1);
 });

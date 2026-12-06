@@ -1,3 +1,5 @@
+import {geometry3D} from '../scripts/vision-3d.mjs';
+import {installScent} from '../scripts/scent.mjs';
 import {targetingFlatDC} from '../scripts/flat-checks.mjs';
 import {test} from "node:test";
 import assert from "node:assert/strict";
@@ -697,6 +699,7 @@ test("native v13 and v14 seeInvisibility modes are supported; blindness disables
 
 test("Blinded uses native hearing range or precise nonvisual senses; it never grants sight from corners", () => {
   const f = fixture(); let distance = 30;
+  canvas.grid={size:100,distance:5};canvas.dimensions={distancePixels:20};
   f.first.actor.itemTypes.condition.push({slug: "blinded"});
   f.first.detectionModes = [{id: "hearing", enabled: true, range: 30}];
   f.first.object.vision = {origin: {x: 0, y: 0}}; f.first.object.distanceTo = () => distance;
@@ -1528,4 +1531,58 @@ test('doorway vision reveals sensory-only unknown tokens locally, without exposi
  assert.equal(detectionState(target,f.subject),'observed');assert.equal(target.getFlag(ID,'stealth').observers[f.subject.id].state,'undetected');
  inside=false;assert.equal(detectionState(target,f.subject),'undetected');inside=true;
  target.flags[ID].stealth.observers[f.subject.id].stealth.valid=true;assert.equal(detectionState(target,f.subject),'undetected');
+});
+
+
+test('passive hearing discovery never starts or resurrects active Stealth tracking',async()=>{
+ const f=fixture();installStealth({calculateCover:()=>({status:'calculated',coverType:'none'})});
+ const api=game.modules.get(ID).api;
+ await api.setDetection(f.subject,f.first,'hidden',{manual:false,source:'seek'});
+ assert.equal(f.subject.getFlag(ID,'stealth').active,false);
+ assert.equal(f.subject.actor.itemTypes.effect.length,0);
+ await f.subject.setFlag(ID,'stealth',{...f.subject.getFlag(ID,'stealth'),active:false,activity:'hide',report:'old-hide'});
+ await api.setDetection(f.subject,f.second,'hidden',{manual:false,source:'seek'});
+ assert.equal(f.subject.getFlag(ID,'stealth').active,false);assert.equal(f.subject.actor.itemTypes.effect.length,0);
+ await f.hooks.get('createChatMessage')[0](f.rollMessage('hide',35));
+ await api.setDetection(f.subject,f.first,'hidden',{manual:false,source:'seek'});
+ assert.equal(f.subject.getFlag(ID,'stealth').active,true);assert.equal(f.subject.actor.itemTypes.effect.length,1);
+});
+
+test('native sight renders sensory-only records before document saves, retaining native point restrictions',async()=>{
+ const f=fixture();let clear=true,calls=0;
+ CONFIG.Canvas.detectionModes.basicSight.testVisibility=(_source,mode,config)=>{
+   calls++;assert.equal(mode.enabled,true);assert.equal(config.object,null);
+   assert.equal(config.tests.length,1);return clear;
+ };
+ installStealth({calculateCover:()=>assert.fail('rendering must not calculate cover')});
+ const entry={calculated:{state:'hidden'},stealth:{valid:false},source:'seek'};
+ await f.subject.setFlag(ID,'stealth',{active:false,observers:{[f.first.id]:entry}});
+ const source=f.first.object.vision;source.active=true;
+ const config={object:f.subject.object,tests:[{point:{x:1,y:1},los:new Map()}]};
+ const detector=CONFIG.Canvas.detectionModes.basicSight;
+ assert.equal(detector.testVisibility(source,{enabled:true},config),true);
+ assert.equal(detectionState(f.subject,f.first),'observed');
+ assert.equal(f.subject.getFlag(ID,'stealth').observers[f.first.id],entry,'rendering never writes records');
+ clear=false;source.los={contains:()=>false};
+ assert.equal(detector.testVisibility(source,{enabled:true},config),false);
+ assert.equal(detectionState(f.subject,f.first),'hidden','closing a door invalidates the local visual result');
+ assert.equal(calls,2);
+ for(const protectedEntry of [{...entry,stealth:{valid:true}},{...entry,override:{active:true,state:'hidden'}},{...entry,correction:{active:true,state:'hidden'}}]){
+   await f.subject.setFlag(ID,'stealth',{active:false,observers:{[f.first.id]:protectedEntry}});
+   assert.equal(detector.testVisibility(source,{enabled:true},config),false);
+ }
+ assert.equal(calls,2,'Stealth and GM decisions cannot use the sensory-only fast path');
+});
+
+
+test('scene updates finish ordinary visual pairs without creating hearing or scent graphs',async()=>{
+ const f=detectionFixture();installStealth({calculateCover:()=>assert.fail('clear visual pairs need no cover sampling')});
+ canvas.dimensions={distancePixels:20,sceneRect:{x:0,y:0,width:1200,height:1200}};
+ canvas.grid.isSquare=true;canvas.walls={quadtree:{getObjects:()=>new Set()}};geometry3D.clear();
+ let polygons=0;CONFIG.Canvas.polygonBackends={sight:{create:()=>{polygons++;return {contains:()=>true};}}};
+ for(const token of f.scene.tokens)token.actor.system.perception.senses=[{type:'scent',acuity:'imprecise',range:30}];
+ installScent({});
+ await game.modules.get(ID).api.updateScene({notify:false});
+ const stats=game.modules.get(ID).api.scentStats();assert.equal(stats.builds,0);assert.equal(stats.hearing.builds,0);assert.equal(polygons,0,'3D checks must not eagerly rebuild full-scene polygons');
+ for(const token of f.scene.tokens)for(const observer of f.scene.tokens)if(token!==observer)assert.equal(detectionState(token,observer),'observed');
 });

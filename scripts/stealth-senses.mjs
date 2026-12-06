@@ -19,6 +19,11 @@ const has = (actor, slug) => !!actor?.hasCondition?.(slug) || !!actor?.statuses?
 export function preparedSenses(actor) {
   return Array.from(actor?.perception?.senses?.values?.() ?? actor?.system?.perception?.senses ?? []);
 }
+export function hearingSense(actor){
+  if(has(actor,'deafened')||actor?.perception?.hasHearing===false)return null;
+  const explicit=preparedSenses(actor).filter(s=>s.type==='hearing'&&(s.range===Infinity||Number.isFinite(s.range)&&s.range>=0));
+  return {type:'hearing',acuity:'imprecise',range:explicit.length?Math.max(...explicit.map(s=>s.range)):30};
+}
 export function senseDistance(observer, subject) {
   try {
     const distance = (observer?.object ?? observer)?.distanceTo?.(subject?.object ?? subject);
@@ -64,7 +69,7 @@ export function auditSenses(observer, subject, {assumeEnvironment = false} = {})
   if ((observer?.actor?.itemTypes?.feat ?? []).some(item => item.slug === "true-perception") && !senses.some(s => s.type === "truesight")) {
     senses.push({type: "truesight", acuity: "precise", range: 60});
   }
-  return senses.filter(sense => !VISUAL.has(sense.type)).map(sense => {
+  return senses.filter(sense => !VISUAL.has(sense.type)&&sense.type!=='hearing').map(sense => {
     const acuity = PRECISE.has(sense.type) ? "precise" : ACUITIES.has(sense.acuity) ? sense.acuity : null;
     const rangeValue = sense.type === "truesight" && sense.range == null ? 60 : sense.range;
     const unlimited = rangeValue === Infinity || rangeValue === null;
@@ -91,12 +96,12 @@ export function auditSenses(observer, subject, {assumeEnvironment = false} = {})
         : sense.type === "wavesense" ? "Confirm shared water and movement"
         : "Confirm this sense's target and environmental requirements");
     }
-    if (sense.type === "echolocation" && applicable !== false) {
-      const source = observer?.object?.vision, point = subject?.object?.center;
+    if (sense.type === "echolocation" && applicable !== false && inRange===true) {
+      const source = observer?.object?.vision, point = subject?.object?.center,origin=observer?.object?.center;
       const backend = globalThis.CONFIG?.Canvas?.polygonBackends?.sound;
-      if (source?.origin && point && typeof backend?.testCollision === "function") {
+      if (origin && point && typeof backend?.testCollision === "function") {
         try {
-          const blocked = backend.testCollision(source.origin, point, {type: "sound", mode: "any", source, useThreshold: true,
+          const blocked = backend.testCollision(origin, point, {type: "sound", mode: "any", source, useThreshold: true,
             ...reversedSoundDirection()});
           if (blocked === true) applicable = false;
           else if (blocked !== false) {environmental = true; reasons.push("Native sound path unavailable");}
@@ -116,7 +121,7 @@ export function auditSenses(observer, subject, {assumeEnvironment = false} = {})
       || environmental && (sense.type === "truesight" || !assumeEnvironment);
     return {type: sense.type, label: typeof sense.label === "string" && sense.label ? sense.label : sense.type,
       ...(scent !== undefined ? {propagated: true, pathCost: scent?.cost ?? null, visualLOS: scent?.visualLOS ?? false} : {}),
-      acuity, range, unlimited, distance: scent !== undefined ? scent?.cost ?? null : distance, inRange, applicable, uncertain, suppressedBy, seekPossible: !!suppressedBy && !uncertain && inRange === true, requiresPrecautions: sense.type !== "truesight",
+      acuity, range, unlimited, distance: scent !== undefined ? scent?.distance ?? distance : distance, inRange, applicable, uncertain, suppressedBy, seekPossible: !!suppressedBy && !uncertain && inRange === true, requiresPrecautions: sense.type !== "truesight",
       reasons: applicable === false && !suppressedBy || inRange === false ? [] : reasons,
       environmentAssumed: environmental && assumeEnvironment && sense.type !== "truesight"};
   });

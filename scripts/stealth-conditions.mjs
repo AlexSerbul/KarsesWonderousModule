@@ -18,7 +18,8 @@ export function consensusState(subject, stateOf, scenes) {
   const states = [];
   for (const token of copies) {
     const data = token.getFlag(ID, "stealth") ?? {};
-    if (data.active === false || !Object.keys(data.observers ?? {}).length) return null;
+    if (!Object.keys(data.observers ?? {}).length) return null;
+    if(data.active===false&&Object.values(data.observers).every(entry=>entry.revealed))return null;
     const observers = Array.from(token.parent.tokens).filter(observer => observer.id !== token.id && observer.actor?.isOfType?.("creature"));
     if (!observers.length) return null;
     for (const observer of observers) states.push(stateOf(token, observer));
