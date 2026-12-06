@@ -371,14 +371,15 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     if (!reported) ui.notifications.warn("KarsesPF2eStealth&Cover: an extension failed. See the browser console; native vision remains available.");
     reported = true;
   };
-  const calculateCover = (attacker, target) => measureCover(attacker, target, {
+  const planarCover = (attacker, target) => measureCover(attacker, target, {
     generation: support.generation, backend: CONFIG.Canvas.polygonBackends.sight,
     levels: support.generation === 13 && game.modules?.get("levels")?.active ? (CONFIG.Levels?.API ?? {}) : null,
     level: attacker.vision?.level ?? canvas.level, rules: getCoverRules(game.settings),
     gridSize: canvas.dimensions?.size,
     marginPercent: game.settings.get(ID, "coverMarginPercent")
   });
-  const attackCover = (attacker, target) => threeDEnabled() ? geometry3D.cover(attacker, target) : calculateCover(attacker, target);
+  // Hide eligibility, Stealth bonuses and attack AC must use the same observer-to-subject geometry.
+  const calculateCover = (attacker, target) => threeDEnabled() ? geometry3D.cover(attacker, target) : planarCover(attacker, target);
   const validPair = (attacker, target) => attacker && target && attacker !== target && canvas.ready
     && attacker.document.parent?.id === canvas.scene?.id && target.document.parent?.id === canvas.scene?.id
     ? {attacker, target} : null;
@@ -388,7 +389,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
     createModifier: typeof game.pf2e?.Modifier === "function" ? data => new game.pf2e.Modifier(data) : undefined,
     report: error => console.warn(`${ID} | Cover calculation unavailable.`, error),
     resolveTokens: context => validPair(context.origin?.token?.object ?? context.token?.object, context.target?.token?.object),
-    calculate: attackCover
+    calculate: calculateCover
   };
   if (typeof game.pf2e?.Check?.roll === "function") {
     if (globalThis.libWrapper?.register) {
@@ -430,7 +431,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
       const target = context.target?.token ? fromUuidSync(context.target.token)?.object : null;
       return validPair(attacker, target);
     },
-    calculate: attackCover
+    calculate: calculateCover
   }));
   const Base = CONFIG.Canvas.visionSourceClass;
   const MultiPoint = install({Base,

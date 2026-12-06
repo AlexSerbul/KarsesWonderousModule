@@ -318,3 +318,11 @@ test('GM margin strength applies immediately, preserves the default, and zero ma
   assert.equal(coverMargin(pc, giant, 100, NaN), 10);
   assert.equal(measureCover(pc, giant, {...options, mode: 'strict', marginPercent: 300}).visible, 5,'obsolete mode values cannot disable the margin');
 });
+
+test("runtime wires Stealth and attacks to the same mode-aware cover service", async () => {
+  const source = await (await import("node:fs/promises")).readFile(new URL("../scripts/main.mjs", import.meta.url), "utf8");
+  assert.match(source, /const calculateCover = .*threeDEnabled\(\).*geometry3D\.cover\(attacker, target\).*planarCover\(attacker, target\)/);
+  assert.match(source, /calculate: calculateCover/);
+  assert.match(source, /installStealth\(\{calculateCover\}\)/);
+  assert.doesNotMatch(source, /calculate: attackCover/);
+});

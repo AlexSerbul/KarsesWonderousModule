@@ -1,3 +1,8 @@
+## 1.10.1 — 2026-12-06
+
+- Fixed inconsistent cover between Hide/Stealth and attacks: both now use the selected 3D or planar service, including the same margin and mapping. Lesser cover cannot qualify for Hide through a conflicting planar result; concealment and feat exceptions remain applicable.
+- Validation: automated cover, Stealth and full regression checks; live scene acceptance remains separate.
+
 ## 1.10.0 — 2026-12-06
 
 - Audit the complete native sense catalog against prepared PF2e acuities and the current detection rules; see SENSES.md for each sense and remaining GM-adjudicated prerequisites.
