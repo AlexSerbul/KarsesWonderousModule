@@ -278,9 +278,9 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
       try {
         let config;
         const observerSources = Array.from(parents()).filter(source => source.active && source.object && !source.object.isPreview);
-        const activeParents = observerSources.filter(parent => parent.object.vision === parent);
+        const activeParents = observerSources.filter(parent => parent.object.vision === parent || parent._kwmPeekDoor);
         for (const parent of activeParents) {
-          if (!parent.active || parent.object?.vision !== parent || parent.object.isPreview) continue;
+          if (!parent.active || parent.object?.vision !== parent && !parent._kwmPeekDoor || parent.object.isPreview) continue;
           const configured = parent.object.detectionModes;
           // v13 exposes an array; v14 exposes a record keyed by mode ID.
           const visualModes = Object.entries(configured ?? {}).map(([key, mode]) => [mode.id ?? key, mode])

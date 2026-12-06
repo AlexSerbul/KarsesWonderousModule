@@ -633,3 +633,10 @@ test('precise Concealed sight uses blur, and removes it after concealment ends w
  concealed=false;assert.equal(run.call(context,[],{object:target}),true);assert.equal(target.detectionFilter,null);
  visible=false;assert.equal(run.call(context,[],{object:target}),false);
 });
+
+test('a doorway source participates in ordinary visual token rendering despite not being the token center source',()=>{
+ const observer={detectionModes:[{id:'basicSight',enabled:true}]},target={};observer.vision={active:true,object:observer};
+ const peek={active:true,object:observer,_kwmPeekDoor:'Wall.door'};let seen;
+ const run=sightFirst({original:()=>false,enabled:()=>true,parents:()=>[peek],modes:()=>({basicSight:{testVisibility:source=>{seen=source;return true;}}}),isToken:o=>o===target,report:e=>{throw e;}});
+ assert.equal(run.call({tokenVision:true,_createVisibilityTestConfig:()=>({tests:[]})},[],{object:target}),true);assert.equal(seen,peek);
+});

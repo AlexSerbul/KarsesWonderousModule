@@ -96,7 +96,7 @@ test('a Scout buff granted by someone else never deactivates the recipient’s o
   assert.deepEqual(f.actor.system.exploration,['scout']);
 });
 test('native sheet activity buttons work without PF2e Automations installed and keep Blind GM defaults',async()=>{
-  const f=fixture();game.modules.delete('pf2e-automations');f.actor.items.set('avoid',{slug:'avoid-notice'});f.actor.system.exploration=['avoid'];
+  const f=fixture();game.modules.delete('pf2e-automations');game.user={id:'player',isGM:false};f.actor.isOwner=true;f.actor.items.set('avoid',{slug:'avoid-notice'});f.actor.system.exploration=['avoid'];
   await f.hooks.get('updateActor')(f.actor,{'system.exploration':['avoid']},{},'player');
   assert.equal(f.rolls.length,1);assert.equal(f.rolls[0].rollMode,'blindroll');assert.equal(f.rolls[0].messageMode,'blind');
 });
@@ -107,4 +107,28 @@ test('duplicate Search effects are consolidated without deactivating Search or d
  f.actor.deleteEmbeddedDocuments=async(_type,ids,options)=>{flags=options;f.actor.itemTypes.effect=f.actor.itemTypes.effect.filter(i=>!ids.includes(i.id));};
  assert.equal(await deduplicateSearchEffects(f.actor),first);
  assert.deepEqual(f.actor.itemTypes.effect,[first,other]);assert.equal(flags.kwmExplorationPreserve,true);
+});
+
+test('only the activating owner receives the native activity prompt; the GM does not roll for a player',async()=>{
+ const f=fixture();f.actor.isOwner=true;f.actor.items.set('avoid',{slug:'avoid-notice'});f.actor.system.exploration=['avoid'];
+ await f.hooks.get('updateActor')(f.actor,{'system.exploration':['avoid']},{},'player');assert.equal(f.rolls.length,0,'GM ignores player-authored activation');
+ game.user={id:'player',isGM:false};
+ await f.hooks.get('updateActor')(f.actor,{'system.exploration':['avoid']},{},'player');assert.equal(f.rolls.length,1);
+ assert.equal(f.rolls[0].skipDialog,false);assert.equal(f.rolls[0].rollMode,'blindroll');assert.equal(f.rolls[0].messageMode,'blind');
+});
+
+test('provider activity markers are rejected before creation while the sheet activity is module-managed',()=>{
+ const f=fixture();
+ for(const action of ['search','avoid-notice']){
+ f.actor.items.set(action,{slug:action});f.actor.system.exploration=[action];
+ assert.equal(f.hooks.get('preCreateItem')(f.effect('action-effect-'+action)),false,'no duplicate marker is created, even before the own marker arrives');
+ }
+});
+
+test('removing a combined Avoid Notice effect deactivates the sheet activity even after combat conversion',async()=>{
+ const f=fixture(),item=f.effect('kwm-activity-avoid-notice');
+ item.flags[ID]={stealthToken:'Token.pc'};f.token.getFlag=()=>({activity:'avoid-notice',phase:'combat'});
+ globalThis.fromUuidSync=()=>f.token;f.actor.system.exploration=['avoid'];f.actor.items.set('avoid',{slug:'avoid-notice'});
+ f.actor.update=async change=>{if(change['system.exploration'])f.actor.system.exploration=change['system.exploration'];};
+ await f.hooks.get('deleteItem')(item,{},'gm');assert.deepEqual(f.actor.system.exploration,[]);
 });

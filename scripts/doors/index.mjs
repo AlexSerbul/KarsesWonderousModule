@@ -19,7 +19,7 @@ export function installDoors() {
   installDoorCheckMessages();
   const service = new DoorService({document: uuid => fromUuid(uuid), scene: () => canvas.scene,
     scale: () => canvas.dimensions.distancePixels, paused: () => game.paused, store, approach: doorApproach,
-    roll: nativeDoorRoll, reusePeek:activeAvoidNotice, trigger:traps.trigger,
+    roll: nativeDoorRoll, reusePeek:activeAvoidNotice, assessPeek:(token,wall)=>game.modules.get(ID).api.assessPeek(token,wall), trigger:traps.trigger,
     methods:async config=>config.hazardUuid?hazardDisableMethods(await fromUuid(config.hazardUuid)):[],
     review: (text, _wall, token) => gmDoorMessage(`<p>${escape(text)}</p>`, token)});
   let serverQueue = Promise.resolve();

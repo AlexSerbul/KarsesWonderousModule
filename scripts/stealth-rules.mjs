@@ -108,3 +108,11 @@ export function stealthAttackDC(dc, state, createModifier) {
   Object.defineProperty(statistic, "modifiers", {value: modifiers, enumerable: true});
   return {dc: {...dc, statistic, value: dc.value - applied}, applied};
 }
+
+/** Table rule: unsuccessful peeking can disclose its location through hearing. */
+export function peekNotice(result,contact) {
+ if(!Number.isInteger(result.degree)||result.degree>=2||contact.nativeVisualState)return result;
+ const heard=contact.hearing===true,state=heard?'hidden':contact.ceiling??'undetected';
+ return {...result,state,proposedState:state,peekHeard:heard,
+   reasons:[...(result.reasons??[]),heard?'Peeking heard through the doorway':'No visual contact with the peeker']};
+}

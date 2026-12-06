@@ -1,3 +1,13 @@
+# 1.9.4 — 2026-12-06
+
+- Run exploration activation checks on the activating owner's client, with native roll prompts and blind-GM results. Scene entry chooses one connected owner rather than sending PC prompts to the GM. Explicitly stopping either Search or Avoid Notice ends its activation cache.
+- Produce one canonical activity marker and prevent reviewed PF2e Automations Search/Avoid Notice emissions before creation. Keep legacy duplicate cleanup for existing worlds. Removing combined Avoid Notice tracking deactivates its sheet selection even after combat conversion.
+- Move reroll controls from tooltips to the hovered native effect icons. Show Search's current scene result as a GM-only display badge, without storing totals on public effect documents.
+- Include temporary doorway sources in ordinary token rendering. Local peek observation uses clipped native LOS/light/range and preserves genuine Stealth, GM-hidden tokens and per-observer corrections; ending/rotating peeking revokes only the temporary visual access.
+- Use native local pulse animations directly for authorized hearing markers, avoiding ordinary ping delivery's visual eligibility path. No token or map visibility is granted.
+- Failed peeking can disclose the peeker as Hidden through a valid hearing path, with a private location ripple; soundproof barriers and unavailable senses still prevent detection. This is the requested table rule. Active Avoid Notice reuses its stored result (including rerolls) and emits a private assessment summary instead of rolling new dice.
+- Regression fixtures and syntax/package checks pass; live Foundry/third-party UI/GPU testing remains pending.
+
 # 1.9.3 — 2026-12-06
 
 - Keep Stealth tracking effects exclusive to active Hide, Sneak and Avoid Notice sessions. Search and passive observer-state updates no longer give targets a Stealth effect; refresh removes obsolete tracking markers without erasing detection records.

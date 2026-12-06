@@ -88,3 +88,7 @@ Native PF2e Concealed condition text retains observation and a DC 5 targeting fl
 ## Exploration effect lifecycle — 2026-12-06
 
 The user explicitly requested a new Search check after deactivation/reactivation. This refines the one-check-per-scene table option into one cached result per active scene session; automatic updates and adding another activity do not reroll. Discoveries remain stored independently. Search does not confer active Stealth: only Hide, Sneak and Avoid Notice own the Stealth tracking effect. The combined Avoid Notice marker retains native exploration rules, and native prompted secret rolls replace the cached results through the existing workflow. Tooltip UI follows native PF2e EffectsPanel tooltip activation and item UUID context, rather than duplicating its tooltip renderer.
+
+## Peek notice and client ownership — 2026-12-06
+
+Peeking failure being treated as a successful hearing-based Seek is an explicit user-requested table rule, not an alteration to native Hide/Sneak degrees. It locates the peeker as Hidden when hearing can reach, never supplying vision through a closed door. A precise visual path retains its own rules. Reusing Avoid Notice during an explicit peek is a new action assessment with the same cached die, not an automatic restoration of obsolete Stealth during passive movement. Native prompts run on the activating user’s client; only adjudication and private result projection run on the active GM. Both Search and Avoid Notice deactivation end their cached activation, without erasing discoveries.

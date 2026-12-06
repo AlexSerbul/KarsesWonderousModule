@@ -260,3 +260,16 @@ export async function prepareSeekRoll(context) {
     kwmExplorationBase:explorationBase(seeker.actor,'perception',context),
     rollMode: "blindroll", messageMode: "blind"};
 }
+
+/** Local doorway sight: clipped native source, native light/range, no document mutation. */
+export function peekObserves(observer,target) {
+ const sources=observer.object?.vision?._kwmPeekSources??[];
+ if(!sources.length || has(observer.actor,'blinded'))return false;
+ const modes=Object.entries(observer.detectionModes??observer.object?.detectionModes??{}).map(([id,mode])=>({...mode,id:mode.id??id})).filter(m=>m.enabled&&['basicSight','lightPerception'].includes(m.id));
+ return sources.some(source=>source.active&&targetPoints(target).some(point=>{
+  if(!source.los?.contains(point.x,point.y))return false;
+  return modes.some(mode=>{try{const elevation=point.elevation??target.elevation??0;
+    return CONFIG.Canvas.detectionModes[mode.id]?._testPoint(source,mode,null,{point:{...point,elevation},elevation,los:new Map([[source,true]]),level:target.level??canvas.level});
+  }catch{return false;}});
+ }));
+}

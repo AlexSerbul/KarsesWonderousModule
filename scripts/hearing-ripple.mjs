@@ -23,6 +23,17 @@ export async function sendHearingRipple(observer, target) {
   if(message)setTimeout(()=>message.delete().catch(error=>console.warn(ID+' | Ripple cleanup',error)),duration+1000);
 }
 
+export async function drawHearingRipple(point,duration,author) {
+  const style=globalThis.CONFIG?.Canvas?.pings?.styles?.pulse;
+  const Ping=style?.class??globalThis.foundry?.canvas?.interaction?.PulsePing;
+  const layer=canvas.controls?.pings;
+  if(typeof Ping==='function'&&typeof layer?.addChild==='function'){
+    const ping=new Ping(point,{...style,duration,size:canvas.grid?.size??100,rings:3,color:'#78c8ff',color2:'#ffffff'});
+    layer.addChild(ping);try{return await ping.animate();}finally{ping.destroy({children:true});}
+  }
+  return canvas.controls?.drawPing?.(point,{style:'pulse',duration,user:author});
+}
+
 export function installHearingRipples() {
   const received=new Set();
   Hooks.on('createChatMessage', (message, _options, creatorId) => {
@@ -35,7 +46,7 @@ export function installHearingRipples() {
     const duration = data.duration===undefined ? rippleMilliseconds(game.settings.get(ID, 'hearingRippleDuration')) : rippleMilliseconds(data.duration/1000);
     if (!duration) return;
     // Local native animation only: no pan, token visibility, vision source or fog changes.
-    return canvas.controls?.drawPing?.({x: data.x, y: data.y}, {style: 'pulse', duration, user: message.author});
+    return drawHearingRipple({x:data.x,y:data.y},duration,message.author);
   });
   Hooks.on('renderChatMessageHTML', (message, html) => {
     if (!message.getFlag?.(ID, 'hearingRipple')) return;

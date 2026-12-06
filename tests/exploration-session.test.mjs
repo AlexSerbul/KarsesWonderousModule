@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {explorationCheck,rememberExplorationCheck,explorationStarter,contextualCheckTotal,canSearchHazard,stealthInitiative,stopSearchCheck} from '../scripts/exploration-session.mjs';
+import {explorationCheck,rememberExplorationCheck,explorationStarter,contextualCheckTotal,canSearchHazard,stealthInitiative,stopSearchCheck,stopExplorationCheck} from '../scripts/exploration-session.mjs';
 import {degreeOfSuccess,knownDegreeAdjustments} from '../scripts/stealth-rules.mjs';
 import {visualSenseAllows} from '../scripts/seek.mjs';
 const ID='multi-point-token-vision';
@@ -73,4 +73,13 @@ test('explicitly stopping Search starts a fresh blind-check session, while dupli
  await Promise.all([start(subject,'search',roll),start(subject,'search',roll)]);assert.equal(rolls,2);
  await start(subject,'search',roll);assert.equal(rolls,2);
  assert.equal(explorationCheck(actor,'one','search').message,'check2');
+});
+
+test('stopping Avoid Notice invalidates its activation cache without touching Search',async()=>{
+ const actor=fixture(),start=explorationStarter(),subject={actor,parent:{id:'one'}};let count=0;
+ await rememberExplorationCheck(actor,'one','search',{id:'search',timestamp:1});
+ await rememberExplorationCheck(actor,'one','avoid-notice',{id:'old-avoid',timestamp:1});
+ await stopExplorationCheck(actor,'avoid-notice');
+ await start(subject,'avoid-notice',async()=>{count++;return {native:true};});
+ assert.equal(count,1);assert.equal(explorationCheck(actor,'one','search').active,true);
 });

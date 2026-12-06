@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {rippleMilliseconds, installHearingRipples, hearingRippleEligible,sendHearingRipple} from '../scripts/hearing-ripple.mjs';
+import {rippleMilliseconds, installHearingRipples, hearingRippleEligible,sendHearingRipple,drawHearingRipple} from '../scripts/hearing-ripple.mjs';
 
 test('ripple duration defaults to five seconds, can be disabled and is bounded', () => {
   assert.equal(rippleMilliseconds(undefined),5000);
@@ -44,4 +44,11 @@ test('only a GM-authorized private delivery draws a local native ripple using th
   await hooks.createChatMessage({...message,getFlag:()=>({scene:'other',x:10,y:20})},{},'gm');
   assert.equal(calls.length,1);
   delete globalThis.Hooks;delete globalThis.game;delete globalThis.canvas;
+});
+
+test('authorized local hearing markers use the native pulse class directly and clean it up, independent of sight testing',async()=>{
+ const events=[];class Pulse{constructor(point,options){events.push(['create',point,options.duration]);}async animate(){events.push('animate');return true;}destroy(){events.push('destroy');}}
+ globalThis.CONFIG={Canvas:{pings:{styles:{pulse:{class:Pulse}}}}};globalThis.canvas={grid:{size:100},controls:{pings:{addChild:()=>events.push('attach')},drawPing:()=>assert.fail('do not run native visibility-gated ping delivery')}};
+ await drawHearingRipple({x:4,y:5},5000,{});assert.deepEqual(events,[['create',{x:4,y:5},5000],'attach','animate','destroy']);
+ delete globalThis.CONFIG;delete globalThis.canvas;
 });

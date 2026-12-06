@@ -1,3 +1,4 @@
+import {cachedExplorationMessage,explorationCheck,explorationActivity} from '../exploration-session.mjs';
 import {installGMRequests} from '../gm-requests.mjs';
 import {MODULE_ID as ID} from '../settings.mjs';
 import {doorPoint, matchesDoorClick} from './rules.mjs';
@@ -8,9 +9,10 @@ const outcomes = ['criticalFailure', 'failure', 'success', 'criticalSuccess'];
 const doorRollMode = action => action === 'peek' ? {rollMode:'blindroll',messageMode:'blind'} : {rollMode:'publicroll',messageMode:'public'};
 export function activeAvoidNotice(token) {
   const session=token.getFlag?.(ID,'stealth');
-  if(!session?.active || session.activity!=='avoid-notice')return false;
-  const message=game.messages?.get(session.report);
-  return Number.isFinite(message?.rolls?.[0]?.total) && !message.flags?.pf2e?.context?.isReroll;
+  if(explorationCheck(token.actor,token.parent?.id,'avoid-notice')?.active===false)return false;
+  if(!explorationActivity(token.actor,'avoid-notice') && (!session?.active || session.activity!=='avoid-notice'))return false;
+  const message=cachedExplorationMessage(token,'avoid-notice')??game.messages?.get(session?.report);
+  return Number.isFinite(message?.rolls?.[0]?.total);
 }
 export function installDoorClicks(open) {
   const proto=CONFIG.Canvas.doorControlClass.prototype;

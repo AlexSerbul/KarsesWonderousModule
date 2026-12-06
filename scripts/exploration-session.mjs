@@ -34,16 +34,18 @@ export function cachedExplorationMessage(subject, action) {
   return message?.speaker?.scene === subject?.parent?.id ? message : null;
 }
 
-/** Stopping Search ends its cached activation without undoing prior discoveries. */
-export async function stopSearchCheck(actor) {
+/** Stopping an activity ends its cached activation without undoing prior discoveries. */
+export async function stopExplorationCheck(actor,action) {
   const checks=actor?.getFlag?.(ID,'explorationChecks')??{};
   const change={};
   for(const [scene,entries] of Object.entries(checks)) {
-    const pointer=entries.search;
-    if(pointer && pointer.active!==false)change[`flags.${ID}.explorationChecks.${scene}.search`]={...pointer,active:false,generation:(pointer.generation??0)+1};
+    const pointer=entries[action];
+    if(pointer && pointer.active!==false)change[`flags.${ID}.explorationChecks.${scene}.${action}`]={...pointer,active:false,generation:(pointer.generation??0)+1};
   }
   if(Object.keys(change).length)await actor.update(change,{kwmExplorationInternal:true});
 }
+
+export const stopSearchCheck=actor=>stopExplorationCheck(actor,'search');
 
 /** Repeated activation shares one pending native check. Explicit rerolls bypass this cache. */
 export function explorationStarter() {

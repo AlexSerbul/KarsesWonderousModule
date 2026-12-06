@@ -140,13 +140,14 @@ test('GM door authority rechecks ownership, adjacency, secret visibility, keys a
 });
 
 test('Peek reuses active Avoid Notice without rolling or replacing per-observer records',async()=>{
-  const f=serviceFixture({state:0});let rolls=0;
+  const f=serviceFixture({state:0});let rolls=0,assessments=0;
+  f.service.assessPeek=async()=>{assessments++;};
   const session={active:true,activity:'avoid-notice',report:'saved',observers:{guard:{state:'observed',stealth:{valid:false}},other:{state:'undetected'}}};
   f.token.getFlag=()=>session;globalThis.game={messages:new Map([['saved',{rolls:[{total:31}]}]])};
   f.service.reusePeek=activeAvoidNotice;f.service.roll=async()=>{rolls++;return{degree:2};};
   const before=structuredClone(session);
   const menu=await f.service.execute({...f.request('peek'),op:'menu'},f.user);assert.equal(menu.reusePeek,true);
-  assert.ok((await f.service.execute(f.request('peek'),f.user)).peek);assert.equal(rolls,0);assert.deepEqual(session,before);
+  assert.ok((await f.service.execute(f.request('peek'),f.user)).peek);assert.equal(rolls,0);assert.equal(assessments,1);assert.deepEqual(session,before);
   session.active=false;await f.service.execute(f.request('peek'),f.user);assert.equal(rolls,1);
   delete globalThis.game;
 });

@@ -38,6 +38,7 @@ export class DoorService {
     const result = request.action==='peek' && await this.reusePeek?.(token) ? {reusedStealth:true}
       : await this.roll(request.action, token, wall, config, user, request.method);
     if (!result) return {cancelled: true};
+    if(result.reusedStealth)await this.assessPeek?.(token,wall);
     // Rolling can leave a dialog open. Revalidate ownership, adjacency, key and state.
     const after = await this.resolve(request, user);
     if (request.stamp !== doorStamp(wall) || after.config.revision !== config.revision || !after.actions.includes(request.action)) {

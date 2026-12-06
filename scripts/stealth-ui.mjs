@@ -1,4 +1,3 @@
-import {chainMethod} from './wrappers.mjs';
 import {MODULE_ID as ID} from "./settings.mjs";
 import {DETECTION_STATES, stealthEffectName} from "./stealth-rules.mjs";
 
@@ -118,8 +117,15 @@ export function bindDetectionControls(root, subject, {change, reveal, update, cl
 }
 
 export function secretEffectTotal(effect) {
-  if (!game.user.isGM || !effect?.getFlag?.(ID, "stealthToken")) return null;
-  const message = game.messages.get(effect.getFlag(ID, "report"));
+  if (!game.user.isGM) return null;
+  const search=effect?.getFlag?.(ID,'explorationActivity')==='search'||['kwm-activity-search','action-effect-search'].includes(effect?.slug??effect?.system?.slug);
+  if(!search&&!effect?.getFlag?.(ID,'stealthToken'))return null;
+  const actor=effect.actor??effect.parent;
+  const scene=globalThis.canvas?.scene?.id;
+  const pointer=search?(actor?.getFlag?.(ID,'explorationChecks')?.[scene]?.search??actor?.getFlag?.(ID,'searchRoll')):null;
+  if(search&&pointer?.scene&&pointer.scene!==scene)return null;
+  const report=search?pointer?.message:effect.getFlag(ID,'report');
+  const message = game.messages.get(report);
   const total = message?.rolls?.[0]?.total ?? message?.getFlag(ID, "stealthReport")?.total;
   return Number.isFinite(total) ? total : null;
 }
@@ -136,15 +142,15 @@ export function effectDisplayName(effect) {
 
 /** Display-only DOM additions: never put the secret number into a public item field. */
 export function renderEffectResults(app, html, context = {}) {
-  if (!game.user.isGM) return;
   const root = html instanceof HTMLElement ? html : html?.[0];
   if (!root) return;
   const actor = app.actor ?? (app.document?.documentName === "Actor" ? app.document : null) ?? context.actor
     ?? (app.id === "effects-panel" ? canvas.tokens?.controlled?.[0]?.actor ?? game.user.character : null);
   for (const entry of root.querySelectorAll("[data-item-id]")) {
-    if (entry.querySelector(".kwm-effect-result")) continue;
     const effect = actor?.items?.get?.(entry.dataset.itemId)
       ?? (entry.dataset.itemUuid ? fromUuidSync(entry.dataset.itemUuid) : null);
+    effectRerollButton(entry,effect);
+    if (entry.querySelector('.kwm-effect-result')) continue;
     const total = secretEffectTotal(effect);
     if (total === null) continue;
     const name = effectDisplayName(effect);
@@ -164,7 +170,7 @@ export function renderEffectResults(app, html, context = {}) {
   const total = secretEffectTotal(effect);
   if (total !== null && !root.querySelector(".kwm-effect-result")) {
     const note = document.createElement("p"); note.className = "kwm-effect-result kwm-effect-detail";
-    note.textContent = `${effectDisplayName(effect)} result: ${total} (GM only). Removing this effect ends stealth.`;
+    note.textContent = `${effectDisplayName(effect)} result: ${total} (GM only). Removing this effect ends ${effect?.getFlag?.(ID,"stealthToken")?"stealth":"the activity"}.`;
     (root.querySelector(".sheet-header") ?? root).append(note);
   }
 }
@@ -173,17 +179,15 @@ export function clearLegacyTokenBadge(token) {
   token._kwmStealthBadge?.destroy(); delete token._kwmStealthBadge;
 }
 
-/** Extend the native tooltip before it is displayed; no polling or global DOM observer. */
-export function effectRerollButton(target, options={}) {
- const root=options.html;if(!root?.querySelector || root.querySelector('[data-kwm-reroll]'))return;
- const effect=(root.dataset?.itemUuid ? globalThis.fromUuidSync?.(root.dataset.itemUuid) : null)
-   ?? (globalThis.canvas?.tokens?.controlled?.[0]?.actor??game.user.character)?.items?.get?.(target?.dataset?.itemId);
+/** A local hover control on the native effect icon, separate from its tooltip. */
+export function effectRerollButton(entry,effect) {
+ if(!entry?.classList?.contains('effect-item')||entry.querySelector('[data-kwm-reroll]'))return;
  const actor=effect?.actor??effect?.parent;
  if(!actor || !game.user.isGM&&!actor.isOwner)return;
  const search=effect.getFlag?.(ID,'explorationActivity')==='search'||['kwm-activity-search','action-effect-search'].includes(effect.slug??effect.system?.slug);
  const uuid=effect.getFlag?.(ID,'stealthToken');if(!search&&!uuid)return;
- const heading=root.querySelector('h1');if(!heading)return;
- const button=document.createElement('a');button.dataset.kwmReroll='';button.setAttribute('role','button');button.setAttribute('tabindex','0');
+ const icon=entry.querySelector(':scope > .icon');if(!icon)return;
+ const button=document.createElement('button');button.type='button';button.className='kwm-effect-reroll';button.dataset.kwmReroll='';
  button.setAttribute('aria-label','Reroll '+(search?'Search':'Stealth'));button.title='Reroll '+(search?'Search':'Stealth');
  button.innerHTML='<i class="fa-solid fa-dice-d20"></i>';
  let busy=false;
@@ -198,11 +202,8 @@ export function effectRerollButton(target, options={}) {
   try{const api=game.modules.get(ID)?.api;await (search?api?.rollSearch?.(token):api?.rerollStealth?.(token));}
   finally{busy=false;button.removeAttribute('aria-disabled');}
  };
- button.addEventListener('click',roll);button.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key))return roll(event);});heading.append(button);
-}
-export function installEffectRerolls(){
- if(!game.tooltip?.activate)return;
- chainMethod(game.tooltip,'activate','game.tooltip.activate',original=>function(target,options,...rest){
-  effectRerollButton(target,options);return original.call(this,target,options,...rest);
- },'WRAPPER');
+ button.addEventListener('click',roll);
+ // Keep native effect click/removal and tooltip handlers out of this button's input.
+ button.addEventListener('pointerdown',event=>event.stopPropagation());
+ icon.append(button);
 }

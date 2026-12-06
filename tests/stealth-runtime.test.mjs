@@ -1507,3 +1507,25 @@ test('Search stop/reactivate prompts one new blind roll, while adding Scout neve
  assert.equal(f.subject.actor.itemTypes.effect.filter(i=>i.getFlag(ID,'explorationActivity')==='search').length,1);
  assert.equal(options[1].skipDialog,false);assert.equal(options[1].rollMode,'blindroll');
 });
+
+test('player-started Search and Avoid Notice prompt on that player with blind results and one marker each',async()=>{
+ const f=detectionFixture();f.subject.actor.itemTypes.action=[];f.subject.actor.items=new Map();f.subject.actor.isOwner=true;
+ const create=f.subject.actor.createEmbeddedDocuments.bind(f.subject.actor);
+ f.subject.actor.createEmbeddedDocuments=async(type,data,options)=>{await create(type,data,options);const items=data.map(source=>f.subject.actor.itemTypes[source.type].at(-1));for(const item of items)f.subject.actor.items.set(item.id,item);return items;};
+ const rolls=[];f.subject.actor.getStatistic=skill=>({check:{roll:async options=>{rolls.push({skill,user:game.user.id,options});return null;}}});
+ installStealth({calculateCover:()=>({})});game.user={id:'player',isGM:false};
+ const api=game.modules.get(ID).api;await api.startSearch(f.subject);await api.startAvoidNotice(f.subject);
+ assert.deepEqual(rolls.map(r=>[r.user,r.skill]),[['player','perception'],['player','stealth']]);
+ for(const roll of rolls){assert.equal(roll.options.skipDialog,false);assert.equal(roll.options.rollMode,'blindroll');assert.equal(roll.options.messageMode,'blind');}
+ assert.equal(f.subject.actor.itemTypes.effect.filter(i=>i.getFlag(ID,'explorationActivity')==='search').length,1);
+ assert.equal(f.subject.actor.itemTypes.effect.filter(i=>i.getFlag(ID,'explorationActivity')==='avoid-notice').length,1);
+});
+
+test('doorway vision reveals sensory-only unknown tokens locally, without exposing genuinely stealthed targets or changing records',()=>{
+ const f=detectionFixture();const target=f.first;target.flags[ID]={stealth:{observers:{[f.subject.id]:{state:'undetected',calculated:{state:'undetected'},stealth:{valid:false}}}}};
+ let inside=true;f.subject.detectionModes=[{id:'basicSight',enabled:true}];
+ f.subject.object.vision._kwmPeekSources=[{active:true,los:{contains:()=>inside}}];CONFIG.Canvas.detectionModes.basicSight._testPoint=()=>true;
+ assert.equal(detectionState(target,f.subject),'observed');assert.equal(target.getFlag(ID,'stealth').observers[f.subject.id].state,'undetected');
+ inside=false;assert.equal(detectionState(target,f.subject),'undetected');inside=true;
+ target.flags[ID].stealth.observers[f.subject.id].stealth.valid=true;assert.equal(detectionState(target,f.subject),'undetected');
+});
