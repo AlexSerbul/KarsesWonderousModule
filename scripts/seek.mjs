@@ -1,3 +1,4 @@
+import {soundless,silenceVolumes,silenceCollision} from './hearing.mjs';
 import {rememberTruesightVisual,truesightConfirmed} from './truesight-contact.mjs';
 import {peekPointVisible} from './doors/rules.mjs';
 import {beginProfile, finishProfile, cacheSample} from "./detection-debug.mjs";
@@ -99,7 +100,7 @@ export function nativeHearingReach(seeker, target, distance) {
   const modes = Object.entries(doc(seeker)?.detectionModes ?? []);
   const mode = modes.find(([key, value]) => (value.id ?? key) === "hearing" && value.enabled)?.[1];
   const hearing=hearingSense(seeker.actor);
-  if (!hearing || target.actor?.emitsSound === false || !mode) return false;
+  if (!hearing || soundless(target.actor) || !mode) return false;
   if(distance===null||distance>hearing.range)return false;
   if (Number.isFinite(mode.range) && distance !== null && distance > mode.range) return false;
   if (distance === null && Number.isFinite(mode.range)) return null;
@@ -107,13 +108,14 @@ export function nativeHearingReach(seeker, target, distance) {
   if (!source || !backend?.testCollision) return null;
   try {const origin=elevatedScentPoints(seeker)[0],point=elevatedScentPoints(target)[0];
     if(!origin||!point)return null;
+    if(silenceCollision(silenceVolumes(canvas),origin,point))return false;
     return backend.testCollision(origin, point,
     {type: "sound", mode: "any", source, useThreshold: true,
       ...reversedSoundDirection()}) === false;
   } catch {return null;}
 }
 function soundReach(seeker, target) {
-  if (has(seeker.actor, "deafened") || target.actor?.emitsSound === false) return false;
+  if (!hearingSense(seeker.actor) || soundless(target.actor)) return false;
   // Only a prepared event-time cache is read here. No sound-source/detection-mode gate.
   return lookupHearing(seeker, target)?.reachable ?? false;
 }
@@ -215,10 +217,11 @@ export function seekReach(seeker, target, {nativeHearing = false, body3D = false
   const available = senses.filter(s => s.inRange === true && s.applicable === true && !s.uncertain);
   const uncertain = senses.filter(s => s.inRange !== false && (s.applicable !== false || s.suppressedBy) && s.uncertain);
   const hearing = nativeHearing ? nativeHearingReach(seeker, target, senseDistance(seeker.object, target.object)) : soundReach(seeker, target);
-  const precise = available.some(s => s.acuity === "precise");
-  const preciseObserved=available.some(s=>s.acuity==='precise'&&!s.conceals);
-  const imprecise = available.some(s => s.acuity === "imprecise") || senses.some(s => s.seekPossible) || hearing === true;
-  const vague = available.some(s => s.acuity === "vague");
+  const hearingAcuity=hearing===true?hearingSense(seeker.actor)?.acuity:null;
+  const precise = available.some(s => s.acuity === "precise")||hearingAcuity==='precise'&&!hasDisappearance(target.actor);
+  const preciseObserved=available.some(s=>s.acuity==='precise'&&!s.conceals)||hearingAcuity==='precise'&&!hasDisappearance(target.actor);
+  const imprecise = available.some(s => s.acuity === "imprecise") || senses.some(s => s.seekPossible) || hearingAcuity==='imprecise'||hearingAcuity==='precise';
+  const vague = available.some(s => s.acuity === "vague")||hearingAcuity==='vague';
   for (const sense of uncertain) reasons.push(...sense.reasons.map(reason => sense.label + ": " + reason));
   const canObserve = precise || sight && !invisible;
   const ceiling = canObserve ? precise ? preciseObserved?'observed':'concealed' : concealed?'concealed':'observed' : sight && invisible && seesInvisible ? "concealed"

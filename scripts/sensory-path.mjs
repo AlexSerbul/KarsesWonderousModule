@@ -1,3 +1,4 @@
+import {silenceVolumes,silenceCollision} from './hearing.mjs';
 import {geometry3D,inVisionAngle} from './vision-3d.mjs';
 import {dimensions3D} from './geometry-3d.mjs';
 import {surfaceCollision} from './surface-collision.mjs';
@@ -30,7 +31,7 @@ export function sensoryPath(observer,subject,type,{direction={},visual=false}={}
     if(type==='sight'&&globalThis.canvas?.walls?.quadtree?.getObjects)result=!geometry3D.blocked(a,b,observer,null,'sight',null,true);
     else if(typeof backend?.testCollision==='function'){
       const blocked=backend.testCollision(a,b,{type,mode:'any',source,useThreshold:true,...direction});
-      if(typeof blocked==='boolean')result=!blocked&&!surfaceCollision(canvas,a,b,type);
+      if(typeof blocked==='boolean')result=!blocked&&!surfaceCollision(canvas,a,b,type)&&!(type==='sound'&&silenceCollision(silenceVolumes(canvas),a,b));
     }
   }catch{/* Unsupported native contracts never grant confirmed sensory contact. */}
   if(profile){profile.points=[a,b];profileRay(profile,a,b,result===false,type);finishProfile(profile,{clear:result});}

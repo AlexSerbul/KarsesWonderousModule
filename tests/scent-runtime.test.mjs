@@ -252,7 +252,7 @@ for(const action of ['seek','search'])test(`${action} uses 3D visual/sensory rea
   canvas.tiles={placeables:[{document:{x:0,y:0,width:1200,height:1200,elevation:10,restrictions:{light:true}},mesh:{containsCanvasPoint:()=>true}}]};
   const prepared=await prepareSeekRoll({type:'perception-check',options:['action:'+action],token:f.observer});
   const reach=prepared.kwmSeekReach[f.target.id];
-  assert.equal(reach.visualLOS,false);assert.equal(reach.hearing,true);assert.equal(reach.ceiling,'hidden');
+  assert.equal(reach.visualLOS,false);assert.equal(reach.hearing,true);assert.equal(reach.ceiling,'undetected');
   if(action==='search')assert.equal(prepared.kwmSeekArea.elevation,0);
 });
 test("render fallback uses only a native token filter; terrain, GM-hidden tokens and rendering do no path work", async () => {
@@ -271,7 +271,7 @@ test("Seek hearing uses a cached 30-foot physical path, door policies and no nat
   const prepare = () => prepareScentObserver(f.observer, [f.target], {includeHearing: true});
   await prepare(); assert.equal(lookupHearing(f.observer, f.target).reachable, true);
   const queries = f.queries();
-  for (let n = 0; n < 100; n++) assert.equal(seekReach(f.observer, f.target).ceiling, "hidden");
+  for (let n = 0; n < 100; n++) assert.equal(seekReach(f.observer, f.target).ceiling, "undetected");
   assert.equal(f.queries(), queries, "reading reach never searches walls");
   f.target.x = 1000; await prepare(); assert.equal(lookupHearing(f.observer, f.target).reachable, false);
   f.target.x = 600;
@@ -292,7 +292,7 @@ test("Seek hearing can go around a short wall without granting visual observatio
   f.observer.actor.perception.senses.clear();
   await prepareScentObserver(f.observer, [f.target], {includeHearing: true});
   const reach = seekReach(f.observer, f.target);
-  assert.equal(reach.reachable, true); assert.equal(reach.ceiling, "hidden"); assert.equal(reach.review, false);
+  assert.equal(reach.reachable, true); assert.equal(reach.ceiling, "undetected"); assert.equal(reach.review, false);
 });
 
 test("hearing and scent reuse identical cached physical grid connections", async () => {
@@ -419,7 +419,7 @@ test('a creature touching the far side of a closed door is heard, not visually o
  f.settings.scentDoorMode='penalty';f.settings.scentDoorPenalty=0;
  geometry3D.clear();await prepareScentObserver(f.observer,[f.target],{includeHearing:true});
  const reach=seekReach(f.observer,f.target,{body3D:true});
- assert.equal(reach.hearing,true);assert.equal(reach.visualLOS,false);assert.equal(reach.ceiling,'hidden');
+ assert.equal(reach.hearing,true);assert.equal(reach.visualLOS,false);assert.equal(reach.ceiling,'undetected');
 });
 
 
@@ -428,4 +428,23 @@ test('precise non-scent contacts reuse validated token markers without terrain v
  f.target.flags[ID]={stealth:{active:false,observers:{[f.observer.id]:{source:'seek',visualDiscoveryKey:sensoryContactKey(f.target,f.observer),calculated:{state:'observed',causes:[{type:'special-sense',sense:'lifesense',acuity:'precise'}]}}}}};
  const before=f.queries();assert.deepEqual(scentTokenVisibility(f.target,[f.observer],()=> 'observed'),{state:'observed'});assert.equal(f.queries(),before);
  f.target.x++;assert.equal(scentTokenVisibility(f.target,[f.observer],()=> 'observed'),null,'moving invalidates the contact until reassessed');
+});
+
+for(const [acuity,ceiling] of [['vague','undetected'],['imprecise','hidden'],['precise','observed']])test('configured '+acuity+' hearing controls the real Seek ceiling without extra cached path queries',async()=>{
+ const f=fixture();f.observer.actor.perception.senses.clear();f.observer.actor.flags={[ID]:{hearing:{enabled:true,acuity,range:30}}};
+ await prepareScentObserver(f.observer,[f.target],{includeHearing:true});
+ assert.equal(seekReach(f.observer,f.target).ceiling,ceiling);const queries=f.queries();for(let i=0;i<30;i++)seekReach(f.observer,f.target);assert.equal(f.queries(),queries);
+ f.observer.actor.statuses.add('deafened');assert.equal(seekReach(f.observer,f.target).ceiling,null);
+});
+test('Silence source suppression, listener hearing and rank-4 aura changes invalidate real hearing paths',async()=>{
+ const f=fixture();f.observer.actor.perception.senses.clear();
+ f.observer.actor.itemTypes.effect=[{actor:f.observer.actor,slug:'spell-effect-silence',system:{level:{value:2}}}];
+ await prepareScentObserver(f.observer,[f.target],{includeHearing:true});assert.equal(lookupHearing(f.observer,f.target).reachable,true,'rank-2 Silence does not deafen its target');
+ f.target.actor.itemTypes.effect=[{actor:f.target.actor,slug:'spell-effect-silence',system:{level:{value:2}}}];
+ await prepareScentObserver(f.observer,[f.target],{includeHearing:true});assert.equal(lookupHearing(f.observer,f.target).reachable,false,'silenced target emits no sound');
+ f.target.actor.itemTypes.effect=[];f.observer.actor.itemTypes.effect[0].system.level.value=4;
+ await f.dispatch('updateItem',f.observer.actor.itemTypes.effect[0]);
+ await prepareScentObserver(f.observer,[f.target],{includeHearing:true});assert.equal(lookupHearing(f.observer,f.target).reachable,false,'sound cannot enter listener aura');
+ const removed=f.observer.actor.itemTypes.effect[0];f.observer.actor.itemTypes.effect=[];await f.dispatch('deleteItem',removed);
+ await prepareScentObserver(f.observer,[f.target],{includeHearing:true});assert.equal(lookupHearing(f.observer,f.target).reachable,true,'expired/removed aura does not leave stale blocking graph links');
 });

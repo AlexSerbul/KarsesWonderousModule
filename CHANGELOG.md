@@ -1,3 +1,11 @@
+## 1.10.4 — 2026-12-10
+
+- Add a Hearing row to the native NPC Senses selector and a character-sheet Hearing control. Configure enabled state, acuity and range per actor; defaults are Vague, 30 feet as requested. Store module settings separately from PF2e's validated native sense types.
+- Seek/Search and native hearing reach honor configured acuity: vague presence, imprecise Hidden ceiling, precise observation when otherwise permitted. Existing separate Stealth and Disappearance restrictions remain.
+- Deafened disables Hearing without erasing its configuration. Native sound-emission restrictions and Silence suppress the source. Correct rank-2 Silence so it does not deafen its target; rank-4 Silence adds a 10-foot 3D sound barrier to the existing propagation graph and sound paths. Aura movement/removal invalidates cached paths.
+- Preserve check-only sensory cue timing. No new dice or movement-triggered animations.
+- Validation: 607 automated tests, syntax checks and package build. No live Foundry UI acceptance claim.
+
 ## 1.10.3 — 2026-12-10
 
 - Sensory cues now play only at a newly rolled Seek/Search check, once per listener/target pair. Remove the persistent movement replay ledger; cached Search, movement and passive updates never replay the animation. Duration controls playback only.

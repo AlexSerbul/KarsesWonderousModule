@@ -698,7 +698,7 @@ test("native v13 and v14 seeInvisibility modes are supported; blindness disables
 });
 
 test("Blinded uses native hearing range or precise nonvisual senses; it never grants sight from corners", () => {
-  const f = fixture(); let distance = 30;
+  const f = fixture(); f.first.actor.flags[ID]={hearing:{enabled:true,acuity:"imprecise",range:30}}; let distance = 30;
   canvas.grid={size:100,distance:5};canvas.dimensions={distancePixels:20};
   f.first.actor.itemTypes.condition.push({slug: "blinded"});
   f.first.detectionModes = [{id: "hearing", enabled: true, range: 30}];
@@ -1589,7 +1589,7 @@ test('scene updates finish ordinary visual pairs without creating hearing or sce
 
 
 test('closed-door hearing Seek reports Hidden and emits cone ripples for success and critical success, then observes through an open door',async()=>{
- const f=detectionFixture();f.scene.tokens.splice(2);
+ const f=detectionFixture();f.subject.actor.flags[ID]={hearing:{enabled:true,acuity:"imprecise",range:30}};f.scene.tokens.splice(2);
  Object.assign(f.settings,{scentDoorMode:'penalty',scentDoorPenalty:0,hearingRippleDuration:5,hearingRippleShape:'cone',hearingRippleOriginError:0});
  for(const [token,x] of [[f.subject,400],[f.first,300]]){
   Object.assign(token,{x,y:200,width:1,height:1,elevation:0,level:'ground'});

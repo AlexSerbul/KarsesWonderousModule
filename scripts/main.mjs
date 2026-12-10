@@ -1,3 +1,4 @@
+import {installHearingConfiguration} from './hearing.mjs';
 import {rememberTruesightVisual} from './truesight-contact.mjs';
 import {chainMethod} from './wrappers.mjs';
 import {installRealTime} from "./real-time.mjs";
@@ -406,6 +407,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   }
   installStealth({calculateCover});
   installInvisibleAppearance();
+  installHearingConfiguration();
   installScent({
     visualLOS: (observer, target) => {
       return geometry3D.visible(observer.object, target.object);

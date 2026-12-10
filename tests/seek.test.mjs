@@ -76,6 +76,7 @@ test("imprecise/vague senses cannot promote a creature to Observed, and deafness
   seeker.actor.system.perception.senses = [{type: "scent", acuity: "imprecise", range: 30}];
   assert.equal(seekReach(seeker, target, {nativeHearing: true}).ceiling, "hidden");
   seeker.actor.system.perception.senses[0].acuity = "vague"; assert.equal(seekReach(seeker, target, {nativeHearing: true}).ceiling, "undetected");
+  seeker.actor.flags={[ID]:{hearing:{enabled:true,acuity:'imprecise',range:30}}};
   seeker.actor.system.perception.senses = []; seeker.detectionModes = {hearing: {enabled: true, range: 30}};
   assert.equal(seekReach(seeker, target, {nativeHearing: true}).ceiling, "hidden");
   seeker.actor.statuses.add("deafened"); assert.equal(seekReach(seeker, target, {nativeHearing: true}).reachable, false);

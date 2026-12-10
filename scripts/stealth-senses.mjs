@@ -1,3 +1,5 @@
+import {hearingSense,silenceEffects} from './hearing.mjs';
+export {hearingSense} from './hearing.mjs';
 import {truesightConfirmed,truesightVisual} from './truesight-contact.mjs';
 import {MODULE_ID as ID} from "./settings.mjs";
 import {lookupScent} from "./scent.mjs";
@@ -21,11 +23,7 @@ const has = (actor, slug) => !!actor?.hasCondition?.(slug) || !!actor?.statuses?
 export function preparedSenses(actor) {
   return Array.from(actor?.perception?.senses?.values?.() ?? actor?.system?.perception?.senses ?? []);
 }
-export function hearingSense(actor){
-  if(has(actor,'deafened')||actor?.perception?.hasHearing===false)return null;
-  const explicit=preparedSenses(actor).filter(s=>s.type==='hearing'&&(s.range===Infinity||Number.isFinite(s.range)&&s.range>=0));
-  return {type:'hearing',acuity:'imprecise',range:explicit.length?Math.max(...explicit.map(s=>s.range)):30};
-}
+
 export function senseDistance(observer, subject) {
   try {
     const distance = (observer?.object ?? observer)?.distanceTo?.(subject?.object ?? subject);
@@ -120,7 +118,7 @@ export function auditSenses(observer, subject, {assumeEnvironment = false,visual
       const airborne=[globalThis.CONFIG?.specialStatusEffects?.FLY,globalThis.CONFIG?.specialStatusEffects?.HOVER].filter(Boolean);
       if(airborne.some(status=>observer.hasStatusEffect?.(status)||subject.hasStatusEffect?.(status)))applicable=false;
     }
-    if (sense.type === "echolocation" && (effect(observer?.actor, "silence") || effect(subject?.actor, "silence"))) {
+    if (sense.type === "echolocation" && (silenceEffects(observer?.actor).length || silenceEffects(subject?.actor).length)) {
       applicable=false;
     }
     const pathType=sense.type==='echolocation'?'sound':['infrared-vision','lifesense','spiritsense','thoughtsense','bloodsense','truesight'].includes(sense.type)?'sight':null;

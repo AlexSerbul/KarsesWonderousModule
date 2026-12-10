@@ -186,7 +186,7 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
   Hooks.on('updateActor',(actor,change,options={})=>{if(!options.kwmStealthInternal&&!options.kwmSearchInternal&&!options.kwmExplorationInternal
     &&(Object.keys(change).some(k=>/^system\.(perception|skills|traits|exploration|details\.level)(\.|$)/.test(k))
       ||['perception','skills','traits','exploration'].some(k=>Object.hasOwn(change.system??{},k))||change.system?.details?.level
-      ||change.flags?.[ID]?.searchRoll||change[`flags.${ID}.searchRoll`])&&Array.from(canvas.scene?.tokens??[]).some(t=>t.actor?.uuid===actor.uuid))invalidate();});
+      ||change.flags?.[ID]?.searchRoll||change[`flags.${ID}.searchRoll`]||change.flags?.[ID]?.hearing||Object.hasOwn(change,`flags.${ID}.hearing`))&&Array.from(canvas.scene?.tokens??[]).some(t=>t.actor?.uuid===actor.uuid))invalidate();});
   Hooks.on('updateToken',(token,change)=>{if(token.parent?.id===canvas.scene?.id&&['sight','light','detectionModes','width','height','rotation','hidden'].some(k=>Object.hasOwn(change,k)))invalidate();});
   for(const hook of ['createItem','updateItem','deleteItem'])Hooks.on(hook,(item,change,options={})=>{
     const opts=hook==='updateItem'?options:change;

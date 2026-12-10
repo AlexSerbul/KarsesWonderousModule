@@ -67,3 +67,9 @@ Synthetic count checks show one physical channel query shared by three compatibl
 Live Foundry 13/14, PF2e, Levels, roofs/alpha holes, linked tokens and actual GPU animation remain an in-world acceptance check. Surface/liquid connectivity, aroma/wind, thermal/energy interference, projected spirits, unusual creature-specific exceptions and magical counteracts cannot all be established from the currently available structured actor/scene data.
 
 Version 1.10.3: no movement-triggered cue replay. Check-result re-evaluation never replays the animation, even minutes later. Duration is playback only.
+
+## Configurable Hearing (1.10.4)
+
+Hearing appears in the native NPC Senses selector; PCs can configure it from their Perception sidebar. Enabled, Vague, 30 feet is the requested default (ordinary PF2e hearing is imprecise). Configure all three acuities and a non-negative range. Existing explicit prepared hearing values remain usable until overridden. The actor flag supplies this module-supported sense without injecting unsupported types into PF2e's native actor schema.
+
+Vague hearing keeps the creature Undetected and can play the approved directional cue at a newly rolled Seek/Search. Imprecise hearing caps detection at Hidden; precise hearing can support Observed while respecting the Seek degree matrix, range, path and Disappearance. Hearing grants no visual terrain. Deafened disables all hearing. Native sound-emission restrictions and the native Silence effect suppress sound from the target. Rank-2 Silence does not prevent its bearer hearing others. Rank-4 Silence blocks sound within or passing through its 10-foot emanation; event-time 3D propagation can find legitimate paths around the aura. Special sound channels also test this barrier. Effects must be applied to the scene actors with their correct rank; spell text in an unapplied chat card creates no sound barrier.

@@ -82,3 +82,5 @@ Hotfix 1.9.9 treats a target cube corner touching an opaque wall as blocked for 
 See [SENSES.md](SENSES.md). Ripple settings now use sensory labels while keeping existing setting keys/values. A confirmed vague-only contact can emit the user-approved directional cue at a newly rolled successful Seek/Search check only, while remaining Undetected and without rendering the target token. Vague cues always use the cone. Confirmed imprecise nonvisual contacts also share the cue service; precise contacts use the appropriate detection state and validated native filtered token marker rather than a vague cue. No passive update generates these pulses.
 
 Version 1.10.3: no movement-triggered cue replay. Check-result re-evaluation never replays the animation, even minutes later. Duration is playback only.
+
+Hearing 1.10.4: enabled state, acuity and range now come from the actor’s Hearing control (default Vague, 30 feet). Native Deafened and sound emission apply. Rank-2 Silence mutes only the sound source; rank-4 Silence blocks the existing 3D sound graph within/through its emanation. The aura does not change scent propagation.
