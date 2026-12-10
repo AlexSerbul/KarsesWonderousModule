@@ -1,3 +1,10 @@
+## 1.10.5 — 2026-12-10
+
+- Correct door-check ownership: non-authority users now open native PF2e roll dialogs on the client that activated the action. The GM receives the completed check and resolves it privately, without rolling again.
+- Use expiring, one-use tickets and revalidate actor ownership, adjacency, door/config revision, proficiency, selected hazard method, message author and roll visibility before applying results. Cancelled rolls apply no door progress.
+- Keep actual DCs on the GM. Public Pick/Force/Disable rolls contain no door DC or margin; Peek remains blind. Preserve native modifiers, semantic target options and native degree-adjustment predicates despite the player's DC-free roll.
+- Validation: 615 automated tests, syntax checks and package build. No live-world multiplayer acceptance claim.
+
 ## 1.10.4 — 2026-12-10
 
 - Add a Hearing row to the native NPC Senses selector and a character-sheet Hearing control. Configure enabled state, acuity and range per actor; defaults are Vague, 30 feet as requested. Store module settings separately from PF2e's validated native sense types.

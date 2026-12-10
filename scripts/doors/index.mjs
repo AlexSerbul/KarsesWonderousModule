@@ -1,3 +1,4 @@
+import {DoorRollBroker} from './player-rolls.mjs';
 import {MODULE_ID as ID} from '../settings.mjs';
 import {DoorStore} from './store.mjs';
 import {DoorService, doorStamp} from './service.mjs';
@@ -19,14 +20,16 @@ export function installDoors() {
   installDoorCheckMessages();
   const service = new DoorService({document: uuid => fromUuid(uuid), scene: () => canvas.scene,
     scale: () => canvas.dimensions.distancePixels, paused: () => game.paused, store, approach: doorApproach,
-    roll: nativeDoorRoll, reusePeek:activeAvoidNotice, assessPeek:(token,wall)=>game.modules.get(ID).api.assessPeek(token,wall), trigger:traps.trigger,
+    roll:(...args)=>args[4].id===game.user.id?nativeDoorRoll(...args):broker.resolve(...args), reusePeek:activeAvoidNotice, assessPeek:(token,wall)=>game.modules.get(ID).api.assessPeek(token,wall), trigger:traps.trigger,
     methods:async config=>config.hazardUuid?hazardDisableMethods(await fromUuid(config.hazardUuid)):[],
     review: (text, _wall, token) => gmDoorMessage(`<p>${escape(text)}</p>`, token)});
+  const broker=new DoorRollBroker(service);
   let serverQueue = Promise.resolve();
   const handle = (request, user) => {
     const job = serverQueue.catch(() => {}).then(async () => {
       if (!game.user.isGM || game.users.activeGM?.id !== game.user.id) throw Error('Door authority changed; retry the interaction');
       if (!game.settings.get(ID,'doorsEnabled')) throw Error('Extended doors are disabled');
+      if(request?.op==='prepare-roll')return broker.issue(request,user);
       if (['menu','execute'].includes(request?.op)) return service.execute(request, user);
       if (!user?.isGM) throw Error('Door configuration is GM-only');
       if (!['config','save','assign-key','generate-key','remove-key','assign-lock','assign-hazard','clear-lock','clear-hazard'].includes(request?.op) || !Array.isArray(request.walls) || request.walls.length > 200) throw Error('Invalid door configuration request');
@@ -85,7 +88,14 @@ export function installDoors() {
           const action=button.dataset.doorAction;
           const prompt=['peek','pick','force','disable'].includes(action)&&!(action==='peek'&&result.reusePeek)?await promptDoorRoll(action,current.token,result.disableMethods):{};
           if(!prompt || menu!==current){current.busy=false;if(menu===current)await refresh();return;}
-          const response=await request({op:'execute',wall:current.wall.uuid,token:current.token.uuid,action,method:prompt.method,stamp:current.stamp});
+          let check={};
+          if(['peek','pick','force','disable'].includes(action)&&!(action==='peek'&&result.reusePeek)&&game.users.activeGM?.id!==game.user.id){
+            const plan=await request({op:'prepare-roll',wall:current.wall.uuid,token:current.token.uuid,action,method:prompt.method,stamp:current.stamp});
+            const rolled=await nativeDoorRoll(action,current.token,current.wall,plan.config,game.user,prompt.method);
+            if(!rolled?.message){current.busy=false;if(menu===current)await refresh();return;}
+            check={ticket:plan.ticket,check:rolled.message.uuid};
+          }
+          const response=await request({op:'execute',wall:current.wall.uuid,token:current.token.uuid,action,method:prompt.method,stamp:current.stamp,...check});
           current.busy=false;
           if(response.peek) {await close();await peek.start(response.peek);} else if(menu===current) await refresh();
         } catch(error) {current.busy=false;ui.notifications.warn(error.message);if(menu===current) await refresh();}

@@ -626,3 +626,5 @@ Hotfix 1.10.2 corrects 3D cover weighting around full-height wall corners and sa
 As of 1.10.3, sensory ripples occur once per detected creature/listener only when a new Seek/Search check is resolved. Movement, cached checks and passive updates never replay them. The configured duration controls animation playback, not a detection window. Verified Eyes That See Eternity counteracts from Automations 1.2.0 use the existing observer-specific sensory service and do not remove global effects.
 
 Hearing is configurable beside the native senses in an NPC’s Senses menu. PCs have a Hearing control in the Perception sidebar. Default: enabled, Vague, 30 feet. Deafened and Silence remain authoritative. The Vague default is a requested table choice; choose Imprecise for ordinary PF2e hearing. Settings are stored as actor flags without changing native schema validation.
+
+Door-check dialogs now open on the activating user’s client. The GM privately evaluates the completed native check against the door DC; public door rolls expose no DC/margin.
