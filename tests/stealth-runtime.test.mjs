@@ -1603,7 +1603,7 @@ test('closed-door hearing Seek reports Hidden and emits cone ripples for success
  const packets=[];globalThis.ChatMessage.create=async data=>{packets.push(data);return null;};
  installStealth({calculateCover:()=>({status:'calculated',coverType:'greater'})});installScent({});geometry3D.clear();
  for(const total of [26,40]){
-  const message=f.roll('seek',total);await f.hooks.get('createChatMessage')[1](message);
+  const message=f.roll('seek',total);message.id+='-'+total;await f.hooks.get('createChatMessage')[1](message);
   const row=message.getFlag(ID,'seekReport').rows[0];assert.equal(row.calculatedState,'hidden');assert.equal(row.state,'hidden');
   assert.equal(detectionState(f.first,f.subject),'hidden');assert.equal(f.first.actor.itemTypes.effect.length,0);
  }

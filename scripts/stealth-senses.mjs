@@ -1,3 +1,4 @@
+import {truesightConfirmed,truesightVisual} from './truesight-contact.mjs';
 import {MODULE_ID as ID} from "./settings.mjs";
 import {lookupScent} from "./scent.mjs";
 import {sensoryPath} from './sensory-path.mjs';
@@ -36,6 +37,7 @@ export function seesInvisibleSense(observer, subject) {
   observer = doc(observer); subject = doc(subject);
   if (has(observer?.actor, "blinded") || (observer?.actor?.perception?.hasVision ?? observer?.actor?.system?.perception?.vision) === false) return false;
   const distance = senseDistance(observer?.object, subject?.object);
+  if(truesightConfirmed(observer,subject)&&distance!==null&&distance<=60)return true;
   const inRange = range => range == null || range === Infinity || Number.isFinite(range) && range >= 0 && distance !== null && distance <= range;
   if (preparedSenses(observer?.actor).some(s => s.type === "see-invisibility" && inRange(s.range))) return true;
   return Object.entries(observer?.detectionModes ?? {}).some(([key, mode]) => (mode.id ?? key) === "seeInvisibility" && mode.enabled && inRange(mode.range));
@@ -66,7 +68,7 @@ const hasFeat=(actor,slug)=>(actor?.itemTypes?.feat??[]).some(item=>(item.slug??
 const essenceOverride=actor=>hasFeat(actor,'the-immortal-attains-the-summit')?'living':hasFeat(actor,'the-bitter-scholars-promotion')?'undead':null;
 
 /** Unknown range/physical applicability stays explicit. Never replace missing native distance with a guessed ray. */
-export function auditSenses(observer, subject, {assumeEnvironment = false} = {}) {
+export function auditSenses(observer, subject, {assumeEnvironment = false,visualContact} = {}) {
   observer = doc(observer); subject = doc(subject);
   const distance = senseDistance(observer?.object, subject?.object);
   const senses = preparedSenses(observer?.actor);
@@ -103,7 +105,11 @@ export function auditSenses(observer, subject, {assumeEnvironment = false} = {})
     } else if (sense.type === "truesight") {
       const illusion = (subject?.actor?.itemTypes?.effect ?? []).some(item => !item.isExpired && trait(item, "illusion"));
       if (!has(subject?.actor, "invisible") && !hasDisappearance(subject?.actor) && !has(subject?.actor, "concealed") && !illusion) applicable = false;
-      environmental = true; reasons.push("Truesight requires GM resolution of counteract and magical effects");
+      const confirmed=truesightConfirmed(observer,subject);
+      const visible=visualContact??truesightVisual(observer,subject);
+      if(confirmed&&visible){environmental=false;reasons.push("GM counteract confirmed this magical appearance");}
+      else if(confirmed&&visualContact===false)applicable=false;
+      else{environmental=true;reasons.push("Truesight requires GM resolution of counteract and magical effects");}
     } else if (sense.type !== "scent" && sense.type !== "echolocation" && sense.type!=='infrared-vision') {
       environmental = true;
       reasons.push(sense.type === "tremorsense" ? "Confirm moving on the same solid surface"

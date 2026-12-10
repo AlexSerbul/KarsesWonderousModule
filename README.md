@@ -622,3 +622,5 @@ Version 1.10.0 audits the native sense catalog. See [SENSES.md](SENSES.md) for s
 Hide eligibility and observer-relative Stealth bonuses use the same selected cover calculation as attack AC (including 3D geometry and cover margin). A past successful Hide does not itself increase cover.
 
 Hotfix 1.10.2 corrects 3D cover weighting around full-height wall corners and samples inside the body boundary. Vertical corner pairs and the central sample now retain equal combined weight, matching the five-point cover mapping for full-height obstacles. Debug controls open one window per click.
+
+As of 1.10.3, sensory ripples occur once per detected creature/listener only when a new Seek/Search check is resolved. Movement, cached checks and passive updates never replay them. The configured duration controls animation playback, not a detection window. Verified Eyes That See Eternity counteracts from Automations 1.2.0 use the existing observer-specific sensory service and do not remove global effects.

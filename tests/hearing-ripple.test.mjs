@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {rippleMilliseconds,hearingOriginError,hearingConeGeometry, installHearingRipples, hearingRippleEligible,hearingLocation,hearingLocationChanged,sendHearingRipple,drawHearingRipple} from '../scripts/hearing-ripple.mjs';
+import {rippleMilliseconds,hearingOriginError,hearingConeGeometry, installHearingRipples, hearingRippleEligible,sendHearingRipple,drawHearingRipple} from '../scripts/hearing-ripple.mjs';
 
 test('ripple duration defaults to five seconds, can be disabled and is bounded', () => {
   assert.equal(rippleMilliseconds(undefined),5000);
@@ -59,20 +59,14 @@ test('hearing pulse attaches above canvas masks and does not double-destroy nati
  await drawHearingRipple({x:5,y:6},5000,{});assert.equal(attached,1);assert.equal(destroyed,1);delete globalThis.CONFIG;delete globalThis.canvas;
 });
 
-test('saved hearing checks repeat only for target movement',()=>{
+test('saved hearing checks never replay, even when the target moves',()=>{
  const base={recheck:true,apply:true,degree:2,computed:'hidden',state:'hidden',hearing:true,visualLOS:false,activeSearch:true};
  assert.equal(hearingRippleEligible(base),false);
- assert.equal(hearingRippleEligible({...base,targetMoved:true}),true);
+ assert.equal(hearingRippleEligible({...base,targetMoved:true}),false);
  assert.equal(hearingRippleEligible({...base,recheck:false}),true);
 });
 
-test('hearing location signature ignores listener movement and includes elevation',()=>{
- const target={x:10,y:20,elevation:0};const before=hearingLocation(target);
- assert.equal(hearingLocationChanged(before,target),false);
- assert.equal(hearingLocationChanged(before,{...target,x:11}),true);
- assert.equal(hearingLocationChanged(before,{...target,elevation:5}),true);
- assert.equal(hearingLocationChanged(undefined,target),false);
-});
+
 
 
 test('cone anchors 15 feet from the listener, or at a closer randomized source',()=>{
@@ -121,6 +115,29 @@ test('vague contacts cue Undetected presence without upgrading location, and imp
  const base={apply:true,degree:2,visualLOS:false,computed:'undetected',state:'undetected',vague:true};
  assert.equal(hearingRippleEligible(base),true);
  for(const change of [{degree:1},{state:'observed'},{visualLOS:true},{override:'hidden'},{recheck:true}])assert.equal(hearingRippleEligible({...base,...change}),false);
- assert.equal(hearingRippleEligible({...base,recheck:true,targetMoved:true}),true);
+ assert.equal(hearingRippleEligible({...base,recheck:true,targetMoved:true}),false);
  assert.equal(hearingRippleEligible({...base,vague:false,nonvisualLocation:true,computed:'hidden',state:'hidden'}),true);
+});
+
+test('one check delivers once per pair across concurrent attempts; rerolls and another creature have distinct cues',async()=>{
+ const previous={game:globalThis.game,ChatMessage:globalThis.ChatMessage};
+ const gm={id:'gm',isGM:true},users=[gm];users.activeGM=gm;const packets=[];
+ globalThis.game={user:gm,users,settings:{get:(_id,key)=>key==='hearingRippleDuration'?5:key==='hearingRippleShape'?'round':0}};
+ globalThis.ChatMessage={create:async data=>{packets.push(data);await Promise.resolve();return null;}};
+ const observer={uuid:'Scene.unique.Token.listener',parent:{id:'unique'},actor:{testUserPermission:()=>true}};
+ const target={uuid:'Scene.unique.Token.hidden',object:{center:{x:25,y:30}}};
+ try{
+  await Promise.all([sendHearingRipple(observer,target,{action:'seek',checkId:'check1'}),sendHearingRipple(observer,target,{action:'seek',checkId:'check1'})]);
+  assert.equal(packets.length,1);
+  await sendHearingRipple(observer,target,{action:'seek',checkId:'check2'});
+  await sendHearingRipple(observer,{...target,uuid:'Scene.unique.Token.other'},{action:'seek',checkId:'check2'});
+  assert.equal(packets.length,3);
+  assert.ok(packets.every(p=>!p.flags['multi-point-token-vision'].hearingRipple.key.includes('hidden')));
+ }finally{Object.assign(globalThis,previous);}
+});
+test('installing hearing receipt handling twice on the same hook bus registers only one listener',()=>{
+ const previous={Hooks:globalThis.Hooks};const hooks=[];
+ globalThis.Hooks={on:(...args)=>hooks.push(args)};
+ try{installHearingRipples();installHearingRipples();assert.equal(hooks.filter(([name])=>name==='createChatMessage').length,1);}
+ finally{Object.assign(globalThis,previous);}
 });

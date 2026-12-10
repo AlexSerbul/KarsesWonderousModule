@@ -1,3 +1,4 @@
+import {truesightConfirmed,truesightVisual} from './truesight-contact.mjs';
 import {cacheSample,beginProfile,finishProfile} from "./detection-debug.mjs";
 import {afterVisionFrame} from './detection-scheduling.mjs';
 import {hearingSense,senseDistance} from './stealth-senses.mjs';
@@ -207,6 +208,7 @@ export function scentDetection(subject, observer, state, entry, tracked) {
 export function scentTokenVisibility(subject, observers, stateOf) {
   subject = doc(subject); if (!system || subject?.hidden) return null;
   for (const observer of observers) {
+    if(truesightConfirmed(observer,subject)&&truesightVisual(observer,subject)&&stateOf(subject,observer)==='observed')return {state:'observed',unfiltered:true};
     const data = subject.getFlag?.(ID, "stealth") ?? {}, entry = data.observers?.[doc(observer)?.id];
     // Reuse an event-time precise contact for other senses too. Never raycast
     // here, and never reuse the contact after movement or environment changes.

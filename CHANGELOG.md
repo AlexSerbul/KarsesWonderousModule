@@ -1,3 +1,10 @@
+## 1.10.3 — 2026-12-10
+
+- Sensory cues now play only at a newly rolled Seek/Search check, once per listener/target pair. Remove the persistent movement replay ledger; cached Search, movement and passive updates never replay the animation. Duration controls playback only.
+- Guard duplicate private delivery and duplicate receipt listeners. Cue packets use opaque identifiers without hidden target UUIDs.
+- Add the optional verified Truesight contact adapter for Automations 1.2.0. Native range, lighting, walls and observer-specific Stealth remain applicable; render reads validated snapshots without new rays.
+- Validation: 599 tests and syntax checks; no live Foundry claim.
+
 ## 1.10.2 — 2026-12-06
 
 - Reproduce the supplied wall-corner debug coordinates: 3D cover was counting two exposed vertical corner pairs as 4/9 (44.4%), promoting the configured Standard category to Lesser. Give the central sample the same combined weight as a top/bottom corner pair, preserving the five-point mapping for full-height walls (4/10, 40%). Thresholds and margin settings are unchanged.

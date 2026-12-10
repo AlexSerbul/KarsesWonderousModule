@@ -56,7 +56,7 @@ Compatible senses share a cached physical channel. Cache keys include environmen
 
 Rendering a saved precise contact only reads its validated snapshot and existing native filter; it creates no terrain vision and does not raycast. Stale contacts are rejected after movement/environment changes. Repeated normalized reads reuse cached paths. Debug mode records special-sense center-path cache hits and ray profiles; inactive debug does not allocate profiles. No new persistent listeners or polling loop were added.
 
-Cue triggers remain a new successful Seek/Search roll or movement of a previously located target. Listener movement, ordinary door updates and passive detection do not emit repeated cues. Private cue packets contain the approximate anchor and listener endpoint, not a distant target's precise position or identity. Vague cues always use the cone, even if precise round location markers are selected for other detections.
+Cue triggers remain a newly rolled successful Seek/Search check only. Listener movement, ordinary door updates and passive detection do not emit repeated cues. Private cue packets contain the approximate anchor and listener endpoint, not a distant target's precise position or identity. Vague cues always use the cone, even if precise round location markers are selected for other detections.
 
 ## Verification and remaining live checks
 
@@ -65,3 +65,5 @@ Cue triggers remain a new successful Seek/Search roll or movement of a previousl
 Synthetic count checks show one physical channel query shared by three compatible senses, zero additional queries across 100 unchanged reads, and zero target path work after an out-of-range rejection. These are operation counts, not a live-frame-rate claim.
 
 Live Foundry 13/14, PF2e, Levels, roofs/alpha holes, linked tokens and actual GPU animation remain an in-world acceptance check. Surface/liquid connectivity, aroma/wind, thermal/energy interference, projected spirits, unusual creature-specific exceptions and magical counteracts cannot all be established from the currently available structured actor/scene data.
+
+Version 1.10.3: no movement-triggered cue replay. Check-result re-evaluation never replays the animation, even minutes later. Duration is playback only.

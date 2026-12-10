@@ -91,3 +91,15 @@ test('native essence-registration feats override the creatures actual living/und
   assert.ok(auditSenses(f.observer,f.target).every(s=>s.applicable===true&&!s.uncertain));
  }
 });
+
+test('Truesight requires a verified counteract and precise visual contact; confirmation never bypasses walls or blindness',()=>{
+ const f=fixture([{type:'truesight',acuity:'precise',range:60}]);f.target.actor.statuses.add('invisible');
+ let confirmed=false;game.modules=new Map([['karses-pf2e-automations',{active:true,api:{truesight:{confirmed:()=>confirmed}}}]]);
+ assert.equal(auditSenses(f.observer,f.target,{visualContact:true})[0].uncertain,true);
+ confirmed=true;
+ let result=auditSenses(f.observer,f.target,{visualContact:true})[0];
+ assert.equal(result.applicable,true);assert.equal(result.uncertain,false);
+ result=auditSenses(f.observer,f.target,{visualContact:false})[0];assert.equal(result.applicable,false);
+ f.wall.ds=0;geometry3D.clear();assert.equal(auditSenses(f.observer,f.target,{visualContact:true})[0].applicable,false);
+ f.wall.ds=1;geometry3D.clear();f.observer.actor.statuses.add('blinded');assert.equal(auditSenses(f.observer,f.target,{visualContact:true})[0].applicable,false);
+});

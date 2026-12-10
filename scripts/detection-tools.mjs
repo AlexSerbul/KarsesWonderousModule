@@ -8,7 +8,7 @@ import {blindedPenaltyRelief} from "./stealth-senses.mjs";
 import {prepareScentObserver} from "./scent.mjs";
 import {ensureSearchEffect} from './exploration-compatibility.mjs';
 import {cachedExplorationMessage, rememberExplorationCheck, explorationStarter, contextualCheckTotal,canSearchHazard,explorationActivity,explorationCheck,stopSearchCheck,invalidateExplorationEnvironment} from './exploration-session.mjs';
-import {installHearingRipples, sendHearingRipple, hearingRippleEligible,hearingLocation,hearingLocationChanged} from './hearing-ripple.mjs';
+import {installHearingRipples, sendHearingRipple, hearingRippleEligible} from './hearing-ripple.mjs';
 const get = key => game.settings.get(ID, key);
 const authority = () => game.user.isGM && game.users.activeGM?.id === game.user.id;
 let queue = Promise.resolve();
@@ -18,7 +18,6 @@ const keyOf = token => token.parent.id + ":" + token.id;
 export function installDetectionTools({stateOf, applyState, refresh, recheckScene, describe, naturalResult}) {
   let environmentRevision=0;
   const assessments=new Map();
-  const heard=new Map();
   const signature=subject=>JSON.stringify([environmentRevision,...Array.from(subject.parent.tokens).map(t=>[
     t.id,t.x,t.y,t.elevation,t.width,t.height,t.level?.id??t.level,
     t.actor?.system?.perception,t.actor?.system?.skills,t.actor?.system?.traits,
@@ -42,7 +41,6 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     if(seeker.parent.id !== canvas.scene?.id)return;
     const cacheKey=message.id+':'+seeker.uuid;
     if(recheck&&assessments.get(cacheKey)===signature(seeker)+':'+roll.total)return;
-    if(!recheck)for(const [key,record] of heard)if(record.seeker.uuid===seeker.uuid)heard.delete(key);
     let area = context.kwmSeekArea;
     if (action === "search" && (recheck || !area)) area = {scene: seeker.parent.id, ...seeker.object.center,elevation:seeker.elevation??0, radius: Number(get("searchRadius")) || 30};
     if (action === "seek" && get("seekMode") !== "relaxed" && !area) {ui.notifications.warn("Strict Seek requires its placed area before rolling."); return;}
@@ -105,13 +103,9 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
         ]});
       pair ??= target.getFlag?.(ID, "stealth")?.observers?.[seeker.id];
       const activeSearch=action==='search'&&explorationActivity(seeker.actor,'search');
-      const hearingKey=seeker.uuid+':'+target.uuid;
-      const located=heard.get(hearingKey);
-      const targetMoved=located?.message===message.id&&hearingLocationChanged(located.position,target);
-      if (hearingRippleEligible({recheck,apply,activeSearch,targetMoved,vague:reach.vagueOnly,nonvisualLocation:reach.nonvisualLocation,degree:result.degree,computed,state:creature?stateOf(target,seeker):target.getFlag?.(ID,'hazardDiscovered')?'observed':'undetected',
+      if (hearingRippleEligible({recheck,apply,activeSearch,vague:reach.vagueOnly,nonvisualLocation:reach.nonvisualLocation,degree:result.degree,computed,state:creature?stateOf(target,seeker):target.getFlag?.(ID,'hazardDiscovered')?'observed':'undetected',
         hearing:reach.hearing,visualLOS:!!reach.nativeVisualState,override:overrideState(pair)}))
-        {await sendHearingRipple(seeker, target,{action,activeSearch,vague:reach.vagueOnly});
-          heard.set(hearingKey,{message:message.id,position:hearingLocation(target),seeker,target,action});}
+        {await sendHearingRipple(seeker, target,{checkId:message.id,action,activeSearch,vague:reach.vagueOnly});}
       rows.push({...result, gmOverride: !!overrideState(pair), status: calculated&&pair?.review === false ? "resolved" : result.status, state: creature?stateOf(target, seeker):target.getFlag?.(ID,'hazardDiscovered')?'observed':'undetected', calculatedState: pair ? calculatedState(pair) : computed, pairRevision: pair?.revision ?? 0, applied: apply, review: (pair ? pair.review : result.status === "review") || !apply && !preserveManual, observer: target.id, uuid: target.uuid, name: target.name,
         previous, dc, dcLabel: "Stealth DC", total, senses: reach.senses, reasons: [...(result.reasons ?? []), ...reach.reasons]});
     }
@@ -184,14 +178,7 @@ export function installDetectionTools({stateOf, applyState, refresh, recheckScen
     const scene=canvas.scene,epoch=movementEpoch;
     environmentTimer=setTimeout(()=>{environmentTimer=null;if(epoch===movementEpoch&&canvas.scene===scene)enqueue(()=>updateScene({notify:false}));},40);
   };
-  Hooks.on('canvasReady',()=>{assessments.clear();heard.clear();invalidate();});
-  Hooks.on('updateToken',(token,change)=>{
-    if(!authority()||token.parent?.id!==canvas.scene?.id||!['x','y','elevation','level'].some(k=>Object.hasOwn(change,k)))return;
-    for(const record of heard.values())if(record.target.uuid===token.uuid&&record.action==='seek'){
-      const message=game.messages.get(record.message);
-      if(message)enqueue(()=>process(message,{subject:record.seeker,recheck:true,onlyTarget:token.uuid}));
-    }
-  });
+  Hooks.on('canvasReady',()=>{assessments.clear();invalidate();});
   Hooks.on("canvasTearDown", () => {movementEpoch++; moved.clear(); movementTask = null;assessments.clear();if(environmentTimer)clearTimeout(environmentTimer);environmentTimer=null;});
   for(const hook of ['createWall','updateWall','deleteWall','createTile','updateTile','deleteTile','createAmbientLight','updateAmbientLight','deleteAmbientLight','createRegion','updateRegion','deleteRegion','createRegionBehavior','updateRegionBehavior','deleteRegionBehavior','createLevel','updateLevel','deleteLevel'])
     Hooks.on(hook,document=>{const scene=document.parent?.documentName==='Region'?document.parent.parent:document.parent;if(scene?.id===canvas.scene?.id)invalidate();});

@@ -1,10 +1,5 @@
 import {MODULE_ID as ID} from './settings.mjs';
 
-export function hearingLocationChanged(previous, target) {
-  return !!previous && previous !== JSON.stringify([target.x,target.y,target.elevation,target.level?.id??target.level]);
-}
-export const hearingLocation = target => JSON.stringify([target.x,target.y,target.elevation,target.level?.id??target.level]);
-
 export function rippleMilliseconds(seconds) {
   return Math.max(0, Math.min(30, Number.isFinite(seconds) ? seconds : 5)) * 1000;
 }
@@ -20,13 +15,15 @@ export function hearingConeGeometry(target,listener,pixelsPerFoot,errorFeet=1,ra
   return {x:listener.x+dx/distance*offset,y:listener.y+dy/distance*offset,listener:{x:listener.x,y:listener.y}};
 }
 
-export function hearingRippleEligible({recheck,apply,degree,computed,state,hearing,visualLOS,override,activeSearch=false,targetMoved=false,vague=false,nonvisualLocation=false}) {
+export function hearingRippleEligible({recheck,apply,degree,computed,state,hearing,visualLOS,override,activeSearch=false,vague=false,nonvisualLocation=false}) {
   const cue=vague?computed==='undetected'&&state==='undetected':computed==='hidden'&&state==='hidden'&&(hearing===true||nonvisualLocation);
-  return (!recheck||targetMoved) && !!apply && degree>=2 && cue && !visualLOS && !override;
+  return !recheck && !!apply && degree>=2 && cue && !visualLOS && !override;
 }
 
+const sentByGame=new WeakMap(),installedOn=new WeakSet();
+let sequence=0;
 /** Private, server-authorized delivery; canvas.ping would broadcast the location. */
-export async function sendHearingRipple(observer, target, {action,activeSearch=false,vague=false}={}) {
+export async function sendHearingRipple(observer, target, {checkId,action,activeSearch=false,vague=false}={}) {
   if(action!=='seek'&&!(action==='search'&&activeSearch))return;
   if (!game.user.isGM || game.users.activeGM?.id !== game.user.id) return;
   if (!rippleMilliseconds(game.settings.get(ID, 'hearingRippleDuration'))) return;
@@ -38,8 +35,13 @@ export async function sendHearingRipple(observer, target, {action,activeSearch=f
   const scale=globalThis.canvas?.dimensions?.distancePixels??(globalThis.canvas?.grid?.size/globalThis.canvas?.grid?.distance);
   const geometry=shape==='cone'?hearingConeGeometry(point,observer.object?.center,scale,game.settings.get(ID,'hearingRippleOriginError')):{x:point.x,y:point.y};
   if(!geometry)return;
-  const message = await ChatMessage.create({content: '<span hidden>Hearing location</span>', whisper: owners.map(user => user.id),
-    flags: {[ID]: {hearingRipple: {action,scene: observer.parent.id,...geometry,shape,duration}}}}, {notify:false});
+  let sent=sentByGame.get(game);if(!sent)sentByGame.set(game,sent=new Set());
+  const key=checkId&&observer.uuid&&target.uuid?[observer.parent.id,checkId,observer.uuid,target.uuid].join('|'):null;
+  if(key&&sent.has(key))return;
+  if(key){sent.add(key);if(sent.size>2000)sent.delete(sent.values().next().value);}
+  let message;
+  try{message = await ChatMessage.create({content: '<span hidden>Hearing location</span>', whisper: owners.map(user => user.id),
+    flags: {[ID]: {hearingRipple: {action,scene: observer.parent.id,...geometry,shape,duration,key:key?`cue-${Date.now()}-${++sequence}`:undefined}}}}, {notify:false});}catch(error){if(key)sent.delete(key);throw error;}
   // Do not delete in the same delivery cycle. Slower clients still need the
   // create event to arrive before the transient transport document is removed.
   if(message)setTimeout(()=>message.delete().catch(error=>console.warn(ID+' | Ripple cleanup',error)),duration+1000);
@@ -82,14 +84,16 @@ export async function drawHearingRipple(point,duration,author,{shape='round',lis
 }
 
 export function installHearingRipples() {
+  if(installedOn.has(Hooks))return;installedOn.add(Hooks);
   const received=new Set();
   Hooks.on('createChatMessage', (message, _options, creatorId) => {
     const data = message.getFlag?.(ID, 'hearingRipple');
     if (!data || !['seek','search'].includes(data.action) || !game.users.get(creatorId)?.isGM || message.author?.id !== creatorId
       || !message.whisper?.includes(game.user.id) || data.scene !== canvas.scene?.id
       || !Number.isFinite(data.x) || !Number.isFinite(data.y)) return;
-    if(message.id && received.has(message.id))return;
-    if(message.id){received.add(message.id);if(received.size>500)received.delete(received.values().next().value);}
+    const receipt=data.key??message.id;
+    if(receipt&&received.has(receipt))return;
+    if(receipt){received.add(receipt);if(received.size>2000)received.delete(received.values().next().value);}
     const duration = data.duration===undefined ? rippleMilliseconds(game.settings.get(ID, 'hearingRippleDuration')) : rippleMilliseconds(data.duration/1000);
     if (!duration) return;
     // Local native animation only: no pan, token visibility, vision source or fog changes.

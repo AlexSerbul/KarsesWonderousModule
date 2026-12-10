@@ -1,3 +1,4 @@
+import {rememberTruesightVisual} from './truesight-contact.mjs';
 import {chainMethod} from './wrappers.mjs';
 import {installRealTime} from "./real-time.mjs";
 import {installDoors} from "./doors/index.mjs";
@@ -13,7 +14,7 @@ import {installExplorationCompatibility} from "./exploration-compatibility.mjs";
 import {installCornerOcclusion} from "./roof-occlusion.mjs";
 import {installTakeCover} from "./take-cover.mjs";
 import {installScent, scentTokenVisibility} from "./scent.mjs";
-import {seekReach} from "./seek.mjs";
+import {seekReach,visualSeekReach} from "./seek.mjs";
 import {installFlatChecks} from "./flat-checks.mjs";
 import {installAttackFlat,wrapFlatRoll} from './attack-flat.mjs';
 import {prepareTargetingFlat,postTargetingFlat,flatChecksEnabled} from './flat-checks.mjs';
@@ -88,6 +89,7 @@ export function scentVisibility({original, isToken, observers, detect, filter}) 
     if (visible || !isToken(options.object) || options.object.document?.hidden || options.object.isPreview) return visible;
     const result = detect(options.object, observers());
     if (!result) return visible;
+    if(result.unfiltered){options.object.detectionFilter=null;return true;}
     const nativeFilter = filter(); if (!nativeFilter) return visible;
     options.object.detectionFilter = nativeFilter;
     return true;
@@ -419,7 +421,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   installSearchHUD();
   installExplorationCompatibility();
   installTakeCover();
-  game.modules.get(ID).api={...game.modules.get(ID).api,automationBridge:{version:1,flatChecksEnabled,prepareTargetingFlat,postTargetingFlat,mutualPerception:async(a,b)=>{prepareVisualSeek(a);prepareVisualSeek(b);await prepareScentObserver(a,[b],{includeHearing:true});await prepareScentObserver(b,[a],{includeHearing:true});const state=game.modules.get(ID).api.detectionState;return seekReach(a,b,{body3D:true}).reachable&&seekReach(b,a,{body3D:true}).reachable&&!['undetected','unnoticed'].includes(state(a,b))&&!['undetected','unnoticed'].includes(state(b,a));},hearing:async(a,b)=>{await prepareScentObserver(a,[b],{includeHearing:true});return lookupHearing(a,b);}}};
+  game.modules.get(ID).api={...game.modules.get(ID).api,automationBridge:{version:1,truesightReach:(a,b)=>{prepareVisualSeek(a);const visible=visualSeekReach(a,b,{body3D:true});rememberTruesightVisual(a,b,visible);return visible;},sensoryResultsChanged:()=>game.modules.get(ID).api.updateScene?.(),flatChecksEnabled,prepareTargetingFlat,postTargetingFlat,mutualPerception:async(a,b)=>{prepareVisualSeek(a);prepareVisualSeek(b);await prepareScentObserver(a,[b],{includeHearing:true});await prepareScentObserver(b,[a],{includeHearing:true});const state=game.modules.get(ID).api.detectionState;return seekReach(a,b,{body3D:true}).reachable&&seekReach(b,a,{body3D:true}).reachable&&!['undetected','unnoticed'].includes(state(a,b))&&!['undetected','unnoticed'].includes(state(b,a));},hearing:async(a,b)=>{await prepareScentObserver(a,[b],{includeHearing:true});return lookupHearing(a,b);}}};
   installAttackFlat();
   installFlatChecks();
   Hooks.on("preCreateChatMessage", attackCoverHook({

@@ -1,3 +1,4 @@
+import {truesightConfirmed} from './truesight-contact.mjs';
 import {ensureActivityEffect} from './exploration-compatibility.mjs';
 import {afterVisionFrame} from './detection-scheduling.mjs';
 import {sensoryPose as visualPose,sensoryContactKey as visualDiscoveryKey} from './sensory-path.mjs';
@@ -153,7 +154,7 @@ export function detectionState(subject, observer) {
   // record must not veto native See Invisibility's filter or attack options.
   if (canSeeInvisibleRecord(entry) && !["hidden", "undetected", "unnoticed"].some(slug => hasExternalCondition(subject.actor, slug))
     && (has(subject.actor, "invisible") || hasDisappearance(subject.actor))
-    && seesInvisible(observer, subject) && visualSeekReach(observer, subject)) return "concealed";
+    && seesInvisible(observer, subject) && visualSeekReach(observer, subject)) return truesightConfirmed(observer,subject)?"observed":"concealed";
   if(canSeeInvisibleRecord(entry) && !['hidden','undetected','unnoticed'].some(slug=>hasExternalCondition(subject.actor,slug))
     && peekObserves(observer,subject))return visibilityFloor('observed',subject,observer);
   const ignoreVisibility = entry?.manualVisibility && entry.visibilityKey === visibilityKey(subject, observer);
@@ -564,7 +565,7 @@ async function processStealth(message, calculateCover, {subject: selected, reche
         && !senses.some(s=>s.acuity==='precise'&&!s.conceals&&s.inRange===true&&s.applicable===true&&!s.uncertain) && !visionObserves(observer,subject) || (has(observer.actor, "blinded")
         || (observer.actor?.perception?.hasVision ?? observer.actor?.system?.perception?.vision) === false)
           && !senses.some(sense => sense.acuity === "precise" && sense.inRange === true && sense.applicable === true && !sense.uncertain)
-        || has(subject.actor, "invisible") && seesInvisible(observer, subject),
+        || has(subject.actor, "invisible") && seesInvisible(observer, subject)&&!truesightConfirmed(observer,subject),
       invisible: (has(subject.actor, "invisible") || hasDisappearance(subject.actor)) && !seesInvisible(observer, subject),
       legendarySneak: abilities.has("legendary-sneak") || abilities.has("very-very-sneaky"), foilSenses: abilities.has("foil-senses"),
       specialSenses: senses, precautions: get("stealthSensePrecautions") === "assume",

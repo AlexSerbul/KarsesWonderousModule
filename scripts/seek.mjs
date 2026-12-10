@@ -1,3 +1,4 @@
+import {rememberTruesightVisual,truesightConfirmed} from './truesight-contact.mjs';
 import {peekPointVisible} from './doors/rules.mjs';
 import {beginProfile, finishProfile, cacheSample} from "./detection-debug.mjs";
 import {geometry3D} from "./vision-3d.mjs";
@@ -202,13 +203,14 @@ export function visionObserves(seeker, target) {
 export function seekReach(seeker, target, {nativeHearing = false, body3D = false} = {}) {
   seeker = doc(seeker); target = doc(target);
   const sight = visualSeekReach(seeker, target, {body3D});
+  if(truesightConfirmed(seeker,target))rememberTruesightVisual(seeker,target,sight);
   const invisible = has(target.actor, "invisible") || hasDisappearance(target.actor);
   const concealed = has(target.actor, "concealed") || has(seeker.actor, "dazzled");
   const seesInvisible = invisible && seesInvisibleSense(seeker, target);
   // Observed through vision ends evaluation. Concealment still permits a precise-sense improvement.
   if (sight && !invisible && !concealed) return {reachable: true, ceiling: "observed", nativeVisualState: "observed", visualLOS: true,
     senses: [], reasons: [], scentOnly: false, review: false};
-  const reasons = [], senses = auditSenses(seeker, target, {assumeEnvironment: get("stealthSenseEnvironment") === "assume"})
+  const reasons = [], senses = auditSenses(seeker, target, {assumeEnvironment: get("stealthSenseEnvironment") === "assume",visualContact:sight})
     .filter(sense => sense.type === "scent" || get("stealthSenseReview") !== false);
   const available = senses.filter(s => s.inRange === true && s.applicable === true && !s.uncertain);
   const uncertain = senses.filter(s => s.inRange !== false && (s.applicable !== false || s.suppressedBy) && s.uncertain);
@@ -226,7 +228,7 @@ export function seekReach(seeker, target, {nativeHearing = false, body3D = false
   return {reachable: ceiling !== null ? true : reasons.length ? null : false, ceiling, senses, reasons, scentOnly, visualLOS: sight, hearing,
     vagueOnly:vague&&!precise&&!imprecise&&!sight,
     nonvisualLocation:!sight&&(precise||imprecise),
-    nativeVisualState: sight && !invisible ? concealed ? "concealed" : "observed" : sight && seesInvisible ? "concealed" : null,
+    nativeVisualState: sight && !invisible ? concealed ? "concealed" : "observed" : sight && seesInvisible ? truesightConfirmed(seeker,target)?"observed":"concealed" : null,
     review: !canObserve && uncertain.some(s => !s.acuity || s.acuity === "precise") || ceiling === null && reasons.length > 0};
 }
 export function resolveSeek({previous, current = previous, total, dc, natural, ceiling, issues = [],degreeAdjustments=null}) {
