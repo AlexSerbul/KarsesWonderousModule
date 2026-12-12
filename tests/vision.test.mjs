@@ -647,3 +647,14 @@ test('Levels uses the doorway source instead of the creature center for a live p
  assert.equal(wrapped(token,null,{config:{source:peek}}),100);
  token.vision._kwmPeekSources=[];assert.equal(wrapped(token,null,{config:{source:peek}}),0);
 });
+
+for(const generation of [13,14])test('See the Unseen uses its native blue filter before weaker hearing across observers on v'+generation,()=>{
+ const target={document:{hidden:false}},blue={nativeBlue:true},outline={hidden:true};let visible=true,heard=0;
+ const a={isPreview:false,detectionModes:[{id:'hearing',enabled:true}]},b={isPreview:false,detectionModes:generation===13?[{id:'seeInvisibility',enabled:true}]:{seeInvisibility:{enabled:true}}};
+ const pa={active:true,object:a},pb={active:true,object:b};a.vision=pa;b.vision=pb;
+ class Hearing{static getDetectionFilter(){return outline;}testVisibility(){heard++;return true;}}
+ class See{static getDetectionFilter(){return blue;}testVisibility(_source,_mode,config){assert.equal(config.object,target);return visible;}}
+ const run=sightFirst({generation,original:()=>false,enabled:()=>true,parents:()=>[pa,pb],modes:()=>({hearing:new Hearing(),seeInvisibility:new See()}),isToken:o=>o===target,concealed:(_t,observer)=>observer===b,blurFilter:()=>{throw Error('Do not replace native See the Unseen with blur');},report:e=>{throw e;}});
+ const context={tokenVision:true,_createVisibilityTestConfig:()=>({object:target,tests:[]})};assert.equal(run.call(context,[],{object:target}),true);assert.equal(target.detectionFilter,blue);assert.equal(heard,0);
+ visible=false;assert.equal(run.call(context,[],{object:target}),true);assert.equal(target.detectionFilter,outline);assert.equal(heard,1);
+});

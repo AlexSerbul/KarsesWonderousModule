@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {installExplorationCompatibility,deduplicateSearchEffects} from "../scripts/exploration-compatibility.mjs";
+import {installExplorationCompatibility,deduplicateSearchEffects,ensureActivityEffect} from "../scripts/exploration-compatibility.mjs";
 const ID = "multi-point-token-vision";
 function fixture() {
   const hooks = new Map(), rolls = [], searches = [], deleted = [];
@@ -146,4 +146,8 @@ test('provider reroll cleanup preserves canonical activity markers but retains u
  f.actor.items.set('marker',marker);f.actor.items.set('other',other);let changes;
  const message={actor:f.actor,flags:{pf2e:{context:{isReroll:true},'pf2e-automations':{addedItems:['marker','other']}}},updateSource:data=>{changes=data;}};
  f.hooks.get('preCreateChatMessage')(message);assert.deepEqual(changes['flags.pf2e.pf2e-automations.addedItems'],['other']);
+});
+
+test('adopted exploration markers discard inherited formula badges, preserving rules and the active activity',async()=>{
+ const f=fixture(),marker=f.effect('kwm-activity-search','marker');marker.flags[ID]={explorationActivity:'search'};marker.system.badge={type:'formula',value:'1d20'};f.actor.itemTypes.effect=[marker];f.actor.itemTypes.action=[{id:'search-action',system:{slug:'search'}}];f.actor.system.exploration=['search-action'];const rules=marker.system.rules;await ensureActivityEffect(f.actor,'search');assert.equal(marker.system.badge,null);assert.equal(marker.system.rules,rules);assert.deepEqual(f.actor.system.exploration,['search-action']);
 });

@@ -39,11 +39,13 @@ export async function ensureActivityEffect(actor,action){
       const system=template?.toObject?.().system??{duration:{unit:'unlimited',value:-1,expiry:null,sustained:false},rules:[],level:{value:1},tokenIcon:{show:true}};
       const items=await actor.createEmbeddedDocuments('Item',[{type:'effect',name:action==='search'?'Search':'Avoid Notice',
         img:template?.img??(action==='search'?'icons/magic/perception/eye-ringed-green.webp':'systems/pf2e/icons/conditions/hidden.webp'),
-        system:{...system,slug},flags:{[ID]:{explorationActivity:action,searchMarker:action==='search',explorationSource:source}}}],{kwmSearchInternal:true});
+        system:{...system,...(system.badge?.type==='formula'?{badge:null}:{}),slug},flags:{[ID]:{explorationActivity:action,searchMarker:action==='search',explorationSource:source}}}],{kwmSearchInternal:true});
       existing=items?.[0];
     }
-    if(existing?.getFlag?.('pf2e-automations','roll')!=null)
-      await existing.update({'flags.pf2e-automations.-=roll':null},{kwmSearchInternal:true,kwmStealthInternal:true});
+    const cleanup={};
+    if(existing?.getFlag?.('pf2e-automations','roll')!=null)cleanup['flags.pf2e-automations.-=roll']=null;
+    if(existing?.system?.badge?.type==='formula')cleanup['system.badge']=null;
+    if(Object.keys(cleanup).length)await existing.update(cleanup,{kwmSearchInternal:true,kwmStealthInternal:true});
     const uuid='Compendium.pf2e.actionspf2e.Item.'+(action==='search'?'TiNDYUGlMmxzxBYU':'IE2nThCmoyhQA0Jn');
     let activity=(actor.itemTypes?.action??[]).find(i=>slugOf(i)===action);
     if(!activity){

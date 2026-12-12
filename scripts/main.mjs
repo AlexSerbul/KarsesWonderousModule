@@ -303,9 +303,9 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
         }
         // Do not rely on the center-based native fallback to select special-sense candidates.
         // Retain its evaluators, filters and only already checked observer sources.
-        for (const parent of activeParents) {
+        for (const visualOnly of [true,false]) for (const parent of activeParents) {
           const configured = Object.entries(parent.object.detectionModes ?? {}).map(([key, mode]) => [mode.id ?? key, mode])
-            .filter(([id, mode]) => mode.enabled && !["basicSight", "lightPerception"].includes(id));
+            .filter(([id, mode]) => mode.enabled && !["basicSight", "lightPerception"].includes(id) && (id==='seeInvisibility')===visualOnly);
           for (const [id, mode] of configured) {
             const detector = modes()[id];
             if (typeof detector?.testVisibility !== "function" || typeof detector.constructor?.getDetectionFilter !== "function") continue;

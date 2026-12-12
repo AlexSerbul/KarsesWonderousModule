@@ -1,3 +1,9 @@
+## 1.10.7 — 2026-12-12
+
+- Prevent inherited formula-badge hover dice from duplicating the managed Search/Stealth reroll button. Clear inherited formula badges when adopting activity markers and scope the hover fix to managed effects.
+- Prioritize native See Invisibility visual tests over weaker special-sense outlines across observers. Retain See the Unseen’s native blue detection filter, retaining native range, lighting, walls, conditions and genuine Hidden results.
+- Validation: 620 automated tests, syntax checks and package build. No live-world rendering claim.
+
 ## 1.10.6 — 2026-12-12
 
 - Render the PC Hearing control as a native blue sense badge beside Darkvision/Scent, retaining configured acuity/range, keyboard access and the existing Hearing configuration dialog. Reuse the senses list and prevent duplicate badges.

@@ -630,3 +630,5 @@ Hearing is configurable beside the native senses in an NPC’s Senses menu. PCs 
 Door-check dialogs now open on the activating user’s client. The GM privately evaluates the completed native check against the door DC; public door rolls expose no DC/margin.
 
 PC Hearing appears as a blue badge in the Perception sense list, matching native senses. Click it (or use Enter/Space) to configure hearing; acuity/range and detection behavior are unchanged.
+
+Managed exploration markers use one hover reroll control, suppressing inherited formula-badge dice. Native See the Unseen contacts retain their native blue detection filter after successful visibility tests; hearing-only/Hidden contacts retain their outline.

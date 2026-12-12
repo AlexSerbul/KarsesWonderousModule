@@ -11,7 +11,7 @@ function setup(search=true){
  const calls=[];
  globalThis.game={user:{isGM:false},modules:new Map([[ID,{api:{rollSearch:async t=>calls.push(['search',t]),rerollStealth:async t=>calls.push(['stealth',t])}}]])};
  globalThis.document={createElement:()=>({dataset:{},setAttribute(){},removeAttribute(){},addEventListener:(name,fn)=>events[name]=fn})};
- const entry={classList:{contains:c=>c==='effect-item'},querySelector:q=>q===':scope > .icon'?{append:b=>buttons.push(b)}:buttons[0]??null};
+ const entry={classList:{contains:c=>c==='effect-item',add:c=>buttons.managedClass=c},querySelector:q=>q===':scope > .icon'?{append:b=>buttons.push(b)}:buttons[0]??null};
  const click={preventDefault(){},stopPropagation(){}};
  return {buttons,events,entry,effect,actor,calls,token,click};
 }
@@ -34,3 +34,5 @@ test('stopped exploration results are not displayed while a fresh activation awa
  const f=setup();game.user.isGM=true;f.actor.getFlag=()=>({scene:{search:{message:'old',active:false}}});
  game.messages={get:()=>assert.fail('inactive Search must not read its obsolete result')};assert.equal(secretEffectTotal(f.effect),null);
 });
+
+test('managed rerolls mark only their own effect rows to suppress foreign formula-hover dice',()=>{const f=setup();effectRerollButton(f.entry,f.effect);assert.equal(f.buttons.managedClass,'kwm-managed-reroll');});

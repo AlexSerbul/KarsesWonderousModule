@@ -189,6 +189,7 @@ export function effectRerollButton(entry,effect) {
  const search=effect.getFlag?.(ID,'explorationActivity')==='search'||['kwm-activity-search','action-effect-search'].includes(effect.slug??effect.system?.slug);
  const uuid=effect.getFlag?.(ID,'stealthToken');if(!search&&!uuid)return;
  const icon=entry.querySelector(':scope > .icon');if(!icon)return;
+ entry.classList.add?.('kwm-managed-reroll');
  const button=document.createElement('button');button.type='button';button.className='kwm-effect-reroll';button.dataset.kwmReroll='';
  button.setAttribute('aria-label','Reroll '+(search?'Search':'Stealth'));button.title='Reroll '+(search?'Search':'Stealth');
  button.innerHTML='<i class="fa-solid fa-dice-d20"></i>';
