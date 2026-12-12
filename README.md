@@ -628,3 +628,5 @@ As of 1.10.3, sensory ripples occur once per detected creature/listener only whe
 Hearing is configurable beside the native senses in an NPC’s Senses menu. PCs have a Hearing control in the Perception sidebar. Default: enabled, Vague, 30 feet. Deafened and Silence remain authoritative. The Vague default is a requested table choice; choose Imprecise for ordinary PF2e hearing. Settings are stored as actor flags without changing native schema validation.
 
 Door-check dialogs now open on the activating user’s client. The GM privately evaluates the completed native check against the door DC; public door rolls expose no DC/margin.
+
+PC Hearing appears as a blue badge in the Perception sense list, matching native senses. Click it (or use Enter/Space) to configure hearing; acuity/range and detection behavior are unchanged.

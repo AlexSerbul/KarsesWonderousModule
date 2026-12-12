@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {hearingConfiguration,hearingSense,saveHearing,soundless,silenceAura,silenceVolumes,silenceCollision,segmentBoxDistance,extendSenseSelector} from '../scripts/hearing.mjs';
+import {hearingConfiguration,hearingSense,saveHearing,soundless,silenceAura,silenceVolumes,silenceCollision,segmentBoxDistance,extendSenseSelector,renderHearingBadge} from '../scripts/hearing.mjs';
 const ID='multi-point-token-vision';
 test('Hearing defaults to vague 30 feet, preserves explicit acuity/range, and supports disabling',async()=>{
  const actor={isOwner:true,flags:{},setFlag:async(id,key,value)=>{actor.flags[id]??={};actor.flags[id][key]=value;}};
@@ -39,4 +39,11 @@ test('native senses menu saves Hearing separately, invokes native submit once, a
  const app={document:actor,element:{querySelector:()=>controls},_updateObject:async()=>{native++;return 'native-result';},setPosition(){}};
  globalThis.document={createElement:()=>({dataset:{},innerHTML:''})};
  try{extendSenseSelector(app,root);const wrapper=app._updateObject;extendSenseSelector(app,root);assert.equal(app._updateObject,wrapper);assert.equal(await app._updateObject({},{}),'native-result');assert.equal(native,1);assert.deepEqual(saved,{enabled:true,acuity:'precise',range:45});assert.equal(rows,2);assert.equal(hearingConfiguration(actor).range,30);}finally{globalThis.document=previous;}
+});
+
+test('PC Hearing uses the native blue sense badge list, preserves label and avoids duplicate insertion',()=>{
+ const previous=globalThis.document;const nodes=[];globalThis.document={createElement:tag=>{const node={tag,dataset:{},style:{},children:[],setAttribute(){},addEventListener(){},append(child){this.children.push(child);}};nodes.push(node);return node;}};
+ let list,inserted=false;const section={querySelector:()=>list??null,append:child=>{list=child;}};
+ const root={querySelector:s=>s==='section.perception'?section:s==='[data-kwm-hearing-sheet]'&&inserted?{}:null};
+ try{const actor={isOwner:true};renderHearingBadge({actor},root);inserted=true;renderHearingBadge({actor},root);assert.equal(list.className,'tags senses');assert.equal(list.children.length,1);assert.equal(list.children[0].className,'tag tag_secondary');const link=list.children[0].children[0];assert.equal(link.textContent,'Hearing (vague) 30 feet');assert.equal(link.style.color,'inherit');assert.equal(link.tabIndex,0);assert.equal(nodes.filter(n=>n.tag==='a').length,1);}finally{globalThis.document=previous;}
 });

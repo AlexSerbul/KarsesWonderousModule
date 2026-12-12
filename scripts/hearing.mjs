@@ -68,11 +68,14 @@ async function configureHearing(actor){
 }
 export function installHearingConfiguration(){
  Hooks.on('renderSenseSelector',extendSenseSelector);
- Hooks.on('renderActorSheetPF2e',(app,html)=>{
+ Hooks.on('renderActorSheetPF2e',renderHearingBadge);
+}
+export function renderHearingBadge(app,html){
   const root=html?.querySelector?html:html?.[0],actor=app.actor;if(!root||!actor?.isOwner||root.querySelector('[data-kwm-hearing-sheet]'))return;
   const section=root.querySelector('section.perception');if(!section)return;
-  const config=hearingConfiguration(actor),button=document.createElement('a');button.dataset.kwmHearingSheet='';button.setAttribute('role','button');button.tabIndex=0;
+  const config=hearingConfiguration(actor),button=document.createElement('a');button.dataset.kwmHearingSheet='';button.setAttribute('role','button');button.tabIndex=0;button.style.color='inherit';
   button.textContent=config.enabled?'Hearing ('+config.acuity+') '+config.range+' feet':'Hearing (disabled)';
-  const activate=()=>configureHearing(actor).catch(e=>ui.notifications.warn(e.message));button.addEventListener('click',activate);button.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();activate();}});section.append(button);
- });
+  const activate=()=>configureHearing(actor).catch(e=>ui.notifications.warn(e.message));button.addEventListener('click',activate);button.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();activate();}});
+  let list=section.querySelector('ol.tags.senses');if(!list){list=document.createElement('ol');list.className='tags senses';section.append(list);}
+  const badge=document.createElement('li');badge.className='tag tag_secondary';badge.dataset.slug='hearing';badge.append(button);list.append(badge);
 }

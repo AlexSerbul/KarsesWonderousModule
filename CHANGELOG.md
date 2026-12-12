@@ -1,3 +1,9 @@
+## 1.10.6 — 2026-12-12
+
+- Render the PC Hearing control as a native blue sense badge beside Darkvision/Scent, retaining configured acuity/range, keyboard access and the existing Hearing configuration dialog. Reuse the senses list and prevent duplicate badges.
+- Seek/hearing range and detection logic are unchanged; the reported omission was confirmed to be an out-of-range target.
+- Validation: 616 automated tests, syntax checks and package build; no live Foundry UI claim.
+
 ## 1.10.5 — 2026-12-10
 
 - Correct door-check ownership: non-authority users now open native PF2e roll dialogs on the client that activated the action. The GM receives the completed check and resolves it privately, without rolling again.
