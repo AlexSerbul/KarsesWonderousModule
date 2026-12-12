@@ -6,8 +6,12 @@ export function chainMethod(object,key,path,adapt,type='MIXED'){
   let methods=registrations.get(object);if(!methods)registrations.set(object,methods=new Map());
   const existing=methods.get(key);
   if(existing){if(!existing.adapters.includes(adapt))existing.adapters.push(adapt);return true;}
-  const record={adapters:[adapt]};
-  const run=function(next,...args){return record.adapters.reduce((fn,adapter)=>adapter(fn),next).apply(this,args);};
+  const record={adapters:[adapt],chains:new WeakMap()};
+  const run=function(next,...args){
+    let chain=record.chains.get(next);
+    if(!chain||chain.count!==record.adapters.length){chain={count:record.adapters.length,fn:record.adapters.reduce((fn,adapter)=>adapter(fn),next)};record.chains.set(next,chain);}
+    return chain.fn.apply(this,args);
+  };
   if(globalThis.libWrapper?.register)globalThis.libWrapper.register(ID,path.replace(/\[(\d+)\]/g,'["$1"]'),run,type);
   else {const original=object[key];object[key]=function(...args){return run.call(this,original,...args);};}
   methods.set(key,record);return true;

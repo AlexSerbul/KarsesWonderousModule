@@ -658,3 +658,10 @@ for(const generation of [13,14])test('See the Unseen uses its native blue filter
  const context={tokenVision:true,_createVisibilityTestConfig:()=>({object:target,tests:[]})};assert.equal(run.call(context,[],{object:target}),true);assert.equal(target.detectionFilter,blue);assert.equal(heard,0);
  visible=false;assert.equal(run.call(context,[],{object:target}),true);assert.equal(target.detectionFilter,outline);assert.equal(heard,1);
 });
+
+test('detection modes are normalized once per observer per visibility query, never cached across queries',()=>{
+ let reads=0;const observer={isPreview:false,get detectionModes(){reads++;return [{id:'basicSight',enabled:true},{id:'seeInvisibility',enabled:true},{id:'hearing',enabled:true}];}},target={};const parent={active:true,object:observer};observer.vision=parent;
+ class Miss{static getDetectionFilter(){return {};}testVisibility(){return false;}}
+ const run=sightFirst({original:()=>false,enabled:()=>true,parents:()=>[parent],modes:()=>({basicSight:new Miss(),seeInvisibility:new Miss(),hearing:new Miss()}),isToken:()=>true,knownHidden:()=>true,hiddenFilter:()=>({}),report:e=>{throw e;}}),context={tokenVision:true,_createVisibilityTestConfig:()=>({object:target,tests:[]})};
+ run.call(context,[],{object:target});assert.equal(reads,1);run.call(context,[],{object:target});assert.equal(reads,2);
+});

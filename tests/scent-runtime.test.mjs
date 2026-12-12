@@ -448,3 +448,17 @@ test('Silence source suppression, listener hearing and rank-4 aura changes inval
  const removed=f.observer.actor.itemTypes.effect[0];f.observer.actor.itemTypes.effect=[];await f.dispatch('deleteItem',removed);
  await prepareScentObserver(f.observer,[f.target],{includeHearing:true});assert.equal(lookupHearing(f.observer,f.target).reachable,true,'expired/removed aura does not leave stale blocking graph links');
 });
+
+test('cancelled shared movement animations are awaited once and do not abandon scent/hearing preparation',async()=>{
+ const f=fixture();let subscriptions=0;const cancelled={then(_resolve,reject){subscriptions++;reject(Error('movement undone'));}};f.observer.object.movementAnimationPromise=cancelled;f.target.object.movementAnimationPromise=cancelled;
+ await prepareScentObserver(f.observer,[f.target,f.target],{includeHearing:true});assert.equal(subscriptions,1);assert.equal(lookupHearing(f.observer,f.target).reachable,true);assert.equal(f.system.observers.get(f.observer.id).targets.size,1);
+});
+test('sensory preparation cannot resume onto a newly loaded instance of the same scene',async()=>{
+ const f=fixture();let release;f.observer.object.movementAnimationPromise=new Promise(r=>release=r);const pending=prepareScentObserver(f.observer,[f.target],{includeHearing:true});canvas.scene={...canvas.scene,tokens:[]};release();assert.equal(await pending,null);assert.equal(f.system.observers.size,0);
+});
+
+test('wall propagation controls append to the Basic tab body rather than its navigation link',async()=>{
+ const f=fixture(),previous={document:globalThis.document,HTMLElement:globalThis.HTMLElement};let appended=0;
+ globalThis.HTMLElement=class{};globalThis.document={createElement:()=>({className:'',append(){}})};const root=new HTMLElement();root.querySelector=selector=>{assert.notEqual(selector,'[data-tab="basic"]');return selector==='.tab[data-tab="basic"]'?{append(){appended++;}}:null;};
+ try{await f.dispatch('renderWallConfig',{document:{getFlag:()=>null}},root);assert.equal(appended,1);}finally{for(const [key,value]of Object.entries(previous))if(value===undefined)delete globalThis[key];else globalThis[key]=value;}
+});

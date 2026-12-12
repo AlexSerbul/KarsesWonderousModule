@@ -30,6 +30,7 @@ export async function rememberExplorationCheck(actor, scene, action, message) {
 
 export function cachedExplorationMessage(subject, action) {
   const pointer = explorationCheck(subject?.actor, subject?.parent?.id, action);
+  if(pointer?.active===false)return null;
   const message = globalThis.game?.messages?.get?.(pointer?.message);
   return message?.speaker?.scene === subject?.parent?.id ? message : null;
 }

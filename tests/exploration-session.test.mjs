@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {explorationCheck,rememberExplorationCheck,explorationStarter,contextualCheckTotal,canSearchHazard,stealthInitiative,stopSearchCheck,stopExplorationCheck} from '../scripts/exploration-session.mjs';
+import {explorationCheck,rememberExplorationCheck,explorationStarter,contextualCheckTotal,canSearchHazard,stealthInitiative,stopSearchCheck,stopExplorationCheck,cachedExplorationMessage} from '../scripts/exploration-session.mjs';
 import {degreeOfSuccess,knownDegreeAdjustments} from '../scripts/stealth-rules.mjs';
 import {visualSenseAllows} from '../scripts/seek.mjs';
 const ID='multi-point-token-vision';
@@ -82,4 +82,8 @@ test('stopping Avoid Notice invalidates its activation cache without touching Se
  await stopExplorationCheck(actor,'avoid-notice');
  await start(subject,'avoid-notice',async()=>{count++;return {native:true};});
  assert.equal(count,1);assert.equal(explorationCheck(actor,'one','search').active,true);
+});
+
+test('stopped exploration messages cannot be reused by explicit updates while prior discovery data remains intact',()=>{
+ const actor=fixture(),message={id:'saved',speaker:{scene:'scene'}};game.messages.set(message.id,message);actor.flags[ID]={explorationChecks:{scene:{search:{message:'saved',active:false}}},discoveries:{door:true}};const token={actor,parent:{id:'scene'}};assert.equal(cachedExplorationMessage(token,'search'),null);assert.deepEqual(actor.flags[ID].discoveries,{door:true});actor.flags[ID].explorationChecks.scene.search.active=true;assert.equal(cachedExplorationMessage(token,'search'),message);
 });

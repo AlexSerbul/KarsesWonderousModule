@@ -1,3 +1,11 @@
+## 1.10.8 — 2026-12-12
+
+- Cache managed wrapper chains weakly per native continuation rather than rebuilding adapters on every call. New adapters invalidate the compiled chain.
+- Normalize v13/v14 detection modes once per observer/visibility query, sharing that snapshot between visual/special/Hidden passes without introducing cross-query cache staleness. Preserve native See the Unseen and other detection filters.
+- Deduplicate sensory targets and pending movement promises. Cancelled/undone movement no longer abandons all scent/hearing preparation; scene replacement aborts stale work.
+- Ignore inactive cached exploration messages without erasing prior discoveries. Attach wall propagation controls to the Basic tab body rather than navigation.
+- Validation: 626 automated tests, syntax checks and package build; operation-count regressions cover wrapper reuse and mode normalization. No live-world frame-time claim.
+
 ## 1.10.7 — 2026-12-12
 
 - Prevent inherited formula-badge hover dice from duplicating the managed Search/Stealth reroll button. Clear inherited formula badges when adopting activity markers and scope the hover fix to managed effects.

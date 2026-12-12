@@ -632,3 +632,5 @@ Door-check dialogs now open on the activating user’s client. The GM privately 
 PC Hearing appears as a blue badge in the Perception sense list, matching native senses. Click it (or use Enter/Space) to configure hearing; acuity/range and detection behavior are unchanged.
 
 Managed exploration markers use one hover reroll control, suppressing inherited formula-badge dice. Native See the Unseen contacts retain their native blue detection filter after successful visibility tests; hearing-only/Hidden contacts retain their outline.
+
+The December 12 optimization sweep reviewed visibility/roof adapters, 3D sensory path caches, exploration sessions, door/peek scheduling, native filters and companion boundaries. Wrapper chains reuse native continuations; mode lists are normalized once per observer/query. Sensory preparation survives cancelled animation promises and aborts across scene reloads. Inactive exploration checks cannot be reused, while discoveries remain intact. No cross-frame detection cache or new native-vision replacement was added. Tests measure operation counts and behavior, not live-world frame times.

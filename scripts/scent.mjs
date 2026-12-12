@@ -187,8 +187,13 @@ export function lookupScent(observer, target, sense) {return system ? system.loo
 export async function prepareScentObserver(observer, targets = [], {includeHearing = false} = {}) {
   if (!system) return null;
   try {
-    await Promise.all([observer, ...targets].map(t => doc(t)?.object?.movementAnimationPromise).filter(Boolean));
-    if (doc(observer)?.object?.isPreview || doc(observer)?.object?.isDragged) return null;
+    const scene=globalThis.canvas?.scene;
+    targets=[...new Set(targets.map(doc))];
+    const animations=new Set([observer,...targets].map(t=>doc(t)?.object?.movementAnimationPromise).filter(Boolean));
+    // Undo/cancelled native movement rejects its animation promise; committed
+    // document positions remain usable. Do not abandon every sense update.
+    await Promise.allSettled([...animations]);
+    if(globalThis.canvas?.scene!==scene||doc(observer)?.object?.isPreview||doc(observer)?.object?.isDragged)return null;
     let result;
     for(let offset=0;offset<Math.max(1,targets.length);offset+=8){
       if(offset)await afterVisionFrame();
@@ -322,7 +327,7 @@ export function installScent(options) {
       const option = document.createElement("option"); option.value = value; option.textContent = text; select.append(option);
     }
     select.value = app.document?.getFlag(ID, "scentBlock") ?? "default";
-    group.append(label, select); (root.querySelector('[data-tab="basic"]') ?? root.querySelector(".standard-form") ?? root.querySelector("form") ?? root).append(group);
+    group.append(label, select); (root.querySelector('.tab[data-tab="basic"]') ?? root.querySelector('section[data-tab="basic"]') ?? root.querySelector(".standard-form") ?? root.querySelector("form") ?? root).append(group);
   };
   Hooks.on("renderWallConfig", renderWall);
   const module = game.modules.get(ID); module.api = {...module.api, prepareScent: prepareScentObserver, scentStats: () => ({...system.stats,
