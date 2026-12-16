@@ -1,3 +1,9 @@
+# 1.10.10
+
+- Reuse unchanged revisioned corner sources during final vision synchronization. Preserve forced refreshes for unversioned sources.
+- Reduce allocation during target sampling and limited-wall checks. Keep native height samples and independent LOS caches.
+- Advance bounded 3D collision caches with a persistent FIFO cursor, reset on invalidation. Added long-session eviction and sample metadata tests.
+
 # 1.10.9
 
 - Remove redundant four-corner source reconstruction across native initialize/add/final-sync callbacks. Changed source state, footprint, parent polygon, source registration or geometry environment still invalidates reuse. Stationary observers reuse geometry across native initialize calls only when the native updateId and all tracked state are unchanged. Explicit syncCorners remains a forced recheck.

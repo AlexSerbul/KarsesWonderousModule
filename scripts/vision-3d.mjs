@@ -25,9 +25,25 @@ export function inVisionAngle(origin, point, observer) {
   const bearing = Math.atan2(point.y - origin.y, point.x - origin.x) * 180 / Math.PI;
   return ((bearing - ((data.rotation ?? 0) + 90 - angle / 2)) % 360 + 360) % 360 <= angle;
 }
+// Keep the FIFO cursor across evictions instead of rescanning deleted slots.
+class CollisionCache extends Map {
+  #oldest;
+  set(key, value) {
+    if (this.size >= 20000 && !this.has(key)) {
+      this.#oldest ??= this.keys();
+      this.delete(this.#oldest.next().value);
+    }
+    return super.set(key, value);
+  }
+  clear() {
+    this.#oldest = undefined;
+    super.clear();
+  }
+}
+
 export class Geometry3DSystem {
   constructor({canvasOf = () => globalThis.canvas, settings = name => game.settings.get(ID, name)} = {}) {
-    Object.assign(this, {canvasOf, settings}); this.epoch = 0; this.wallEpoch = 0; this.geometry = new Map(); this.rays = new Map(); this.inclusions = new Map(); this.native = new Map(); this.preferred = new Map(); this.stats = {rays: 0, hits: 0, queries: 0, batches: 0};
+    Object.assign(this, {canvasOf, settings}); this.epoch = 0; this.wallEpoch = 0; this.geometry = new Map(); this.rays = new CollisionCache(); this.inclusions = new CollisionCache(); this.native = new Map(); this.preferred = new Map(); this.stats = {rays: 0, hits: 0, queries: 0, batches: 0};
   }
   invalidate({walls = false} = {}) {this.epoch++; this.native.clear(); if (walls) {this.wallEpoch++; this.rays.clear(); this.inclusions.clear();}}
   clear() {this.invalidate({walls: true}); this.geometry.clear(); this.preferred.clear();}
@@ -73,7 +89,6 @@ export class Geometry3DSystem {
       const edgeTypes = probe._edgeTypes ?? probe.config?.edgeTypes;
       if (!edgeTypes) throw Error('Native wall edge-type configuration unavailable');
       const result = probe._testEdgeInclusion(edge, edgeTypes);
-      if (this.inclusions.size >= 20000) this.inclusions.delete(this.inclusions.keys().next().value);
       this.inclusions.set(inclusionKey, result); return result;
     }
     if (d.dir) {const [x, y, x2, y2] = d.c, side = Math.sign((x2 - x) * (a.y - y) - (y2 - y) * (a.x - x)); if (side && side === (d.dir === 1 ? -1 : 1)) return false;}
@@ -87,13 +102,16 @@ export class Geometry3DSystem {
     cacheSample('3d-rays', false); this.stats.rays++;
     const c = this.canvasOf();
     let blocked = surfaceCollision(c,a,b,type);
-    const limited = new Set();
+    let firstLimited;
     for (const wall of blocked ? [] : candidates ?? this.query(a, [b])) {
       const t = wallIntersection3D(a, b, wall,{includeTargetContact}); if (t === null || !this.applies(wall, a, observer, type)) continue;
-      if (wall.document[type] === (globalThis.CONST?.WALL_SENSE_TYPES?.LIMITED ?? 10)) {limited.add(t.toFixed(9)); if (limited.size < 2) continue;}
+      if (wall.document[type] === (globalThis.CONST?.WALL_SENSE_TYPES?.LIMITED ?? 10)) {
+        const crossing = t.toFixed(9);
+        firstLimited ??= crossing;
+        if (crossing === firstLimited) continue;
+      }
       blocked = true; break;
     }
-    if (this.rays.size >= 20000) this.rays.delete(this.rays.keys().next().value);
     this.rays.set(cacheKey, blocked); return profileRay(profile, a, b, blocked, '3d');
   }
   safeOrigins(sample, observer) {
@@ -107,7 +125,7 @@ export class Geometry3DSystem {
       const a = {...p, x: p.x - dx, y: p.y - dy}, b = {...p, x: p.x + dx, y: p.y + dy};
       return !blocked(a, b) && !blocked(b, a) && !blocked(a, b, 'move') && !blocked(b, a, 'move');
     });
-    sample.safe = !safe(center) ? [] : sample.origins.filter(p => safe(p) && !blocked(center, p) && !blocked(p, center) && !blocked(center, p, 'move') && !blocked(p, center, 'move'));
+    sample.safe = !safe(center) ? [] : sample.origins.filter(p => (p === center || safe(p)) && !blocked(center, p) && !blocked(p, center) && !blocked(center, p, 'move') && !blocked(p, center, 'move'));
     sample.safeEpoch = this.wallEpoch;
     return sample.safe;
   }

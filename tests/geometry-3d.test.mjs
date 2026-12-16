@@ -310,3 +310,18 @@ test('3D cover does not count a body face touching an opaque wall as exposed',()
   const {engine}=system([{c:[150,-1000,150,1000],sight:20}],{coverMarginPercent:0});
   assert.equal(engine.cover(token('a'),token('t',200,50),{exhaustive:true}).coverType,'blocked');
 });
+
+test('long movement sessions retain the latest 20000 collision entries across invalidations',()=>{
+  const system=new Geometry3DSystem();
+  for(const cache of [system.rays,system.inclusions]){
+    for(let i=0;i<100000;i++)cache.set(i,i%2===0);
+    assert.equal(cache.size,20000);
+    assert.equal(cache.keys().next().value,80000);
+    cache.set(80000,false);
+    assert.equal(cache.size,20000);
+    system.invalidate({walls:true});
+    for(let i=0;i<=20000;i++)cache.set(i,true);
+    assert.equal(cache.size,20000);
+    assert.equal(cache.keys().next().value,1);
+  }
+});

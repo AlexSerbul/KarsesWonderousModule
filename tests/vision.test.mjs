@@ -717,3 +717,13 @@ test('detection modes are normalized once per observer per visibility query, nev
  const run=sightFirst({original:()=>false,enabled:()=>true,parents:()=>[parent],modes:()=>({basicSight:new Miss(),seeInvisibility:new Miss(),hearing:new Miss()}),isToken:()=>true,knownHidden:()=>true,hiddenFilter:()=>({}),report:e=>{throw e;}}),context={tokenVision:true,_createVisibilityTestConfig:()=>({object:target,tests:[]})};
  run.call(context,[],{object:target});assert.equal(reads,1);run.call(context,[],{object:target});assert.equal(reads,2);
 });
+
+test('same-height native samples retain their caches without copying redundant metadata',()=>{
+  let reads=0;
+  const tests=Array.from({length:9},(_,x)=>({point:{x,y:0,z:5},level,los:new Map(),get extra(){reads++;return new Map();}}));
+  const result=targetVisionTests({tests},{center:{x:0,y:0},w:100,h:100});
+  assert.equal(reads,1);
+  assert.equal(result.tests.length,13);
+  tests.forEach((sample,i)=>assert.equal(result.tests[i],sample));
+  assert.equal(new Set(result.tests.slice(9).map(t=>t.extra)).size,4);
+});

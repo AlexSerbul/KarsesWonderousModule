@@ -273,15 +273,21 @@ export function targetVisionTests(config, target) {
   const footprint = [center, ...corners({x: center.x, y: center.y}, target)];
   const tests = [...config.tests];
   if ("_levels" in config.tests) tests._levels = config.tests._levels;
-  const heights = new Set();
-  const templates=config.tests.map(template=>({template,data:visibilityTestData(template)}));
-  const anonymousLevels=new Map();
-  const levelKey=level=>{if(!level||typeof level!=='object')return level;if(level.id!=null)return level.id;if(!anonymousLevels.has(level))anonymousLevels.set(level,anonymousLevels.size);return ['anonymous-level',anonymousLevels.get(level)];};
+  const heights = config.tests.length > 1 ? new Set() : null;
+  let anonymousLevels;
+  const levelKey=level=>{if(!level||typeof level!=='object')return level;if(level.id!=null)return level.id;anonymousLevels ??= new Map();if(!anonymousLevels.has(level))anonymousLevels.set(level,anonymousLevels.size);return ['anonymous-level',anonymousLevels.get(level)];};
   const height=(point,data)=>[point.z,point.elevation,data.elevation,levelKey(data.level)];
-  for (const {template,data} of templates) {
-    const key = JSON.stringify(height(template.point,data));
-    if (heights.has(key)) continue;
-    heights.add(key);
+  for (const template of config.tests) {
+    // Preserve all native tests. Only copy metadata for the first at each height.
+    if (heights) {
+      const elevation = Object.getOwnPropertyDescriptor(template, "elevation");
+      const level = Object.prototype.propertyIsEnumerable.call(template, "level") ? template.level : undefined;
+      const key = JSON.stringify(height(template.point, {level, elevation: elevation?.enumerable ? elevation.value : undefined}));
+      if (heights.has(key)) continue;
+      heights.add(key);
+    }
+    const data = visibilityTestData(template);
+    const extraCaches = Object.keys(data).filter(name => name !== "los" && data[name] instanceof Map);
     for (const point of footprint) {
       // Reuse the identical native template itself, including all its metadata.
       // Do not merge distinct native samples or their separate LOS caches.
@@ -289,7 +295,7 @@ export function targetVisionTests(config, target) {
       const sample={...template.point,x:point.x,y:point.y};
       const test = {...data, point: sample, los: new Map()};
       // Never share cached LOS/hearing decisions between different target points.
-      for (const [name, value] of Object.entries(data)) if (value instanceof Map) test[name] = new Map();
+      for (const name of extraCaches) test[name] = new Map();
       tests.push(test);
     }
   }
@@ -323,8 +329,11 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
     if (enabled() && this.tokenVision && isToken(target)) {
       try {
         let config;
-        const observerSources = Array.from(parents()).filter(source => source.active && source.object && !source.object.isPreview);
-        const activeParents = observerSources.filter(parent => parent.object.vision === parent || parent._kwmPeekDoor);
+        const activeParents = [];
+        for (const source of parents()) {
+          if (source.active && source.object && !source.object.isPreview
+            && (source.object.vision === source || source._kwmPeekDoor)) activeParents.push(source);
+        }
         const configuredModes=new Map();
         const modesFor=parent=>{if(!configuredModes.has(parent))configuredModes.set(parent,Object.entries(parent.object.detectionModes??{}).map(([key,mode])=>[mode.id??key,mode]).filter(([,mode])=>mode.enabled));return configuredModes.get(parent);};
         for (const parent of activeParents) {
@@ -367,7 +376,7 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
         // Hidden means the observer knows this occupied space. Query its physical locations,
         // independently of the target-condition veto, and retain Hidden's native outline.
         // This is a location marker, never precise observation or a new fog/vision source.
-        if (!target.document?.hidden) for (const parent of observerSources.filter(source => source.object.vision === source || source._kwmPeekDoor)) {
+        if (!target.document?.hidden) for (const parent of activeParents) {
           if (!knownHidden(target, parent.object)) continue;
           const filter = hiddenFilter();
           if (!filter) continue;
@@ -539,7 +548,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   }
   Hooks.on("initializeVisionSources", () => {
     for (const source of Array.from(canvas.effects.visionSources.values())) {
-      if (source instanceof MultiPoint) source.syncCorners();
+      if (source instanceof MultiPoint) source.syncCorners({reuse: Number.isFinite(source.updateId)});
     }
   });
 });
