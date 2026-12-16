@@ -50,7 +50,7 @@ function disappearance(actor) {
   return (actor?.itemTypes?.effect ?? []).some(item => !item.isExpired && !item.system?.expired &&
     (item.getFlag?.(ID, "disappearanceSpell") || ["kwm-disappearance", "spell-effect-disappearance", "disappearance"].includes(item.slug ?? item.system?.slug)));
 }
-const targetSignature = target => position(target) + "|" + scentRules(target.actor);
+const targetSignature = (target, rules = scentRules(target.actor)) => position(target) + "|" + rules;
 function scentMask(actor) {
   if (actor?.traits?.has?.("incorporeal") || actor?.system?.traits?.value?.includes("incorporeal")) return true;
   return (actor?.itemTypes?.effect ?? []).some(item => !item.isExpired && !item.system?.expired &&
@@ -140,9 +140,10 @@ export class ScentSystem {
   }
   prepareTarget(record, target) {
     if (!target?.actor || target.id === record.observer.id) return;
-    const sig = targetSignature(target), old = record.targets.get(target.id);
+    const rules = scentRules(target.actor);
+    const sig = targetSignature(target, rules), old = record.targets.get(target.id);
     if (old?.signature === sig) return;
-    this.actorRules.set(target.actor.uuid ?? target.actor.id, scentRules(target.actor));
+    this.actorRules.set(target.actor.uuid ?? target.actor.id, rules);
     const distance=senseDistance(record.observer,target),unlimited=record.sense.range===Infinity||record.sense.range===null;
     // Native PF2e distance includes occupied size/elevation. Reject before any
     // target path/raycast work; missing native distance cannot grant detection.
@@ -173,8 +174,10 @@ export class ScentSystem {
   }
   lookup(observer, target, sense = null) {
     this.stats.reads++; observer = doc(observer); target = doc(target);
-    const current = this.senseOf(observer?.actor), record = this.observers.get(observer?.id);
-    if (!current || !record || record.signature !== this.signature(observer, current)) {cacheSample("sense-area", false); return null;}
+    const record = this.observers.get(observer?.id);
+    if (!record || !record.targets.has(target?.id)) {cacheSample("sense-area", false); return null;}
+    const current = this.senseOf(observer?.actor);
+    if (!current || record.signature !== this.signature(observer, current)) {cacheSample("sense-area", false); return null;}
     if (sense && (sense.range !== current.range || sense.acuity !== current.acuity)) return null;
     const result = record.targets.get(target?.id);
     const hit = record.rules === scentRules(observer.actor) && result?.signature === targetSignature(target); cacheSample("sense-target", hit);
@@ -188,6 +191,11 @@ export async function prepareScentObserver(observer, targets = [], {includeHeari
   if (!system) return null;
   try {
     const scene=globalThis.canvas?.scene;
+    const source = doc(observer);
+    if (source?.parent === scene && !source.object?.isPreview && !source.object?.isDragged && !includeHearing && !system.senseOf(source.actor)) {
+      system.observers.delete(source?.id);
+      return null;
+    }
     targets=[...new Set(targets.map(doc))];
     const animations=new Set([observer,...targets].map(t=>doc(t)?.object?.movementAnimationPromise).filter(Boolean));
     // Undo/cancelled native movement rejects its animation promise; committed
@@ -197,6 +205,7 @@ export async function prepareScentObserver(observer, targets = [], {includeHeari
     let result;
     for(let offset=0;offset<Math.max(1,targets.length);offset+=8){
       if(offset)await afterVisionFrame();
+      if (globalThis.canvas?.scene !== scene) return null;
       const batch=targets.slice(offset,offset+8);
       if(includeHearing)hearingSystem?.prepare(observer,batch);
       result=system.prepare(observer,batch);
@@ -262,7 +271,7 @@ export function installScent(options) {
       } finally {rebuilding = false; rebuildTargets.clear(); rebuildAll=false;}
     });
   };
-  Hooks.on("canvasReady", () => schedule(async () => {system.invalidate(); hearingSystem?.invalidate(); if (get("scentOnMovement")) for (const observer of tokens()) await prepareScentObserver(observer, tokens()); refresh();}));
+  Hooks.on("canvasReady", () => schedule(async () => {system.invalidate(); hearingSystem?.invalidate(); if (get("scentOnMovement")) {const list=tokens(); for (const observer of list) await prepareScentObserver(observer, list);} refresh();}));
   Hooks.on("canvasTearDown", () => {system.invalidate(); hearingSystem?.invalidate(); previousWalls.clear();});
   Hooks.on("updateScene", (scene, change) => {
     if (scene.id === canvas.scene?.id && Object.keys(change).some(key => ["grid", "width", "height", "padding", "background", "levels"].includes(key))) rebuild();
@@ -303,14 +312,16 @@ export function installScent(options) {
     if(silenceAura(actor)||(hearingSystem.silenceVolumes??[]).some(v=>v.actor===id)){hearingSystem.invalidate();invalidateExplorationEnvironment();}
     if (system.actorRules.get(id) === rules) return;
     system.actorRules.set(id, rules);
+    const affected = tokens().filter(target => target.actor.uuid === actor.uuid);
     for (const record of [...system.observers.values(), ...hearingSystem.observers.values()]) {
       if (record.observer.actor.uuid === actor.uuid) record.targets.clear();
-      for (const target of tokens()) if (target.actor.uuid === actor.uuid) record.targets.delete(target.id);
+      else for (const target of affected) record.targets.delete(target.id);
     }
     schedule(async () => {
-      const list = tokens();
+      const list = tokens(), targets = list.filter(target => target.actor.uuid === actor.uuid);
+      if (!targets.length) return;
       for (const observer of list) if (get("scentOnMovement") || system.observers.has(observer.id)) await prepareScentObserver(observer,
-        observer.actor.uuid === actor.uuid ? list : list.filter(target => target.actor.uuid === actor.uuid));
+        observer.actor.uuid === actor.uuid ? list : targets);
       // Target-specific scent masking is evaluated by the existing sense audit, not by rebuilding areas.
       refresh();
     });

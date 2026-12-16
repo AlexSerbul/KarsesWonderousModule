@@ -55,17 +55,17 @@ export function sampleVisibility(origins, targets, blocked, {rules = DEFAULT_COV
   const total = targets.reduce((s, p) => s + (p.weight ?? 1), 0);
   if (!total || !origins.length) return {status: 'unavailable', reason: 'No safe 3D origins or target points'};
   Object.assign(metrics, {totalWeight: total, uniquePoints: targets.length, rays: 0, classifiedPoints: 0, subdivisions: 0, intervalStops: 0});
-  const ordered = targets.slice().sort((a, b) => Number(preferred.has(pointKey3D(b))) - Number(preferred.has(pointKey3D(a))) || Number(!!b.central) - Number(!!a.central)
+  const ordered = targets.slice().sort((a, b) => (preferred.size ? Number(preferred.has(pointKey3D(b))) - Number(preferred.has(pointKey3D(a))) : 0) || Number(!!b.central) - Number(!!a.central)
     || Math.hypot(a.x - origins[0].x, a.y - origins[0].y, (a.elevation - origins[0].elevation) * zScale)
       - Math.hypot(b.x - origins[0].x, b.y - origins[0].y, (b.elevation - origins[0].elevation) * zScale));
-  const states = origins.map(origin => ({origin, visible: 0, remaining: total, pending: [...ordered]}));
+  const states = origins.map(origin => ({origin, visible: 0, remaining: total, cursor: 0}));
   const bounds = () => ({min: Math.max(...states.map(s => s.visible)) / total * 100, max: Math.max(...states.map(s => s.visible + s.remaining)) / total * 100});
   const result = (b, type) => ({status: 'calculated', coverType: type, category: COVER_TYPES[type].label, bonus: COVER_TYPES[type].bonus,
     visibilityMin: b.min, visibilityMax: b.max, percentage: b.min === b.max ? b.min : null,
     visible: b.min === b.max ? b.min / 100 * total : null, total, metrics, counts: states.map(s => s.remaining ? null : s.visible)});
   while (states.some(s => s.remaining)) {
     for (const s of states) {
-      if (!s.pending.length) continue;
+      if (s.cursor >= ordered.length) continue;
       const visit = points => {
         let classification = !exhaustive && classify ? classify(s.origin, points) : null;
         if (classification === true || classification === false) {
@@ -86,7 +86,8 @@ export function sampleVisibility(origins, targets, blocked, {rules = DEFAULT_COV
         return false;
       };
       // A small adaptive region preserves interval checks between work units.
-      const batch = s.pending.splice(0, classify && !exhaustive ? Math.min(16, s.pending.length) : 1);
+      const batch = ordered.slice(s.cursor, s.cursor + (classify && !exhaustive ? 16 : 1));
+      s.cursor += batch.length;
       if (visit(batch) && any) return {visible: true, metrics};
       if (!exhaustive && !any) {
         const b = bounds(), type = intervalCategory(b.min, b.max, rules);

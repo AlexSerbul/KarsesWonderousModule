@@ -335,11 +335,24 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
             && (source.object.vision === source || source._kwmPeekDoor)) activeParents.push(source);
         }
         const configuredModes=new Map();
-        const modesFor=parent=>{if(!configuredModes.has(parent))configuredModes.set(parent,Object.entries(parent.object.detectionModes??{}).map(([key,mode])=>[mode.id??key,mode]).filter(([,mode])=>mode.enabled));return configuredModes.get(parent);};
+        const modesFor = parent => {
+          if (configuredModes.has(parent)) return configuredModes.get(parent);
+          const groups = {visual: [], unseen: [], special: []};
+          for (const [key, mode] of Object.entries(parent.object.detectionModes ?? {})) {
+            if (!mode.enabled) continue;
+            const id = mode.id ?? key;
+            const bucket = id === "basicSight" || id === "lightPerception" ? groups.visual
+              : id === "seeInvisibility" ? groups.unseen : groups.special;
+            bucket.push([id, mode]);
+          }
+          configuredModes.set(parent, groups);
+          return groups;
+        };
         for (const parent of activeParents) {
           if (!parent.active || parent.object?.vision !== parent && !parent._kwmPeekDoor || parent.object.isPreview) continue;
           // v13 arrays and v14 records are normalized once per observer/test.
-          const visualModes = modesFor(parent).filter(([id])=>["basicSight","lightPerception"].includes(id));
+          const visualModes = modesFor(parent).visual;
+          if (!visualModes.length) continue;
           for (const corner of [parent, ...(parent._mpvChildren ?? [])]) {
             if (!corner.active || corner.object !== parent.object) continue;
             config ??= targetVisionTests(this._createVisibilityTestConfig(
@@ -356,7 +369,7 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
         // Do not rely on the center-based native fallback to select special-sense candidates.
         // Retain its evaluators, filters and only already checked observer sources.
         for (const visualOnly of [true,false]) for (const parent of activeParents) {
-          const configured = modesFor(parent).filter(([id])=>!["basicSight","lightPerception"].includes(id)&&(id==='seeInvisibility')===visualOnly);
+          const configured = modesFor(parent)[visualOnly ? "unseen" : "special"];
           for (const [id, mode] of configured) {
             const detector = modes()[id];
             if (typeof detector?.testVisibility !== "function" || typeof detector.constructor?.getDetectionFilter !== "function") continue;
@@ -389,7 +402,7 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
           });
           if ("_levels" in config.tests) tests._levels = config.tests._levels;
           const location = {...config, object: null, tests};
-          const visual = modesFor(parent).filter(([id])=>["basicSight","lightPerception"].includes(id));
+          const visual = modesFor(parent).visual;
           for (const source of [parent, ...(parent._mpvChildren ?? [])]) {
             if (!source.active || source.object !== parent.object) continue;
             for (const [id, mode] of visual) {

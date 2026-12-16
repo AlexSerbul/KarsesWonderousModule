@@ -1,3 +1,7 @@
+# 1.10.11
+
+- Cache up to 256 completed 3D cover pairs with geometry, environment, radius and settings invalidation. Reuse a single spatial query for blocked 3D sight samples, group detection modes once per observer and reuse roof source lists. Skip scent batch waits for observers without scent and avoid repeated token scans during actor updates.
+
 # 1.10.10
 
 - Reuse unchanged revisioned corner sources during final vision synchronization. Preserve forced refreshes for unversioned sources.

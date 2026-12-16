@@ -462,3 +462,11 @@ test('wall propagation controls append to the Basic tab body rather than its nav
  globalThis.HTMLElement=class{};globalThis.document={createElement:()=>({className:'',append(){}})};const root=new HTMLElement();root.querySelector=selector=>{assert.notEqual(selector,'[data-tab="basic"]');return selector==='.tab[data-tab="basic"]'?{append(){appended++;}}:null;};
  try{await f.dispatch('renderWallConfig',{document:{getFlag:()=>null}},root);assert.equal(appended,1);}finally{for(const [key,value]of Object.entries(previous))if(value===undefined)delete globalThis[key];else globalThis[key]=value;}
 });
+
+test('non-scent observers skip animation waits and target batches',async()=>{
+  const {target}=fixture();
+  let reads=0;
+  const sample={object:{get movementAnimationPromise(){reads++;return null;}}};
+  assert.equal(await prepareScentObserver(target,Array.from({length:100},()=>({...sample}))),null);
+  assert.equal(reads,0);
+});

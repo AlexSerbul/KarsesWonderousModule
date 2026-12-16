@@ -9,10 +9,12 @@ export function cornerOcclusion(original, {enabled, parents, stats = {matches: 0
     const shapes = new Map(), unions = new Map(), groups = new Map();
     for (const parent of parents()) {
       if (!parent?.active || parent.object?.vision !== parent || parent.object?.isPreview) continue;
+      const sources = roofSources(parent, cornersEnabled).slice(1);
+      if (!sources.length) continue;
       for (const key of ["los", "shape", "fov"]) {
         const shape = parent[key];
         if (!shape) continue;
-        const children = roofSources(parent, cornersEnabled).slice(1)
+        const children = sources
           .map(child => child[key]).filter(Boolean);
         if (!children.length) continue;
         shapes.set(shape, children);

@@ -325,3 +325,37 @@ test('long movement sessions retain the latest 20000 collision entries across in
     assert.equal(cache.keys().next().value,1);
   }
 });
+
+test('blocked 3D visual samples share one wall query and cached repeats need none',()=>{
+ const wall={c:[100,-500,100,500],sight:20,move:1,door:1,ds:0};
+ const {engine}=system([wall]),observer=token('observer',250,50),target=token('target',-50,50);
+ engine.safeOrigins(engine.prepareGeometry(observer),observer);
+ const before=engine.stats.queries;
+ assert.equal(engine.visible(observer,target),false);
+ assert.equal(engine.stats.queries-before,1);
+ assert.equal(engine.visible(observer,target),false);
+ assert.equal(engine.stats.queries-before,1);
+ wall.ds=1;engine.invalidate({walls:true});
+ assert.equal(engine.visible(observer,target),true);
+});
+
+test('cover reuse survives ray evictions but respects changes to either token, settings and walls',()=>{
+ const wall={c:[150,-500,150,500],sight:20,move:1,door:1,ds:0};
+ const {engine,settings}=system([wall]),a=token('a'),b=token('b',350,50);
+ const first=engine.cover(a,b);
+ assert.equal(first.coverType,'blocked');
+ first.coverType='none';
+ engine.rays.clear();
+ const cached=engine.cover(a,b);
+ assert.equal(cached.coverType,'blocked');
+ assert.equal(cached.metrics.resultCacheHit,true);
+ assert.equal(cached.metrics.rays,0);
+ for(const change of [()=>a.center.x++,()=>b.center.y++,()=>settings.coverMarginPercent=25,
+    ()=>settings.geometry3DHierarchy=true,()=>a.vision={data:{externalRadius:12}}]){
+   change();
+   assert.ok(!engine.cover(a,b).metrics.resultCacheHit);
+   assert.equal(engine.cover(a,b).metrics.resultCacheHit,true);
+ }
+ wall.ds=1;engine.invalidate({walls:true});
+ assert.equal(engine.cover(a,b).coverType,'none');
+});

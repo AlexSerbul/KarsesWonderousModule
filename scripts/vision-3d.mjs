@@ -42,10 +42,11 @@ class CollisionCache extends Map {
 }
 
 export class Geometry3DSystem {
+  coverResults = new Map();
   constructor({canvasOf = () => globalThis.canvas, settings = name => game.settings.get(ID, name)} = {}) {
     Object.assign(this, {canvasOf, settings}); this.epoch = 0; this.wallEpoch = 0; this.geometry = new Map(); this.rays = new CollisionCache(); this.inclusions = new CollisionCache(); this.native = new Map(); this.preferred = new Map(); this.stats = {rays: 0, hits: 0, queries: 0, batches: 0};
   }
-  invalidate({walls = false} = {}) {this.epoch++; this.native.clear(); if (walls) {this.wallEpoch++; this.rays.clear(); this.inclusions.clear();}}
+  invalidate({walls = false} = {}) {this.epoch++; this.native.clear(); this.coverResults.clear(); if (walls) {this.wallEpoch++; this.rays.clear(); this.inclusions.clear();}}
   clear() {this.invalidate({walls: true}); this.geometry.clear(); this.preferred.clear();}
   scale() {const c = this.canvasOf(); return c.dimensions?.distancePixels ?? c.grid.size / c.grid.distance;}
   signature(token) {const d = doc(token), o = d.object ?? token, c = this.canvasOf(); return JSON.stringify([d.parent?.id, Number.isFinite(d.x) && Number.isFinite(d.y) ? [d.x, d.y] : o.center, d.elevation, d.width, d.height, d.level?.id ?? d.level, d.actor?.system?.traits?.size?.value, d.actor?.getFlag?.(ID, 'dimensions3D'), d.getFlag?.(ID, 'dimensions3D'), this.scale(), c.grid.size, c.grid.getTopLeftPoint?.({i: 0, j: 0}), c.dimensions?.sceneX, c.dimensions?.sceneY]);}
@@ -103,7 +104,7 @@ export class Geometry3DSystem {
     const c = this.canvasOf();
     let blocked = surfaceCollision(c,a,b,type);
     let firstLimited;
-    for (const wall of blocked ? [] : candidates ?? this.query(a, [b])) {
+    for (const wall of blocked ? [] : typeof candidates === "function" ? candidates() : candidates ?? this.query(a, [b])) {
       const t = wallIntersection3D(a, b, wall,{includeTargetContact}); if (t === null || !this.applies(wall, a, observer, type)) continue;
       if (wall.document[type] === (globalThis.CONST?.WALL_SENSE_TYPES?.LIMITED ?? 10)) {
         const crossing = t.toFixed(9);
@@ -115,7 +116,8 @@ export class Geometry3DSystem {
     this.rays.set(cacheKey, blocked); return profileRay(profile, a, b, blocked, '3d');
   }
   safeOrigins(sample, observer) {
-    if (sample.safeEpoch === this.wallEpoch) return sample.safe;
+    const radius = externalRadius(observer);
+    if (sample.safeEpoch === this.wallEpoch && sample.safeRadius === radius) return sample.safe;
     const center = sample.origins[0];
     const probes = sample.origins.flatMap(p => [{...p, x: p.x - 2, y: p.y - 2}, {...p, x: p.x + 2, y: p.y + 2}]);
     const candidates = this.query(center, probes);
@@ -126,10 +128,10 @@ export class Geometry3DSystem {
       return !blocked(a, b) && !blocked(b, a) && !blocked(a, b, 'move') && !blocked(b, a, 'move');
     });
     sample.safe = !safe(center) ? [] : sample.origins.filter(p => (p === center || safe(p)) && !blocked(center, p) && !blocked(p, center) && !blocked(center, p, 'move') && !blocked(p, center, 'move'));
-    sample.safeEpoch = this.wallEpoch;
+    sample.safeEpoch = this.wallEpoch; sample.safeRadius = radius;
     return sample.safe;
   }
-  cachedSafeOrigins(token) {const sample = this.peekGeometry(token); return sample?.safeEpoch === this.wallEpoch ? sample.safe : [];}
+  cachedSafeOrigins(token) {const sample = this.peekGeometry(token); return sample?.safeEpoch === this.wallEpoch && sample.safeRadius === externalRadius(token) ? sample.safe : [];}
   alignSource(token, source) {
     const sample = this.prepareGeometry(token), center = sample.origins[0];
     if (Number.isFinite(source?.x) && Number.isFinite(source?.y) && (center.x !== source.x || center.y !== source.y)) {
@@ -137,12 +139,14 @@ export class Geometry3DSystem {
     }
     this.safeOrigins(sample, token); return sample;
   }
-  classifier(observer) {
+  classifier(observer, candidates) {
+    let surfaces;
     return (origin, points) => {
-      const walls = this.query(origin, points);
+      const walls = candidates ? candidates() : this.query(origin, points);
       const c = this.canvasOf();
-      const surfaces = (c.tiles?.placeables?.length ?? c.scene?.tiles?.size ?? 0)>0 || typeof c.scene?.testSurfaceCollision === 'function' && (typeof c.scene?.getSurfaces !== 'function' || c.scene.getSurfaces({type: 'sight'}).length > 0);
-      if (!walls.length && !surfaces) return true;
+      surfaces ??= (c.tiles?.placeables?.length ?? c.scene?.tiles?.size ?? 0)>0 || typeof c.scene?.testSurfaceCollision === 'function' && (typeof c.scene?.getSurfaces !== 'function' || c.scene.getSurfaces({type: 'sight'}).length > 0);
+      if (!walls.length) return surfaces ? null : true;
+      if (points.length === 1) return null;
       const xs = points.map(p => p.x), ys = points.map(p => p.y), zs = points.map(p => p.elevation);
       const corners = []; for (const x of [Math.min(...xs), Math.max(...xs)]) for (const y of [Math.min(...ys), Math.max(...ys)]) for (const elevation of [Math.min(...zs), Math.max(...zs)]) corners.push({x, y, elevation});
       // A normal, two-way rectangular wall's shadow is convex beyond its plane. Prove
@@ -159,14 +163,29 @@ export class Geometry3DSystem {
     const baseOrigins = this.safeOrigins(a, attacker), metrics = {}, rules=getCoverRules({get: (_id, name) => this.settings(name)});
     const footprint=sample=>({center:{x:sample.dim.x,y:sample.dim.y},w:sample.dim.right-sample.dim.left,h:sample.dim.back-sample.dim.top});
     const af=footprint(a),tf=footprint(t),margin=coverMargin(af,tf,this.canvasOf().grid.size,this.settings('coverMarginPercent'));
+    const hierarchy = !!this.settings('geometry3DHierarchy');
+    // Sample identity changes with position, dimensions, level or elevation.
+    // A fresh safe-origin array also invalidates a realigned native source.
+    const signature = JSON.stringify([margin, rules, hierarchy, externalRadius(attacker)]);
+    const cached = this.coverResults.get(preferredKey);
+    if (!profile && !exhaustive && cached?.origins === baseOrigins && cached.target === t && cached.signature === signature) {
+      const hit = structuredClone(cached.result);
+      Object.assign(hit.metrics, {resultCacheHit:true, rays:0, collisionCacheHits:0, collisionCacheMisses:0, wallQueries:0});
+      return hit;
+    }
+    // All translated samples stay inside the two token footprints.
+    let walls;
+    const candidates = () => walls ??= this.query(a.origins[0], [...a.origins, ...[a,t].flatMap(({dim}) =>
+      [{x:dim.left,y:dim.top},{x:dim.right,y:dim.back}])]);
+    const coverRay = (from,to) => this.blocked(from,to,attacker,profile,'sight',candidates);
     // Cube vertices on a wall are not exposed body: sample just inside the
     // outer footprint, retaining elevations, internal grid seams and weights.
     // Each XY corner has two height samples; give the center equal combined
     // weight so full-height walls preserve the configured five-point mapping.
     const targetPoints=t.points.map(point=>({...marginPoint(point,tf,0,0),weight:point.weight*(point.central?2:1)}));
     const currentKeys = new Set(targetPoints.map(pointKey3D)), preferred = new Set([...(this.preferred.get(preferredKey) ?? [])].filter(k => currentKeys.has(k)));
-    const classifier=this.settings('geometry3DHierarchy')?this.classifier(attacker):null;
-    const baseline=sampleVisibility(baseOrigins,targetPoints,(from,to)=>this.blocked(from,to,attacker,profile),{rules,exhaustive,preferred,classify:classifier,metrics,zScale:this.scale()});
+    const classifier=hierarchy?this.classifier(attacker,candidates):null;
+    const baseline=sampleVisibility(baseOrigins,targetPoints,coverRay,{rules,exhaustive,preferred,classify:classifier,metrics,zScale:this.scale()});
     let result=baseline,origins=baseOrigins,trials=1;
     // No translated trial can improve a full view, or change a category which is
     // uniform above the proven lower bound. Keep ordinary clear attacks cheap.
@@ -184,21 +203,30 @@ export class Geometry3DSystem {
       const targetPoint=(origin,point)=>marginPoint(point,tf,origin.shift.x,origin.shift.y);
       // Every origin owns one coherent translated target set. Weighted interval
       // bounds span ALL trials, never union partial views or compare categories.
-      result=sampleVisibility(origins,targetPoints,(from,to)=>this.blocked(from,from.shift.x||from.shift.y?targetPoint(from,to):to,attacker,profile),{rules,exhaustive,preferred,
+      result=sampleVisibility(origins,targetPoints,(from,to)=>coverRay(from,from.shift.x||from.shift.y?targetPoint(from,to):to),{rules,exhaustive,preferred,
         classify:classifier?(from,points)=>classifier(from,from.shift.x||from.shift.y?points.map(p=>targetPoint(from,p)):points):null,metrics,zScale:this.scale()});
     }
     this.preferred.set(preferredKey, preferred); if (this.preferred.size > 1000) this.preferred.delete(this.preferred.keys().next().value);
     Object.assign(metrics, {rawPoints: t.rawCount, deduplicated: t.rawCount - t.points.length, columns: t.columns.length,
       marginTrials:trials,marginPixels:margin,collisionCacheHits: this.stats.hits - before.hits, collisionCacheMisses: this.stats.rays - before.rays, wallQueries: this.stats.queries - before.queries});
     if (profile) profile.points = [...origins, ...targetPoints]; finishProfile(profile, {...result, metrics});
-    return {...result, geometryMode: '3d', calculationMode: '3d-margin',marginPixels:margin,baselineVisibilityMin:baseline.visibilityMin, metrics};
+    const output = {...result, geometryMode: '3d', calculationMode: '3d-margin',marginPixels:margin,baselineVisibilityMin:baseline.visibilityMin, metrics};
+    if (!profile && output.status === 'calculated') {
+      if (this.coverResults.size >= 256 && !cached) this.coverResults.delete(this.coverResults.keys().next().value);
+      this.coverResults.set(preferredKey, {origins:baseOrigins, target:t, signature, result:structuredClone(output)});
+    }
+    return output;
   }
   visible(observer, target, {testPoint=null}={}) {
     const a = this.prepareGeometry(observer), t = this.prepareGeometry(target), profile = beginProfile('3d-vision');
     const allowed=testPoint?new Map():null,canSee=point=>{if(!testPoint)return true;const key=pointKey3D(point);if(!allowed.has(key))allowed.set(key,testPoint(point));return allowed.get(key);};
     // A cube corner touching an opaque wall is not a visible sliver of its body.
     // Keep this strict endpoint test separate from cover/origin-safety ray caches.
-    const result = sampleVisibility(this.safeOrigins(a, observer), t.points, (a, b) => !inVisionAngle(a, b, observer) || !canSee(b) || this.blocked(a, b, observer, profile,'sight',null,true), {any: true, zScale: this.scale()});
+    const origins = this.safeOrigins(a, observer);
+    // One enclosing query per pair, only after a ray misses the cache.
+    let walls;
+    const candidates = () => walls ??= this.query(origins[0], [...origins, ...t.points]);
+    const result = sampleVisibility(origins, t.points, (a, b) => !inVisionAngle(a, b, observer) || !canSee(b) || this.blocked(a, b, observer, profile,'sight',candidates,true), {any: true, zScale: this.scale()});
     if (profile) profile.points = [...a.origins, ...t.points]; finishProfile(profile, result);
     return result.visible === true;
   }
