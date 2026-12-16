@@ -1,4 +1,5 @@
 import {installHearingConfiguration} from './hearing.mjs';
+import {beginProfile,finishProfile} from './detection-debug.mjs';
 import {rememberTruesightVisual} from './truesight-contact.mjs';
 import {chainMethod} from './wrappers.mjs';
 import {installRealTime} from "./real-time.mjs";
@@ -109,13 +110,18 @@ export function corners(source, token) {
 }
 
 /** Fail closed; no fallback to an unchecked origin. Two directions are conservative for one-way walls. */
-export function safeOrigin(source, point, backend, generation = 14, type = "sight") {
+function originSafety(source, backend, generation, type) {
   if (![13, 14].includes(generation) || typeof backend?.testCollision !== "function") return false;
   // Core levels and segment bounds were added in v14; v13 has no source.level.
   if (generation === 14 && !source.level) return false;
   const origin = {x: source.x, y: source.y, elevation: source.elevation};
   const config = {type, mode: "any", source, useThreshold: false};
   if (generation === 14) Object.assign(config, {level: source.level, tMin: 0, tMax: 1});
+  return {origin,config};
+}
+export function safeCenter(source, backend, generation = 14, type = "sight") {
+  const safety=originSafety(source,backend,generation,type);if(!safety)return false;
+  const {origin,config}=safety;
   // A source exactly on a wall can otherwise bypass collision tests at t=0.
   for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
     const a = {...origin, x: origin.x - dx, y: origin.y - dy};
@@ -123,6 +129,11 @@ export function safeOrigin(source, point, backend, generation = 14, type = "sigh
     if (backend.testCollision(a, b, config) !== false
       || backend.testCollision(b, a, config) !== false) return false;
   }
+  return true;
+}
+export function safeOrigin(source, point, backend, generation = 14, type = "sight", centerChecked = false) {
+  const safety=originSafety(source,backend,generation,type);if(!safety||!centerChecked&&!safeCenter(source,backend,generation,type))return false;
+  const {origin,config}=safety;
   // Check a small safety margin around the origin too: avoid placing it directly on a wall.
   for (const [dx, dy] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) {
     const end = {...point, x: point.x + dx, y: point.y + dy};
@@ -145,17 +156,21 @@ export function install({Base, enabled, backend, clone, report, generation = 14,
   return class MultiPointVisionSource extends Base {
     // No field initializers: core constructors may call virtual methods.
     initialize(data = {}, options = {}) {
+      // Native updateId tracks polygon changes. Retain a completed cycle only
+      // when core can prove its shape is unchanged; legacy/custom sources
+      // without that revision and explicit resets always rebuild.
+      if(options.reset||!Number.isFinite(this._mpvSyncState?.updateId))this._mpvSyncState=null;
       if (threeDEnabled() && this.object?.document && !this.object.isPreview) {
         const dim = dimensions3D(this.object, canvas.dimensions?.distancePixels ?? canvas.grid.size / canvas.grid.distance, canvas.grid.size);
         data = {...data, elevation: dim.bottom + dim.height * dim.eyePercent / 100};
       }
       const result = super.initialize(data, options);
-      this.syncCorners();
+      this.syncCorners({reuse:true});
       return result;
     }
     add() {
       const result = super.add();
-      this.syncCorners();
+      this.syncCorners({reuse:true});
       return result;
     }
     remove() {
@@ -167,6 +182,7 @@ export function install({Base, enabled, backend, clone, report, generation = 14,
       return super.destroy();
     }
     clearCorners() {
+      this._mpvSyncState=null;
       const children = this._mpvChildren;
       this._mpvChildren = [];
       for (const child of children ?? []) {
@@ -174,8 +190,9 @@ export function install({Base, enabled, backend, clone, report, generation = 14,
         child.destroy();
       }
     }
-    syncCorners() {
+    syncCorners({reuse=false}={}) {
       if (this._mpvSyncing) return;
+      const profile=beginProfile('five-point-sync');if(profile)profile.reuse=reuse;
       this._mpvSyncing = true;
       try {
         const token = this.object;
@@ -188,13 +205,21 @@ export function install({Base, enabled, backend, clone, report, generation = 14,
         const windowPolicy = !!singleWindowCone();
         if (this._mpvWindowPolicy !== windowPolicy) {this.clearCorners(); this._mpvWindowPolicy = windowPolicy;}
         const physical = globalThis.CONFIG?.Canvas?.polygonBackends?.move;
-        const points = corners(this, token).filter(p => safeOrigin(this, p, backend(), generation)
-            && (!physical?.testCollision || safeOrigin(this, p, physical, generation, "move")));
+        const sight=backend(),signature=JSON.stringify([this.data,this.blinded,this.suppression,token.w,token.h,windowPolicy]);
+        const previous=this._mpvSyncState;
+        this._mpvSyncStats??={builds:0,reused:0,fullResets:0,incrementalUpdates:0,registrations:0};
+        if(reuse&&previous?.signature===signature&&previous.sight===sight&&previous.physical===physical&&previous.level===this.level
+          && previous.los===this.los&&previous.shape===this.shape&&previous.fov===this.fov&&previous.updateId===this.updateId&&previous.epoch===geometry3D.epoch&&previous.wallEpoch===geometry3D.wallEpoch
+          && this._mpvChildren.every(child=>child.active&&child.object===token)){this._mpvSyncStats.reused++;return;}
+        const centerClear=safeCenter(this,sight,generation)&&(!physical?.testCollision||safeCenter(this,physical,generation,'move'));
+        const points = centerClear?corners(this, token).filter(p => safeOrigin(this, p, sight, generation,'sight',true)
+            && (!physical?.testCollision || safeOrigin(this, p, physical, generation, "move",true))):[];
         while (this._mpvChildren.length > points.length) {
           const child = this._mpvChildren.pop();
           child.remove();
           child.destroy();
         }
+        const configuration=JSON.stringify([{...this.data,x:undefined,y:undefined},this.blinded,this.suppression,windowPolicy,token.w,token.h]);
         for (const [index, point] of points.entries()) {
           const child = this._mpvChildren[index] ??= new CornerVisionSource({object: token,
             sourceId: `${this.sourceId}.${ID}.${index}`});
@@ -203,16 +228,27 @@ export function install({Base, enabled, backend, clone, report, generation = 14,
           // Full data retains PF2e's prepared senses, radius, angle, mode, level, and elevation.
           child.blinded = this.blinded;
           child.suppression = this.suppression;
-          child.initialize({...clone(this.data), ...point}, {reset: true});
+          // Let core diff an ordinary XY move. Resetting to defaults on every
+          // frame unnecessarily reconfigures unchanged source/rendering data.
+          // Same-position refreshes and any configuration/environment change
+          // still reset, forcing native polygon invalidation when required.
+          const incremental=child._mpvConfiguration===configuration&&child._mpvEpoch===geometry3D.epoch&&child._mpvWallEpoch===geometry3D.wallEpoch
+            &&child._mpvSight===sight&&child._mpvPhysical===physical&&(child.x!==point.x||child.y!==point.y);
+          child.initialize({...clone(this.data), ...point}, {reset: !incremental});
+          this._mpvSyncStats[incremental?'incrementalUpdates':'fullResets']++;
+          child._mpvConfiguration=configuration;child._mpvEpoch=geometry3D.epoch;child._mpvWallEpoch=geometry3D.wallEpoch;child._mpvSight=sight;child._mpvPhysical=physical;
           child.blinded = this.blinded;
           child.suppression = this.suppression;
-          child.add();
+          if(child.attached!==true){child.add();this._mpvSyncStats.registrations++;}
         }
+        this._mpvSyncStats.builds++;
+        this._mpvSyncState={signature,sight,physical,level:this.level,los:this.los,shape:this.shape,fov:this.fov,updateId:this.updateId,epoch:geometry3D.epoch,wallEpoch:geometry3D.wallEpoch};
       } catch (error) {
         this.clearCorners();
         report(error);
       } finally {
         this._mpvSyncing = false;
+        if(profile)finishProfile(profile,{...this._mpvSyncStats,corners:this._mpvChildren?.length??0});
       }
     }
   };
@@ -238,13 +274,20 @@ export function targetVisionTests(config, target) {
   const tests = [...config.tests];
   if ("_levels" in config.tests) tests._levels = config.tests._levels;
   const heights = new Set();
-  for (const template of config.tests) {
-    const data = visibilityTestData(template);
-    const key = JSON.stringify([template.point.z, template.point.elevation ?? data.elevation, template.level?.id]);
+  const templates=config.tests.map(template=>({template,data:visibilityTestData(template)}));
+  const anonymousLevels=new Map();
+  const levelKey=level=>{if(!level||typeof level!=='object')return level;if(level.id!=null)return level.id;if(!anonymousLevels.has(level))anonymousLevels.set(level,anonymousLevels.size);return ['anonymous-level',anonymousLevels.get(level)];};
+  const height=(point,data)=>[point.z,point.elevation,data.elevation,levelKey(data.level)];
+  for (const {template,data} of templates) {
+    const key = JSON.stringify(height(template.point,data));
     if (heights.has(key)) continue;
     heights.add(key);
     for (const point of footprint) {
-      const test = {...data, point: {...template.point, x: point.x, y: point.y}, los: new Map()};
+      // Reuse the identical native template itself, including all its metadata.
+      // Do not merge distinct native samples or their separate LOS caches.
+      if(point.x===template.point.x&&point.y===template.point.y)continue;
+      const sample={...template.point,x:point.x,y:point.y};
+      const test = {...data, point: sample, los: new Map()};
       // Never share cached LOS/hearing decisions between different target points.
       for (const [name, value] of Object.entries(data)) if (value instanceof Map) test[name] = new Map();
       tests.push(test);
@@ -331,8 +374,8 @@ export function sightFirst({original, enabled, parents, modes, isToken, report, 
           config ??= targetVisionTests(this._createVisibilityTestConfig(
             generation === 14 && !Array.isArray(points) ? [points] : points, options), target);
           const tests = config.tests.map(template => {
-            const test = {...visibilityTestData(template), point: {...template.point}};
-            for (const [key, value] of Object.entries(visibilityTestData(template))) if (value instanceof Map) test[key] = new Map();
+            const data=visibilityTestData(template),test = {...data, point: {...template.point}};
+            for (const [key, value] of Object.entries(data)) if (value instanceof Map) test[key] = new Map();
             return test;
           });
           if ("_levels" in config.tests) tests._levels = config.tests._levels;
@@ -447,7 +490,7 @@ if (typeof Hooks !== "undefined") Hooks.once("setup", () => {
   const proto = CONFIG.Token.objectClass.prototype;
   chainMethod(proto,'initializeVisionSource','CONFIG.Token.objectClass.prototype.initializeVisionSource',original=>function (...args) {
     const result = original.apply(this, args);
-    if (this.vision instanceof MultiPoint) this.vision.syncCorners();
+    if (this.vision instanceof MultiPoint) this.vision.syncCorners({reuse:true});
     return result;
   },'WRAPPER');
   installCornerOcclusion({enabled: () => game.settings.get(ID, key),

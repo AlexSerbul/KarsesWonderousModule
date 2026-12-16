@@ -1,3 +1,13 @@
+# 1.10.9
+
+- Remove redundant four-corner source reconstruction across native initialize/add/final-sync callbacks. Changed source state, footprint, parent polygon, source registration or geometry environment still invalidates reuse. Stationary observers reuse geometry across native initialize calls only when the native updateId and all tracked state are unchanged. Explicit syncCorners remains a forced recheck.
+- Use native differential initialization for ordinary XY movement and retain already-attached source registrations. Full resets remain mandatory for configuration/elevation/environment changes and stationary forced refreshes.
+- Batch the identical center-wall safety tests once per backend per reconstruction; retain every corner margin test, both ray directions and separate sight/movement gates. No movement throttling or approximate LOS.
+- Avoid appending an identical native target sample a second time. Preserve native samples, height/level separation and independent LOS caches; reuse the existing managed wrapper cache for roof masks.
+- Add bounded five-point timing profiles and source reconstruction/reuse counters to GM debug exports. Disabled profiling never reads the clock.
+- Private-scene operation-count replay: 634 walls, 42 lights (40 animated), 2 tiles. For 40 movement steps with three source callbacks, identical accepted corner positions used 3,840 versus 17,280 safety tests (77.8% fewer) and 160 versus 480 corner initializations (66.7% fewer). Full source resets and collection registrations each fell from 480 to 4; the other 156 updates were native incremental XY changes. This fixture stubs native rendering and does not measure browser FPS. Scene/actor data and artwork are not bundled.
+- Validation: 635 tests, including native v13/v14 lifecycle, incremental/full-reset invalidation, stationary-observer reuse, wall safety, roof topology and sensory regressions; syntax checks, package build and a local scene-layout replay. Native center, native fog/lighting and detection rules remain in place; live client/GPU performance still requires verification.
+
 ## 1.10.8 — 2026-12-12
 
 - Cache managed wrapper chains weakly per native continuation rather than rebuilding adapters on every call. New adapters invalidate the compiled chain.

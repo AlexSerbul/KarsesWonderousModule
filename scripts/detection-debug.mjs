@@ -5,7 +5,7 @@ let overlay = null;
 function clearOverlay() {if (overlay) {overlay.parent?.removeChild(overlay); overlay.destroy(); overlay = null;}}
 export function debugEnabled() {return active;}
 export function setDebugMode(value) {active = !!value; if (!active) {samples.length = 0; caches.clear(); clearOverlay();}}
-export function beginProfile(kind, data = {}) {
+export function beginProfile(kind, data) {
   return active ? {id: ++sequence, kind, start: performance.now(), ...data, rays: [], points: []} : null;
 }
 export function finishProfile(profile, result = null) {
@@ -23,10 +23,12 @@ export function cacheSample(name, hit) {
 }
 export function debugSnapshot(scene = globalThis.canvas?.scene) {
   if (!globalThis.game?.user?.isGM) throw Error("Only a GM may inspect detection debugging");
+  const vision=Array.from(globalThis.canvas?.effects?.visionSources?.values?.()??[]).filter(s=>s.object?.vision===s&&s._mpvSyncStats);
   return {enabled: active, scene: scene?.id, pairs: Array.from(scene?.tokens ?? []).flatMap(subject =>
     Object.entries(subject.getFlag?.(ID, "stealth")?.observers ?? {}).map(([observer, record]) => ({subject: subject.name, observer,
       calculated: record.calculated?.state ?? record.state, override: record.override, effective: record.state,
       causes: record.calculated?.causes, transition: record.transition, calculatedTransition: record.calculated?.transition, revision: record.revision, stealth: record.stealth}))),
+    visionWork:{parents:vision.length,cornerSources:vision.reduce((n,s)=>n+(s._mpvChildren?.length??0),0),cornerBuilds:vision.reduce((n,s)=>n+s._mpvSyncStats.builds,0),duplicateSyncsSkipped:vision.reduce((n,s)=>n+s._mpvSyncStats.reused,0),nativeFullResets:vision.reduce((n,s)=>n+(s._mpvSyncStats.fullResets??0),0),nativeIncrementalUpdates:vision.reduce((n,s)=>n+(s._mpvSyncStats.incrementalUpdates??0),0),sourceRegistrations:vision.reduce((n,s)=>n+(s._mpvSyncStats.registrations??0),0)},
     caches: Object.fromEntries([...caches].map(([key, value]) => [key, {...value, hitRate: value.hits / (value.hits + value.misses || 1)}])),
     profiles: [...samples]};
 }

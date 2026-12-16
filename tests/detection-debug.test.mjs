@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {setDebugMode, beginProfile, finishProfile, profileRay, cacheSample, debugSnapshot} from "../scripts/detection-debug.mjs";
+test('debug export reports actual corner rebuild/reuse counters without requiring profiling',()=>{const previous=globalThis.canvas;globalThis.game={user:{isGM:true}};const owner={},source={object:owner,_mpvSyncStats:{builds:7,reused:14},_mpvChildren:[{},{}]};owner.vision=source;globalThis.canvas={effects:{visionSources:new Map([['parent',source],['child',{}]])}};try{assert.deepEqual(debugSnapshot().visionWork,{parents:1,cornerSources:2,cornerBuilds:7,duplicateSyncsSkipped:14,nativeFullResets:0,nativeIncrementalUpdates:0,sourceRegistrations:0});}finally{globalThis.canvas=previous;}});
 test("disabled debugging collects nothing and enabled profiles are bounded and GM-only", () => {
   globalThis.game = {user: {isGM: true}};
   setDebugMode(false); assert.equal(beginProfile("disabled"), null); cacheSample("none", true);

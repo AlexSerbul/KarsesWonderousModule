@@ -86,6 +86,58 @@ test("backend error fails closed while keeping native center", () => {
   assert.equal(collection.size, 1);
   assert.equal(f.errors.length, 1);
 });
+
+test('one native initialize/add/final-sync cycle rebuilds corners once, with one center check per backend',()=>{
+ collection.clear();let rays=0,children=0;class Counting extends NativeSource{initialize(data){super.initialize(data);if(this.object.vision!==this)children++;return this;}}
+ const backend={testCollision:()=>{rays++;return false;}},Class=install({Base:Counting,enabled:()=>true,backend:()=>backend,clone:structuredClone,report:e=>{throw e;}}),token={w:100,h:100};
+ const source=new Class({object:token,sourceId:'count'});token.vision=source;source.initialize({x:100,y:100,elevation:0});source.add();rays=0;children=0;
+ source.initialize({x:110,y:100,elevation:0});source.add();source.syncCorners({reuse:true});
+ assert.equal(children,4);assert.equal(rays,48);assert.equal(source._mpvChildren.length,4);assert.ok(source._mpvSyncStats.reused>=2);source.destroy();
+});
+test('reuse never hides movement, sense/data changes, environmental invalidation, or explicit wall rechecks',()=>{
+ const f=fixture();let rays=0,blocked=false;const backend={testCollision:()=>{rays++;return blocked;}};f.setBackend(backend);f.source.syncCorners();const before=rays;f.source.syncCorners({reuse:true});assert.equal(rays,before);
+ f.source.initialize({x:101});assert.ok(rays>before);let last=rays;f.source.data.radius++;f.source.syncCorners({reuse:true});assert.ok(rays>last);last=rays;
+ geometry3D.wallEpoch++;f.source.syncCorners({reuse:true});assert.ok(rays>last);blocked=true;f.source.syncCorners();assert.equal(f.source._mpvChildren.length,0);f.source.destroy();
+});
+test('safety batch checks sight and movement independently and still rejects a blocked corner',()=>{
+ const previous=globalThis.CONFIG;let sight=0,move=0;globalThis.CONFIG={Canvas:{polygonBackends:{move:{testCollision:(a,b)=>{move++;return b.x>140&&b.y>140;}}}}};
+ try{collection.clear();const Class=install({Base:NativeSource,enabled:()=>true,backend:()=>({testCollision:()=>{sight++;return false;}}),clone:structuredClone,report:e=>{throw e;}}),token={w:100,h:100};const source=new Class({object:token,sourceId:'safety-batch'});token.vision=source;source.initialize({x:100,y:100});source.add();assert.equal(source._mpvChildren.length,3);assert.equal(sight,48);assert.ok(move>8&&move<48);source.destroy();}finally{globalThis.CONFIG=previous;}
+});
+test('footprint deduplication keeps every native test and distinct level/height, adding only missing positions',()=>{
+ const target={center:{x:50,y:50},w:100,h:100},levels=['ground','upper',{},{}];const originals=levels.map(level=>({point:{x:50,y:50,z:10},level,los:new Map()}));
+ const result=targetVisionTests({tests:originals},target);assert.equal(result.tests.length,20);for(const native of originals)assert.ok(result.tests.includes(native));
+ for(const level of levels)assert.equal(result.tests.filter(t=>t.level===level).length,5);
+});
+test('source shape replacement and missing child registration invalidate duplicate-sync reuse',()=>{
+ const f=fixture();let rays=0;f.setBackend({testCollision:()=>{rays++;return false;}});f.source.syncCorners();const before=rays;f.source.los={points:[0,0]};f.source.syncCorners({reuse:true});assert.ok(rays>before);const child=f.source._mpvChildren[0];child.remove();const last=rays;f.source.syncCorners({reuse:true});assert.ok(rays>last);assert.ok(child.active);f.source.destroy();
+});
+for(const generation of [13,14])test(`v${generation}: movement uses native differential updates and persistent registration, with full resets for real invalidations`,()=>{
+ collection.clear();let registrations=0;const resets=[];
+ class Differential extends NativeSource{
+  get attached(){return collection.get(this.sourceId)===this;}
+  initialize(data,options={}){if(options.reset)this.data={};super.initialize(data);if(this.object.vision!==this)resets.push(options.reset);return this;}
+  add(){super.add();if(this.object.vision!==this)registrations++;}
+ }
+ const backend={testCollision:()=>false},Class=install({Base:Differential,enabled:()=>true,backend:()=>backend,clone:structuredClone,report:e=>{throw e;},generation}),token={w:100,h:100};
+ const source=new Class({object:token,sourceId:'incremental-'+generation});token.vision=source;source.initialize({x:100,y:100,elevation:0,radius:300,animation:{type:'test'}});source.add();assert.deepEqual(resets.splice(0),[true,true,true,true]);assert.equal(registrations,4);const originalChildren=[...source._mpvChildren];
+ source.initialize({x:110});source.add();source.syncCorners({reuse:true});assert.deepEqual(resets.splice(0),[false,false,false,false]);assert.equal(registrations,4);assert.deepEqual(source._mpvChildren,originalChildren);
+ source.initialize({x:120,radius:50});assert.deepEqual(resets.splice(0),[true,true,true,true]);
+ source.initialize({x:130,elevation:25});assert.deepEqual(resets.splice(0),[true,true,true,true]);
+ source.initialize({x:140});assert.deepEqual(resets.splice(0),[false,false,false,false]);
+ geometry3D.invalidate({walls:true});source.initialize({x:150});assert.deepEqual(resets.splice(0),[true,true,true,true]);
+ source.syncCorners();assert.deepEqual(resets.splice(0),[true,true,true,true]);
+ source.initialize({x:160,y:100,elevation:0},{reset:true});assert.deepEqual(resets.splice(0),[true,true,true,true]);assert.ok(source._mpvChildren.every(c=>!Object.hasOwn(c.data,'radius')&&!Object.hasOwn(c.data,'animation')));
+ for(const child of source._mpvChildren)child.remove();source.syncCorners({reuse:true});assert.equal(registrations,8);assert.ok(source._mpvChildren.every(c=>c.attached));source.destroy();
+});
+test('unchanged native polygon revisions reuse stationary observers across source initialization calls',()=>{
+ collection.clear();let children=0,rays=0;
+ class RevisionSource extends NativeSource{get attached(){return collection.get(this.sourceId)===this;}initialize(data,options={}){const changed=options.reset||Object.keys(data).some(k=>data[k]!==this.data[k]);super.initialize(data);if(changed)this.updateId=(this.updateId??0)+1;this.los??={points:[0,0]};if(this.object.vision!==this)children++;return this;}}
+ const backend={testCollision:()=>{rays++;return false;}},Class=install({Base:RevisionSource,enabled:()=>true,backend:()=>backend,clone:structuredClone,report:e=>{throw e;}}),token={w:100,h:100};const source=new Class({object:token,sourceId:'unchanged-native'});token.vision=source;source.initialize({x:100,y:100,elevation:0});source.add();children=0;rays=0;
+ for(let frame=0;frame<100;frame++){source.initialize({x:100,y:100,elevation:0});source.add();source.syncCorners({reuse:true});}assert.equal(children,0);assert.equal(rays,0);
+ source.initialize({x:101});assert.equal(children,4);assert.ok(rays>0);children=0;rays=0;
+ geometry3D.invalidate();source.initialize({x:101});assert.equal(children,4);assert.ok(rays>0);children=0;
+ source.initialize({x:101,y:100,elevation:0},{reset:true});assert.equal(children,4);source.destroy();
+});
 test("shared-fog synthetic source does not acquire corners", () => {
   const f = fixture();
   f.token.vision = {};
@@ -352,7 +404,7 @@ test("target footprint samples preserve Levels heights, core levels and independ
   original.tests._levels = original.object;
   const target = {center: {x: -100, y: 50}, w: 200, h: 200};
   const expanded = targetVisionTests(original, target);
-  assert.equal(original.tests.length, 2); assert.equal(expanded.tests.length, 12);
+  assert.equal(original.tests.length, 2); assert.equal(expanded.tests.length, 10);
   assert.equal(expanded.tests._levels, original.object);
   const topCorner = expanded.tests.find(test => test.point.x === -8 && test.point.y === -42);
   assert.equal(topCorner.point.z, 8.9); assert.equal(topCorner.elevation, 8.9); assert.equal(topCorner.level, level);
@@ -527,7 +579,7 @@ for (const generation of [13, 14]) test(`v${generation}: footprint refresh never
   Object.defineProperty(template, "elevation", {enumerable: true, get() {reads++; throw Error("Deprecated elevation access");}});
   const config = targetVisionTests({tests: [template]}, {center: {x: 50, y: 50}, w: 100, h: 100});
   assert.equal(reads, 0);
-  assert.equal(config.tests.length, 6);
+  assert.equal(config.tests.length, 5);
   for (const sample of config.tests.slice(1)) {
     assert.equal(sample.point.elevation, 12);
     assert.equal(sample.level, template.level);

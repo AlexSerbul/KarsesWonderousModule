@@ -1,4 +1,5 @@
 import {roofUnion, roofSources} from "./roof-union.mjs";
+import {chainMethod} from './wrappers.mjs';
 /** Extend only native vision-occlusion polygon draws, retaining its color, elevation and tile rules. */
 export function cornerOcclusion(original, {enabled, parents, stats = {matches: 0, additionalShapes: 0}}) {
   return function (...args) {
@@ -68,10 +69,7 @@ export function installCornerOcclusion({enabled, parents}) {
   if (typeof prototype?._updateOcclusionMask !== "function") return false;
   const stats = {matches: 0, additionalShapes: 0};
   const adapt = original => cornerOcclusion(original, {enabled, parents, stats});
-  if (globalThis.libWrapper?.register) {
-    libWrapper.register("multi-point-token-vision", "foundry.canvas.layers.CanvasOcclusionMask.prototype._updateOcclusionMask",
-      function (wrapped, ...args) {return adapt(wrapped).apply(this, args);}, "WRAPPER");
-  } else prototype._updateOcclusionMask = adapt(prototype._updateOcclusionMask);
+  chainMethod(prototype,'_updateOcclusionMask','foundry.canvas.layers.CanvasOcclusionMask.prototype._updateOcclusionMask',adapt,'WRAPPER');
   const api = game.modules.get("multi-point-token-vision")?.api;
   if (api) api.roofOcclusionStats = () => ({...stats});
   return true;
